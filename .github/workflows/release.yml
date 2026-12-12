@@ -1,0 +1,71 @@
+name: Plugin bauen und veröffentlichen
+
+# Baut bei jeder Änderung am Plugin die ZIP-Datei und das Jameica-Repository (repository.xml)
+# und veröffentlicht beides über GitHub Pages:
+#   https://toast-kuchen.github.io/hibiscus-depot
+# Einmalig nötig: Repo-Einstellungen > Pages > Source: "GitHub Actions".
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'plugin/**'
+      - 'tools/**'
+      - 'signing/**'
+      - '.github/workflows/release.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Quellcode von Jameica und Hibiscus holen
+        run: |
+          git clone --depth 1 https://github.com/willuhn/jameica.git "$RUNNER_TEMP/jameica"
+          git clone --depth 1 https://github.com/willuhn/hibiscus.git "$RUNNER_TEMP/hibiscus"
+
+      - name: Plugin und Repository bauen
+        env:
+          JAMEICA_SRC: ${{ runner.temp }}/jameica
+          HIBISCUS_SRC: ${{ runner.temp }}/hibiscus
+          SIGN_KEY_PEM: ${{ secrets.PLUGIN_SIGNING_KEY }}
+        run: |
+          export VERSION="$(tr -d '\r\n' < plugin/VERSION).${GITHUB_RUN_NUMBER}"
+          # Signiert wird nur, wenn der geheime Schlüssel hinterlegt ist und das Zertifikat im Repo liegt.
+          if [ -n "$SIGN_KEY_PEM" ] && [ -f signing/certificate.pem ]; then
+            printf '%s\n' "$SIGN_KEY_PEM" > "$RUNNER_TEMP/sign.key"
+            export SIGN_KEY="$RUNNER_TEMP/sign.key" SIGN_CERT="$PWD/signing/certificate.pem"
+          fi
+          tools/build-plugin.sh
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

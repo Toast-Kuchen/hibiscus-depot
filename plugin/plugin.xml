@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="ISO-8859-1"?>
+
+<plugin xmlns="http://www.willuhn.de/schema/jameica-plugin"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.willuhn.de/schema/jameica-plugin http://www.willuhn.de/schema/jameica-plugin-1.2.xsd"
+        name="hibiscus.depot" version="0.1.0" class="hibiscus.depot.DepotPlugin">
+
+  <description>Hibiscus - Depot (Positionen, Tageskurse, Depotwert).</description>
+  <url>https://toast-kuchen.github.io/hibiscus-depot/hibiscus.depot/hibiscus.depot.zip</url>
+  <homepage validate="true">https://toast-kuchen.github.io/hibiscus-depot/</homepage>
+  <license>GPL v2</license>
+
+  <requires jameica="2.12.0+">
+    <import plugin="hibiscus" version="2.12.0+" required="true"/>
+  </requires>
+
+  <classfinder>
+    <include>hibiscus\.depot\.jar</include>
+    <include>.*\.class</include>
+  </classfinder>
+
+  <navigation>
+    <item id="hibiscus.depot.navi" name="Depot" action="hibiscus.depot.gui.DepotOpen" />
+  </navigation>
+</plugin>
