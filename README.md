@@ -6,7 +6,7 @@ Schwesterprojekt von [hibiscus-auswertung](https://github.com/Toast-Kuchen/hibis
 
 ## Stand
 
-Version 0.1: **nur die Hülle.** Das Plugin fügt im Navigationsbaum den Eintrag **Depot** hinzu und zeigt eine Platzhalter-Ansicht. Es liest und schreibt keine Daten.
+Version 0.2: **weiterhin nur die Hülle.** Das Plugin fügt im Navigationsbaum den Eintrag **Depot** (neu mit Kerzenchart-Icon) hinzu und zeigt eine Platzhalter-Ansicht. Es liest und schreibt keine Daten.
 
 Konzept, Regeln und offene Fragen: [docs/KONZEPT.md](docs/KONZEPT.md).
 

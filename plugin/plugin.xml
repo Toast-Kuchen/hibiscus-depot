@@ -20,6 +20,6 @@
   </classfinder>
 
   <navigation>
-    <item id="hibiscus.depot.navi" name="Depot" action="hibiscus.depot.gui.DepotOpen" />
+    <item id="hibiscus.depot.navi" name="Depot" icon-close="hibiscus-depot.png" action="hibiscus.depot.gui.DepotOpen" />
   </navigation>
 </plugin>
