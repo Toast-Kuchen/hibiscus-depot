@@ -52,6 +52,7 @@ public class DepotView extends AbstractView
 {
   private KontoInput konto = null;
   private TextInput depotnummer = null;
+  private TextInput unterkonto = null;
   private LabelInput status = null;
   private TablePart table = null;
   private Button probe = null;
@@ -84,6 +85,9 @@ public class DepotView extends AbstractView
 
     this.depotnummer = new TextInput("");
     c.addLabelPair("Depotnummer (nur falls abweichend)", this.depotnummer);
+
+    this.unterkonto = new TextInput("");
+    c.addLabelPair("Unterkonto (nur mit Depotnummer)", this.unterkonto);
 
     this.status = new LabelInput("");
     c.addLabelPair("Status", this.status);
@@ -175,15 +179,20 @@ public class DepotView extends AbstractView
    */
   private static String beschreibe(Konto k, String depotnummer) throws RemoteException
   {
+    return beschreibe(k, depotnummer, null);
+  }
+
+  private static String beschreibe(Konto k, String depotnummer, String unter) throws RemoteException
+  {
     KontoType type = KontoType.find(k.getAccountType());
     String art = type != null ? type.getName() : "keine Angabe";
     String nr = (depotnummer != null && depotnummer.trim().length() > 0) ? depotnummer.trim() : k.getKontonummer();
-    String uk = k.getUnterkonto();
+    String uk = (depotnummer != null && depotnummer.trim().length() > 0) ? unter : k.getUnterkonto();
     StringBuilder sb = new StringBuilder();
     sb.append(k.getBezeichnung() != null ? k.getBezeichnung() : "Konto");
     sb.append(" (Art: ").append(art);
     sb.append(", Nummer ").append(verdecke(nr));
-    sb.append(", Unterkonto ").append(uk != null && uk.length() > 0 ? verdecke(uk) : "leer");
+    sb.append(", Unterkonto ").append(uk != null && uk.length() > 0 ? "\"" + uk + "\"" : "leer");
     sb.append(")");
     return sb.toString();
   }
@@ -200,6 +209,14 @@ public class DepotView extends AbstractView
       return fehler + " (Die Bank lehnt dieses Konto f\u00fcr den Depotabruf ab. Pr\u00fcfe, ob das gew\u00e4hlte Konto wirklich das Depot ist, "
           + "und ob die Nummer samt Unterkonto zu dem passt, was die Bank f\u00fchrt.)";
     return fehler;
+  }
+
+  /** Vergleicht zwei Angaben; leer und null gelten als gleich, fuehrende Nullen zaehlen nicht. */
+  private static boolean gleich(String a, String b)
+  {
+    String x = a == null ? "" : a.trim().replaceFirst("^0+", "");
+    String y = b == null ? "" : b.trim().replaceFirst("^0+", "");
+    return x.equals(y);
   }
 
   private static String verdecke(String s)
@@ -284,6 +301,40 @@ public class DepotView extends AbstractView
       throw new ApplicationException("Bitte w\u00e4hle ein Depotkonto aus.");
 
     String nummer = (String) this.depotnummer.getValue();
+    String unter = (String) this.unterkonto.getValue();
+    String hinweis = null;
+
+    // Ohne eigene Eingabe: Adresse des Depots aus der Kontenliste der Bank nehmen, wenn sie vom Hibiscus-Konto abweicht.
+    if (nummer == null || nummer.trim().length() == 0)
+    {
+      try
+      {
+        List<String[]> eintraege = UpdDiagnose.depotEintraege(k);
+        boolean passt = false;
+        for (String[] e : eintraege)
+        {
+          if (gleich(e[0], k.getKontonummer()) && gleich(e[1], k.getUnterkonto()))
+            passt = true;
+        }
+        if (!passt && eintraege.size() == 1)
+        {
+          nummer = eintraege.get(0)[0];
+          unter = eintraege.get(0)[1];
+          hinweis = "Die Bank f\u00fchrt das Depot unter Nummer " + UpdDiagnose.verdecke(nummer)
+              + ", Unterkonto " + (unter != null ? "\"" + unter + "\"" : "leer")
+              + ". Diese Angabe wird statt der Angabe des Hibiscus-Kontos verwendet.";
+          Logger.info("hibiscus.depot: using depot address from bank account list");
+        }
+        else if (!passt && eintraege.size() > 1)
+        {
+          hinweis = "Die Bank meldet mehrere Depots. Trage Depotnummer und Unterkonto von Hand ein (Knopf Diagnose zeigt sie).";
+        }
+      }
+      catch (Exception e)
+      {
+        Logger.warn("hibiscus.depot: unable to read account list: " + e.getMessage());
+      }
+    }
 
     try
     {
@@ -294,7 +345,7 @@ public class DepotView extends AbstractView
         throw new ApplicationException("Das gew\u00e4hlte Konto ist als \"" + type.getName() + "\" eingetragen, nicht als Depot. "
             + "W\u00e4hle das Depotkonto oder trage die Depotnummer ein.");
       }
-      String info = beschreibe(k, nummer);
+      String info = beschreibe(k, nummer, unter) + (hinweis != null ? " " + hinweis : "");
       this.abrufInfo = info;
       Logger.info("hibiscus.depot: probe for " + info);
     }
@@ -312,6 +363,7 @@ public class DepotView extends AbstractView
       SynchronizeJob job = backend.create(type, k);
       job.setContext(SynchronizeJob.CTX_ENTITY, k);
       job.setContext(DepotSyncJob.CTX_DEPOTNUMMER, nummer);
+      job.setContext(DepotSyncJob.CTX_UNTERKONTO, unter);
       job.setContext(DepotSyncJob.CTX_LISTENER, new DepotAbrufListener()
       {
         public void abrufBeendet(ProbeErgebnis ergebnis)
@@ -324,7 +376,8 @@ public class DepotView extends AbstractView
       this.running = true;
       this.resultDelivered = false;
       this.probe.setEnabled(false);
-      setStatus("Abruf l\u00e4uft f\u00fcr " + beschreibe(k, nummer) + ". Meldungen der Bank siehe Statuszeile unten.");
+      setStatus("Abruf l\u00e4uft f\u00fcr " + beschreibe(k, nummer, unter) + ". Meldungen der Bank siehe Statuszeile unten."
+          + (hinweis != null ? " " + hinweis : ""));
 
       SynchronizeSession session = backend.execute(Arrays.asList(job));
       watch(session);

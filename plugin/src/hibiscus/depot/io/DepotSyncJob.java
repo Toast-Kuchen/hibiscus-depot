@@ -17,6 +17,9 @@ public class DepotSyncJob extends AbstractSynchronizeJob implements HBCISynchron
   /** Kontext: optionale Depotnummer (String). */
   public final static String CTX_DEPOTNUMMER = "hibiscus.depot.ctx.depotnummer";
 
+  /** Kontext: optionales Unterkonto (String), nur zusammen mit der Depotnummer. */
+  public final static String CTX_UNTERKONTO = "hibiscus.depot.ctx.unterkonto";
+
   /** Kontext: {@link DepotAbrufListener}, der das Ergebnis erhaelt. */
   public final static String CTX_LISTENER = "hibiscus.depot.ctx.listener";
 
@@ -55,6 +58,7 @@ public class DepotSyncJob extends AbstractSynchronizeJob implements HBCISynchron
 
     String nummer = (String) getContext(CTX_DEPOTNUMMER);
     DepotAbrufListener listener = (DepotAbrufListener) getContext(CTX_LISTENER);
-    return new AbstractHBCIJob[] { new DepotListJob(k, nummer, listener) };
+    String unterkonto = (String) getContext(CTX_UNTERKONTO);
+    return new AbstractHBCIJob[] { new DepotListJob(k, nummer, unterkonto, listener) };
   }
 }

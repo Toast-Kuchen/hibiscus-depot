@@ -30,11 +30,12 @@ public class DepotListJob extends AbstractHBCIJob
    * ct.
    * @param konto das Depotkonto in Hibiscus.
    * @param depotnummer optional: Depotnummer, falls sie von der Kontonummer des Hibiscus-Kontos abweicht.
+   * @param unterkonto optional: Unterkonto (bei comdirect "Depot"), falls es vom Hibiscus-Konto abweicht. Gilt nur zusammen mit einer Depotnummer.
    * @param listener wird nach dem Abruf benachrichtigt (darf null sein).
    * @throws ApplicationException
    * @throws RemoteException
    */
-  public DepotListJob(Konto konto, String depotnummer, DepotAbrufListener listener) throws ApplicationException, RemoteException
+  public DepotListJob(Konto konto, String depotnummer, String unterkonto, DepotAbrufListener listener) throws ApplicationException, RemoteException
   {
     if (konto == null)
       throw new ApplicationException("Bitte w\u00e4hlen Sie ein Konto aus");
@@ -46,7 +47,7 @@ public class DepotListJob extends AbstractHBCIJob
     if (depotnummer != null && depotnummer.trim().length() > 0)
     {
       k.number = depotnummer.trim();
-      k.subnumber = null;
+      k.subnumber = (unterkonto != null && unterkonto.trim().length() > 0) ? unterkonto.trim() : null;
     }
     setJobParam("my", k);
   }

@@ -6,6 +6,8 @@ Schwesterprojekt von [hibiscus-auswertung](https://github.com/Toast-Kuchen/hibis
 
 ## Stand
 
+Version 0.6: Weicht die Adresse des Hibiscus-Kontos von der ab, unter der die Bank das Depot führt (comdirect: neunstellige Nummer und Unterkonto "Depot", Hibiscus-Konto kürzer und ohne Unterkonto), nimmt der Probeabruf die Angabe aus der Kontenliste der Bank, sofern dort genau ein Eintrag den Depotabruf erlaubt. Die Statuszeile nennt dann die verwendete Adresse (Nummer verdeckt). Neues Feld **Unterkonto** für den Fall, dass man Depotnummer und Unterkonto von Hand setzen will.
+
 Version 0.5: Neuer Knopf **Diagnose**. Er zeigt, welche Konten die Bank an Hibiscus gemeldet hat (Nummer und IBAN verdeckt bis auf führende Nullen und die letzten Stellen, dazu Länge, Unterkonto, Kontoart) und ob der Depotabruf (HKWPD) für das Konto erlaubt ist. Nach einem Fehler steht im Diagnosefeld, für welches Konto abgerufen wurde, und die Antwort der Bank in einer Zeile.
 
 Version 0.4: Das Auswahlfeld zeigt nur Konten mit Kontoart Wertpapierdepot oder Fonds-Depot (wie der Depot-Viewer); fehlt so ein Konto, steht ein Hinweis da. Beim Start zeigt die Statuszeile, für welches Konto abgerufen wird (Art, Nummer verdeckt bis auf die letzten drei Stellen, Unterkonto). Ein als Giro- oder Sparkonto eingetragenes Konto wird nicht abgerufen, außer die Depotnummer ist eingetragen. Bei Bankmeldungen wie 9380 steht ein Hinweis dabei.

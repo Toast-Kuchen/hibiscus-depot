@@ -21,13 +21,15 @@ import de.willuhn.jameica.hbci.rmi.Konto;
  */
 public class UpdDiagnose
 {
-  /**
-   * Liefert den Diagnosetext fuer den Bankzugang des Kontos.
-   * @param k das gewaehlte Konto.
-   * @return der Text, nie null.
-   * @throws RemoteException
-   */
-  public static String lese(Konto k) throws RemoteException
+  /** Zwischenspeicher der gelesenen Kontenliste. */
+  private static class Daten
+  {
+    Map<String, Map<String, String>> elemente;
+    Map<String, List<String>> codes;
+    String usage;
+  }
+
+  private static Daten laden(Konto k) throws RemoteException
   {
     String blz = k.getBLZ() != null ? k.getBLZ().trim() : "";
     String user = k.getKundennummer() != null ? k.getKundennummer().trim() : "";
@@ -95,6 +97,54 @@ public class UpdDiagnose
       }
     });
 
+    Daten d = new Daten();
+    d.elemente = elemente;
+    d.codes = codes;
+    d.usage = usage[0];
+    return d;
+  }
+
+  /**
+   * Liefert die Eintraege der Kontenliste der Bank, fuer die der Depotabruf (HKWPD) erlaubt ist.
+   * Jeder Eintrag ist {Nummer, Unterkonto}; Unterkonto kann null sein.
+   * Liefert eine leere Liste, wenn die Bank dazu nichts sagt oder keine Kontenliste gespeichert ist.
+   * @param k ein Konto desselben Bankzugangs.
+   * @return Liste der Adressen.
+   * @throws RemoteException
+   */
+  public static List<String[]> depotEintraege(Konto k) throws RemoteException
+  {
+    Daten d = laden(k);
+    List<String[]> result = new ArrayList<String[]>();
+    if ("1".equals(d.usage))
+      return result;
+    for (Map.Entry<String, Map<String, String>> e : d.elemente.entrySet())
+    {
+      List<String> cl = d.codes.get(e.getKey());
+      if (cl == null || !cl.contains("HKWPD"))
+        continue;
+      String nummer = e.getValue().get("KTV.number");
+      if (nummer == null || nummer.trim().length() == 0)
+        continue;
+      String uk = e.getValue().get("KTV.subnumber");
+      result.add(new String[] {nummer.trim(), (uk == null || uk.trim().length() == 0) ? null : uk.trim()});
+    }
+    return result;
+  }
+
+  /**
+   * Liefert den Diagnosetext fuer den Bankzugang des Kontos.
+   * @param k das gewaehlte Konto.
+   * @return der Text, nie null.
+   * @throws RemoteException
+   */
+  public static String lese(Konto k) throws RemoteException
+  {
+    Daten d = laden(k);
+    final Map<String, Map<String, String>> elemente = d.elemente;
+    final Map<String, List<String>> codes = d.codes;
+    final String[] usage = new String[] {d.usage};
+
     StringBuilder sb = new StringBuilder();
     if (elemente.size() == 0)
     {
@@ -161,7 +211,7 @@ public class UpdDiagnose
   /**
    * Fuehrende Nullen und die letzten drei Stellen bleiben sichtbar, der Rest wird durch Sterne ersetzt.
    */
-  static String verdecke(String s)
+  public static String verdecke(String s)
   {
     if (s == null || s.length() == 0)
       return "leer";
