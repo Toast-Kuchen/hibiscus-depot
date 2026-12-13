@@ -13,6 +13,8 @@ import java.util.Date;
 import java.util.List;
 
 import hibiscus.depot.model.Auswertung;
+import hibiscus.depot.model.Depot;
+import hibiscus.depot.model.DepotStand;
 import hibiscus.depot.model.Kurs;
 import hibiscus.depot.model.Papier;
 import hibiscus.depot.model.Position;
@@ -377,6 +379,69 @@ public class DepotSpeicherTest
     StandInfo sa = alt.speichern(5, f.parse("2030-04-02 10:00:00"), null, "FinTS", mitEinstand);
     pruefe("alte Tabelle: Einstandskurs speicherbar", alt.positionen(sa).get(0).getEinstandskurs().compareTo(new BigDecimal("8.5")) == 0);
     conn2.close();
+
+    // Depots: abgleichen, Platzhalter, Loeschen, aktuelle Staende
+    DepotSpeicher sd = new DepotSpeicher(new Jdbc(DriverManager.getConnection("jdbc:h2:mem:depotliste;DB_CLOSE_DELAY=-1")));
+    sd.anlegen();
+    pruefe("zunaechst keine Depots", sd.depots().size() == 0);
+    List<Depot> konten = new ArrayList<Depot>();
+    konten.add(new Depot(11, "Depot Zeta", "Bank Zeta", Depot.QUELLE_FINTS, "EUR"));
+    sd.depotsAbgleichen(konten);
+    pruefe("Konto wird zum Depot", sd.depots().size() == 1 && "Depot Zeta".equals(sd.depots().get(0).getName()) && sd.depots().get(0).isFinTS());
+    konten.get(0).setName("Depot Zeta neu");
+    sd.depotsAbgleichen(konten);
+    pruefe("Bezeichnung folgt dem Konto, nichts doppelt", sd.depots().size() == 1 && "Depot Zeta neu".equals(sd.depots().get(0).getName()));
+    List<Position> eta = new ArrayList<Position>();
+    eta.add(pos("XX0000000081", "Beispiel Fonds", "2", "10", "20.00", "EUR", kursZeit));
+    sd.speichern(11, f.parse("2030-04-03 10:00:00"), null, "FinTS", eta);
+    sd.speichern(99, f.parse("2030-04-03 10:00:00"), null, "FinTS", eta);
+    sd.depotsAbgleichen(konten);
+    pruefe("Konto mit Staenden ohne Depot-Eintrag bekommt einen", sd.depots().size() == 2);
+    sd.platzhalterAnlegen();
+    sd.platzhalterAnlegen();
+    List<Depot> alleD = sd.depots();
+    pruefe("zwei Platzhalter, nichts doppelt", alleD.size() == 4);
+    pruefe("FinTS-Depots zuerst, dann Platzhalter", alleD.get(0).isFinTS() && alleD.get(1).isFinTS() && !alleD.get(2).isFinTS() && !alleD.get(3).isFinTS());
+    pruefe("Platzhalter mit festen Nummern", alleD.get(2).getId() < 0 && alleD.get(3).getId() < 0);
+    List<DepotStand> akt = sd.aktuelleStaende();
+    pruefe("aktuelle Staende: je Depot einer", akt.size() == 4);
+    DepotStand dz = null;
+    for (DepotStand ds : akt)
+    {
+      if (ds.getDepot().getId() == 11)
+        dz = ds;
+    }
+    pruefe("aktueller Stand des Depots mit Abruf", dz != null && dz.getPositionen().size() == 1 && dz.getAbgerufen() != null
+        && new BigDecimal("20.00").compareTo(dz.getSumme()) == 0);
+    boolean leerOk = true;
+    for (DepotStand ds : akt)
+    {
+      if (ds.getDepot().getId() < 0 && (ds.getAbgerufen() != null || ds.getPositionen().size() > 0))
+        leerOk = false;
+    }
+    pruefe("Platzhalter ohne Abruf und ohne Positionen", leerOk);
+    boolean verweigert = false;
+    try
+    {
+      sd.depotLoeschen(11);
+    }
+    catch (Exception ex)
+    {
+      verweigert = true;
+    }
+    pruefe("Depot mit Staenden wird nicht entfernt", verweigert && sd.depots().size() == 4);
+    sd.depotLoeschen(Depot.ID_IBKR);
+    pruefe("leerer Platzhalter wird entfernt", sd.depots().size() == 3);
+
+    List<Position> eta2 = new ArrayList<Position>();
+    eta2.add(pos("XX0000000081", "Beispiel Fonds", "2", "12", "24.00", "EUR", kursZeit));
+    sd.speichern(11, f.parse("2030-04-10 10:00:00"), null, "FinTS", eta2);
+    sd.speichernNachtrag(11, f.parse("2030-03-31 00:00:00"), eta);
+    List<hibiscus.depot.model.StandPunkt> vl = sd.verlauf(11);
+    pruefe("Verlauf: drei Staende aufsteigend", vl.size() == 3 && vl.get(0).getTag().before(vl.get(1).getTag()) && vl.get(1).getTag().before(vl.get(2).getTag()));
+    pruefe("Verlauf: Summen", new BigDecimal("20.00").compareTo(vl.get(0).getSumme()) == 0 && new BigDecimal("24.00").compareTo(vl.get(2).getSumme()) == 0
+        && "EUR".equals(vl.get(0).getWaehrung()));
+    pruefe("Verlauf eines Depots ohne Staende: leer", sd.verlauf(12345).size() == 0);
 
     // Anleihen: Bestand als Nennwert (Konto 42) oder Umsatz mit Kurs in Prozent (Konto 43)
     List<Position> mitAnleihe = new ArrayList<Position>();

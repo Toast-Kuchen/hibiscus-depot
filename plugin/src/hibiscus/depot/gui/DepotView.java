@@ -7,13 +7,15 @@ import java.text.NumberFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Consumer;
 
 import org.eclipse.swt.SWT;
-import org.eclipse.swt.events.DisposeEvent;
-import org.eclipse.swt.events.DisposeListener;
-import org.eclipse.swt.graphics.FontData;
 import org.eclipse.swt.layout.GridData;
+import org.eclipse.swt.layout.GridLayout;
+import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Event;
 import org.eclipse.swt.widgets.Label;
 import org.eclipse.swt.widgets.Listener;
@@ -27,6 +29,7 @@ import de.willuhn.jameica.gui.GUI;
 import de.willuhn.jameica.gui.formatter.Formatter;
 import de.willuhn.jameica.gui.input.CheckboxInput;
 import de.willuhn.jameica.gui.input.LabelInput;
+import de.willuhn.jameica.gui.input.SelectInput;
 import de.willuhn.jameica.gui.input.TextAreaInput;
 import de.willuhn.jameica.gui.input.TextInput;
 import de.willuhn.jameica.gui.parts.Button;
@@ -35,9 +38,9 @@ import de.willuhn.jameica.gui.parts.TablePart;
 import de.willuhn.jameica.gui.util.Container;
 import de.willuhn.jameica.gui.util.SimpleContainer;
 import de.willuhn.jameica.gui.util.TabGroup;
+import de.willuhn.jameica.hbci.HBCIProperties;
 import de.willuhn.jameica.hbci.Settings;
 import de.willuhn.jameica.hbci.gui.filter.KontoFilter;
-import de.willuhn.jameica.hbci.gui.input.KontoInput;
 import de.willuhn.jameica.hbci.rmi.Konto;
 import de.willuhn.jameica.hbci.rmi.KontoType;
 import de.willuhn.jameica.hbci.synchronize.SynchronizeBackend;
@@ -56,6 +59,8 @@ import hibiscus.depot.io.DepotSyncJob;
 import hibiscus.depot.io.ProbeErgebnis;
 import hibiscus.depot.io.UpdDiagnose;
 import hibiscus.depot.model.Auswertung;
+import hibiscus.depot.model.Depot;
+import hibiscus.depot.model.Papier;
 import hibiscus.depot.model.Position;
 import hibiscus.depot.store.DepotSpeicher;
 import hibiscus.depot.store.HibiscusSql;
@@ -67,7 +72,19 @@ import hibiscus.depot.store.StandInfo;
  */
 public class DepotView extends AbstractView
 {
-  private KontoInput konto = null;
+  private final static Depot ALLE = new Depot(Integer.MIN_VALUE, "Alle Depots", "", "", "EUR");
+
+  private SelectInput ansicht = null;
+  private Depot aktDepot = null;
+  private Konto aktKonto = null;
+  private Composite panelDepot = null;
+  private UebersichtPanel uebersicht = null;
+  private PlatzhalterPanel platzhalter = null;
+  private EntwicklungTab entwicklung = null;
+  private KursverlaufTab kursverlauf = null;
+  private BalkenTab balken = null;
+  private int kursverlaufIndex = -1;
+  private final Map<Integer, Runnable> hooks = new HashMap<Integer, Runnable>();
   private TextInput depotnummer = null;
   private TextInput unterkonto = null;
   private LabelInput status = null;
@@ -113,58 +130,56 @@ public class DepotView extends AbstractView
 
     Container c = new SimpleContainer(getParent());
     c.addHeadline("Depot");
-    c.addText("Holt den Bestand des gew\u00e4hlten Depots \u00fcber den Bankzugang von Hibiscus (gleiche PIN- und TAN-Abfrage wie sonst), "
-        + "speichert ihn als Stand in der Hibiscus-Datenbank und zeigt Summe und Anteile. Es entstehen keine Ums\u00e4tze. "
+    c.addText("W\u00e4hle oben \"Alle Depots\" f\u00fcr die \u00dcbersicht oder ein einzelnes Depot. Bei einem Depot mit Bankzugang holt \"Abrufen und speichern\" den Bestand "
+        + "\u00fcber Hibiscus (gleiche PIN- und TAN-Abfrage wie sonst) und speichert ihn als Stand in der Hibiscus-Datenbank. Es entstehen keine Ums\u00e4tze. "
         + "Ein zweiter Abruf am selben Tag ersetzt den Stand dieses Tages.", true);
 
-    boolean hatDepot = hatDepotkonto();
-    this.konto = new KontoInput(preselect(), hatDepot ? DEPOT_ONLINE : KontoFilter.ONLINE);
-    this.konto.setSupportGroups(false);
-    this.konto.setRememberSelection("hibiscus.depot.probe");
-    this.konto.addListener(new Listener()
+    this.ansicht = new SelectInput(depotAuswahl(), ALLE);
+    this.ansicht.addListener(new Listener()
     {
       public void handleEvent(Event event)
       {
-        ladeGespeichert();
-        if (nachtrag != null)
-          nachtrag.aktualisiere();
-        if (kurse != null)
-          kurse.aktualisiere();
+        ansichtGeaendert();
       }
     });
-    c.addLabelPair("Depotkonto", this.konto);
-
-    this.depotnummer = new TextInput("");
-    c.addLabelPair("Depotnummer (nur falls abweichend)", this.depotnummer);
-
-    this.unterkonto = new TextInput("");
-    c.addLabelPair("Unterkonto (nur mit Depotnummer)", this.unterkonto);
+    c.addLabelPair("Ansicht", this.ansicht);
 
     this.status = new LabelInput("");
     c.addLabelPair("Status", this.status);
 
-    this.saldoBox = new CheckboxInput(Einstellungen.saldoSetzen());
-    this.saldoBox.addListener(new Listener()
+    // Die drei Seiten liegen uebereinander; gezeigt wird immer nur eine.
+    this.uebersicht = new UebersichtPanel(getParent(), this.speicher, new Consumer<Depot>()
     {
-      public void handleEvent(Event event)
+      public void accept(Depot d)
       {
-        Einstellungen.setSaldoSetzen(Boolean.TRUE.equals(saldoBox.getValue()));
+        waehleDepot(d);
+      }
+    }, new Runnable()
+    {
+      public void run()
+      {
+        platzhalterNeu();
       }
     });
-    c.addLabelPair("Saldo des Kontos in Hibiscus nach dem Abruf auf den Depotwert setzen", this.saldoBox);
 
-    this.diagnose = new TextAreaInput("");
-    this.diagnose.setHeight(90);
-    c.addLabelPair("Diagnose", this.diagnose);
-
-    ButtonArea buttons = new ButtonArea();
-    buttons.addButton(new Button("Diagnose", new Action()
+    this.platzhalter = new PlatzhalterPanel(getParent(), this.speicher, new Runnable()
     {
-      public void handleAction(Object context) throws ApplicationException
+      public void run()
       {
-        zeigeDiagnose();
+        ladeAuswahlNeu();
+        waehleDepot(ALLE);
       }
-    }, null, false, "dialog-information.png"));
+    });
+
+    this.panelDepot = new Composite(getParent(), SWT.NONE);
+    GridLayout gl = new GridLayout(1, false);
+    gl.marginWidth = 0;
+    gl.marginHeight = 0;
+    this.panelDepot.setLayout(gl);
+    this.panelDepot.setLayoutData(new GridData(GridData.FILL_BOTH));
+
+    Container top = new SimpleContainer(this.panelDepot);
+    ButtonArea buttons = new ButtonArea();
     this.probe = new Button("Abrufen und speichern", new Action()
     {
       public void handleAction(Object context) throws ApplicationException
@@ -173,32 +188,16 @@ public class DepotView extends AbstractView
       }
     }, null, true, "view-refresh.png");
     buttons.addButton(this.probe);
-    c.addButtonArea(buttons);
+    top.addButtonArea(buttons);
 
-    this.gesamt = new Label(getParent(), SWT.NONE);
-    this.gesamt.setLayoutData(new GridData(GridData.FILL_HORIZONTAL));
-    FontData[] fd = this.gesamt.getFont().getFontData();
-    for (FontData f : fd)
-    {
-      f.setHeight(f.getHeight() * 2);
-      f.setStyle(SWT.BOLD);
-    }
-    final org.eclipse.swt.graphics.Font gross = new org.eclipse.swt.graphics.Font(this.gesamt.getDisplay(), fd);
-    this.gesamt.setFont(gross);
-    this.gesamt.addDisposeListener(new DisposeListener()
-    {
-      public void widgetDisposed(DisposeEvent e)
-      {
-        gross.dispose();
-      }
-    });
+    this.gesamt = Tabellen.grossesLabel(this.panelDepot);
     setSumme("");
 
-    this.gewinnZeile = new Label(getParent(), SWT.NONE);
+    this.gewinnZeile = new Label(this.panelDepot, SWT.NONE);
     this.gewinnZeile.setLayoutData(new GridData(GridData.FILL_HORIZONTAL));
     setGewinnText("");
 
-    final TabFolder folder = new TabFolder(getParent(), SWT.NONE);
+    final TabFolder folder = new TabFolder(this.panelDepot, SWT.NONE);
     this.folder = folder;
     folder.setLayoutData(new GridData(GridData.FILL_BOTH));
     folder.addListener(SWT.Selection, new Listener()
@@ -208,11 +207,21 @@ public class DepotView extends AbstractView
         TabItem[] sel = folder.getSelection();
         if (sel.length > 0)
           Tabellen.spaltenAnpassen(sel[0].getControl());
+        Runnable r = hooks.get(folder.getSelectionIndex());
+        if (r != null)
+          r.run();
       }
     });
 
     TabGroup tabPositionen = new TabGroup(folder, "Positionen", true);
-    this.table = new TablePart(new ArrayList<Position>(), null);
+    this.table = new TablePart(new ArrayList<Position>(), new Action()
+    {
+      public void handleAction(Object context) throws ApplicationException
+      {
+        if (context instanceof Position)
+          zeigeKursverlauf(((Position) context).getIsin());
+      }
+    });
     this.table.setSummary(false);
     this.table.addColumn("ISIN", "isin");
     this.table.addColumn("WKN", "wkn");
@@ -231,6 +240,7 @@ public class DepotView extends AbstractView
     this.table.addColumn("Anteil", "anteil", new AnteilFormatter());
     this.table.addColumn("Kurszeit", "kursZeit", new DatumFormatter());
     this.table.addColumn("Kursart", "kursArt");
+    tabPositionen.addText("Doppelklick auf eine Position zeigt ihren Kursverlauf.", true);
     tabPositionen.addPart(this.table);
 
     TabGroup tabVerteilung = new TabGroup(folder, "Verteilung", true);
@@ -256,11 +266,48 @@ public class DepotView extends AbstractView
     this.staende.addColumn("Quelle", "quelle");
     tabStaende.addPart(this.staende);
 
+    this.entwicklung = new EntwicklungTab(folder, this.speicher, new java.util.function.Supplier<List<Depot>>()
+    {
+      public List<Depot> get()
+      {
+        List<Depot> l = new ArrayList<Depot>();
+        if (aktDepot != null)
+          l.add(aktDepot);
+        return l;
+      }
+    });
+    this.hooks.put(folder.getItemCount() - 1, new Runnable()
+    {
+      public void run()
+      {
+        entwicklung.aktualisiere();
+      }
+    });
+
+    this.kursverlauf = new KursverlaufTab(folder, this.speicher);
+    this.kursverlaufIndex = folder.getItemCount() - 1;
+    this.hooks.put(this.kursverlaufIndex, new Runnable()
+    {
+      public void run()
+      {
+        kursverlauf.aktualisiere();
+      }
+    });
+
+    this.balken = new BalkenTab(folder);
+    this.hooks.put(folder.getItemCount() - 1, new Runnable()
+    {
+      public void run()
+      {
+        balken.aktualisiere();
+      }
+    });
+
     this.nachtrag = new NachtragTab(folder, this.speicher, new java.util.function.Supplier<Konto>()
     {
       public Konto get()
       {
-        return (Konto) konto.getValue();
+        return aktKonto;
       }
     }, new Runnable()
     {
@@ -274,7 +321,7 @@ public class DepotView extends AbstractView
     {
       public Konto get()
       {
-        return (Konto) konto.getValue();
+        return aktKonto;
       }
     }, new Runnable()
     {
@@ -285,12 +332,247 @@ public class DepotView extends AbstractView
       }
     });
 
-    if (!hatDepot)
-      setStatus("Kein Konto mit Kontoart Wertpapierdepot gefunden. In Hibiscus unter Konto-Details die Kontoart des Depots setzen.");
-    else if (this.speicherFehler != null)
-      setStatus("Der Speicher ist nicht verf\u00fcgbar, Abrufe werden nur angezeigt: " + this.speicherFehler);
-    else
+    TabGroup tabImport = new TabGroup(folder, "Import", true);
+    tabImport.addText("Die Angaben hier brauchst du nur, wenn die Bank das Depot unter anderen Angaben f\u00fchrt als das Hibiscus-Konto. "
+        + "Meist reicht es, sie leer zu lassen.", true);
+    this.depotnummer = new TextInput("");
+    tabImport.addLabelPair("Depotnummer (nur falls abweichend)", this.depotnummer);
+    this.unterkonto = new TextInput("");
+    tabImport.addLabelPair("Unterkonto (nur mit Depotnummer)", this.unterkonto);
+    this.saldoBox = new CheckboxInput(Einstellungen.saldoSetzen());
+    this.saldoBox.addListener(new Listener()
+    {
+      public void handleEvent(Event event)
+      {
+        Einstellungen.setSaldoSetzen(Boolean.TRUE.equals(saldoBox.getValue()));
+      }
+    });
+    tabImport.addLabelPair("Saldo des Kontos in Hibiscus nach dem Abruf auf den Depotwert setzen", this.saldoBox);
+    this.diagnose = new TextAreaInput("");
+    this.diagnose.setHeight(90);
+    tabImport.addLabelPair("Diagnose", this.diagnose);
+    ButtonArea importButtons = new ButtonArea();
+    importButtons.addButton(new Button("Diagnose", new Action()
+    {
+      public void handleAction(Object context) throws ApplicationException
+      {
+        zeigeDiagnose();
+      }
+    }, null, false, "dialog-information.png"));
+    tabImport.addButtonArea(importButtons);
+
+    waehleDepot(ALLE);
+  }
+
+  /**
+   * Baut die Auswahl der Ansicht: "Alle Depots" zuerst, dann die Depots. Gleicht dabei die Depots mit den Depotkonten
+   * von Hibiscus ab und legt beim ersten Mal die Platzhalter fuer Interactive Brokers und Trade Republic an.
+   */
+  private List<Depot> depotAuswahl()
+  {
+    List<Depot> items = new ArrayList<Depot>();
+    items.add(ALLE);
+    if (this.speicher == null || this.speicherFehler != null)
+      return items;
+    try
+    {
+      this.speicher.depotsAbgleichen(fintsDepots());
+      if (!Einstellungen.platzhalterAngelegt())
+      {
+        this.speicher.platzhalterAnlegen();
+        Einstellungen.setPlatzhalterAngelegt(true);
+      }
+      items.addAll(this.speicher.depots());
+    }
+    catch (Exception e)
+    {
+      Logger.error("hibiscus.depot: unable to read depot list", e);
+    }
+    return items;
+  }
+
+  /** Die Depotkonten aus Hibiscus (aktive Online-Konten der Art Wertpapierdepot oder Fondsdepot). */
+  private List<Depot> fintsDepots()
+  {
+    List<Depot> result = new ArrayList<Depot>();
+    try
+    {
+      DBIterator list = Settings.getDBService().createList(Konto.class);
+      while (list.hasNext())
+      {
+        Konto k = (Konto) list.next();
+        if (!DEPOT_ONLINE.accept(k))
+          continue;
+        int id = kontoId(k);
+        String name = k.getBezeichnung();
+        if (name == null || name.trim().length() == 0)
+          name = "Depot " + id;
+        String bank = null;
+        try
+        {
+          bank = HBCIProperties.getNameForBank(k.getBLZ());
+        }
+        catch (Exception ignore)
+        {
+          // Bankname ist nur Zugabe.
+        }
+        if (bank == null || bank.length() == 0)
+          bank = k.getBLZ() != null ? k.getBLZ() : "";
+        result.add(new Depot(id, name.trim(), bank, Depot.QUELLE_FINTS, "EUR"));
+      }
+    }
+    catch (Exception e)
+    {
+      Logger.warn("hibiscus.depot: unable to read depot accounts: " + e.getMessage());
+    }
+    return result;
+  }
+
+  /** Das Hibiscus-Konto zu einem Depot oder null. */
+  private static Konto findeKonto(int id)
+  {
+    try
+    {
+      DBIterator list = Settings.getDBService().createList(Konto.class);
+      while (list.hasNext())
+      {
+        Konto k = (Konto) list.next();
+        if (kontoId(k) == id)
+          return k;
+      }
+    }
+    catch (Exception e)
+    {
+      Logger.warn("hibiscus.depot: unable to find account: " + e.getMessage());
+    }
+    return null;
+  }
+
+  /** Liest die Auswahl der Ansicht neu, zum Beispiel nach dem Anlegen oder Entfernen von Platzhaltern. */
+  private void ladeAuswahlNeu()
+  {
+    Object alt = this.ansicht.getValue();
+    List<Depot> items = depotAuswahl();
+    this.ansicht.setList(items);
+    Object wahl = ALLE;
+    for (Depot d : items)
+    {
+      if (alt instanceof Depot && d.equals(alt))
+        wahl = d;
+    }
+    this.ansicht.setValue(wahl);
+  }
+
+  private void platzhalterNeu()
+  {
+    try
+    {
+      this.speicher.platzhalterAnlegen();
+      Einstellungen.setPlatzhalterAngelegt(true);
+    }
+    catch (Exception e)
+    {
+      Logger.error("hibiscus.depot: unable to create placeholders", e);
+      setStatus("Die Platzhalter konnten nicht angelegt werden: " + e.getMessage());
+      return;
+    }
+    ladeAuswahlNeu();
+    waehleDepot((Depot) this.ansicht.getValue());
+  }
+
+  /** Waehlt eine Ansicht aus und zeigt sie. */
+  private void waehleDepot(Depot d)
+  {
+    this.ansicht.setValue(d != null ? d : ALLE);
+    ansichtGeaendert();
+  }
+
+  private void ansichtGeaendert()
+  {
+    if (this.closed)
+      return;
+    Depot d = (Depot) this.ansicht.getValue();
+    if (d == null || ALLE.equals(d))
+    {
+      this.aktDepot = null;
+      this.aktKonto = null;
+      zeigePanel(this.uebersicht.getComposite());
+      this.uebersicht.aktualisiere();
+      setStatus(hatDepotkonto() ? "Alle Depots: Doppelklick auf ein Depot in der Tabelle \u00f6ffnet es."
+          : "Kein Konto mit Kontoart Wertpapierdepot gefunden. In Hibiscus unter Konto-Details die Kontoart des Depots setzen.");
+      return;
+    }
+    this.aktDepot = d;
+    if (d.isFinTS())
+    {
+      this.aktKonto = findeKonto(d.getId());
+      zeigePanel(this.panelDepot);
+      if (this.probe != null)
+        this.probe.setEnabled(this.aktKonto != null && !this.running);
+      if (this.speicherFehler != null)
+        setStatus("Der Speicher ist nicht verf\u00fcgbar, Abrufe werden nur angezeigt: " + this.speicherFehler);
+      else if (this.aktKonto == null)
+        setStatus("Zu diesem Depot gibt es kein Konto in Hibiscus mehr. Gespeicherte St\u00e4nde bleiben sichtbar, ein Abruf ist nicht m\u00f6glich.");
       ladeGespeichert();
+      if (this.nachtrag != null)
+        this.nachtrag.aktualisiere();
+      if (this.kurse != null)
+        this.kurse.aktualisiere();
+      if (this.entwicklung != null)
+        this.entwicklung.aktualisiere();
+      return;
+    }
+    this.aktKonto = null;
+    zeigePanel(this.platzhalter.getComposite());
+    this.platzhalter.setze(d);
+    setStatus(d.getName() + ": Der Import ist noch nicht eingebaut.");
+  }
+
+  /** Zeigt eine der drei Seiten und blendet die anderen aus. */
+  private void zeigePanel(Composite sichtbar)
+  {
+    Composite[] alle = new Composite[] {this.uebersicht.getComposite(), this.panelDepot, this.platzhalter.getComposite()};
+    for (Composite p : alle)
+    {
+      boolean s = p == sichtbar;
+      p.setVisible(s);
+      Object gd = p.getLayoutData();
+      if (gd instanceof GridData)
+        ((GridData) gd).exclude = !s;
+    }
+    getParent().layout(true, true);
+  }
+
+  /** Zeigt den Kursverlauf eines Papiers im Reiter (Drill-down). */
+  private void zeigeKursverlauf(String isin)
+  {
+    if (this.kursverlauf != null && this.kursverlauf.waehle(isin) && this.kursverlaufIndex >= 0)
+      this.folder.setSelection(this.kursverlaufIndex);
+  }
+
+  /** Fuellt die Auswahl des Kursverlaufs mit den Papieren des gewaehlten Depots; Einstandskurse stammen aus den gezeigten Positionen. */
+  private void aktualisiereKursverlauf(List<Position> gezeigt)
+  {
+    if (this.kursverlauf == null || this.aktDepot == null)
+      return;
+    List<KursverlaufTab.Auswahl> auswahl = new ArrayList<KursverlaufTab.Auswahl>();
+    try
+    {
+      Map<String, Position> nachIsin = new HashMap<String, Position>();
+      for (Position p : gezeigt)
+        nachIsin.put(p.getIsin(), p);
+      for (Papier p : this.speicher.papiere(this.aktDepot.getId()))
+      {
+        Position pos = nachIsin.get(p.getIsin());
+        auswahl.add(new KursverlaufTab.Auswahl(p.getIsin(), p.getName(), p.isAnleihe(),
+            pos != null ? pos.getEinstandskurs() : null, pos != null ? pos.getEinstandEinheit() : null));
+      }
+    }
+    catch (Exception e)
+    {
+      Logger.warn("hibiscus.depot: unable to read securities for chart: " + e.getMessage());
+    }
+    this.kursverlauf.setzePapiere(auswahl);
   }
 
   /**
@@ -306,12 +588,14 @@ public class DepotView extends AbstractView
       this.table.removeAll();
       setSumme("");
       setGewinnText("");
-      Konto k = (Konto) this.konto.getValue();
-      if (k == null)
+      this.torte.setze(new ArrayList<Position>());
+      this.balken.setze(new ArrayList<Position>());
+      if (this.aktDepot == null)
         return;
-      List<StandInfo> list = this.speicher.staende(kontoId(k));
+      List<StandInfo> list = this.speicher.staende(this.aktDepot.getId());
       for (StandInfo s : list)
         this.staende.addItem(s);
+      aktualisiereKursverlauf(new ArrayList<Position>());
       if (list.size() == 0)
       {
         setStatus("Noch kein Stand gespeichert. Mit \"Abrufen und speichern\" holst du den ersten.");
@@ -351,6 +635,8 @@ public class DepotView extends AbstractView
       zeigeSumme(stand.getSumme(), stand.getWaehrung(), list);
       zeigeGewinn(list);
       this.torte.setze(list);
+      this.balken.setze(list);
+      aktualisiereKursverlauf(list);
       Tabellen.spaltenAnpassen(this.folder);
       DateFormat df = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT, Application.getConfig().getLocale());
       int n = stand.getAnzahl();
@@ -408,7 +694,7 @@ public class DepotView extends AbstractView
     }
   }
 
-  private static String vorzeichen(BigDecimal b)
+  static String vorzeichen(BigDecimal b)
   {
     return (b.signum() > 0 ? "+" : "") + ZahlFormatter.zahl(b, 2);
   }
@@ -535,42 +821,11 @@ public class DepotView extends AbstractView
   }
 
   /**
-   * Waehlt ein Depotkonto vor, wenn es genau eins gibt.
-   */
-  private Konto preselect()
-  {
-    try
-    {
-      Konto found = null;
-      int count = 0;
-      DBIterator list = Settings.getDBService().createList(Konto.class);
-      while (list.hasNext())
-      {
-        Konto k = (Konto) list.next();
-        if (!KontoFilter.ONLINE.accept(k))
-          continue;
-        KontoType type = KontoType.find(k.getAccountType());
-        if (type == KontoType.WERTPAPIERDEPOT || type == KontoType.FONDSDEPOT)
-        {
-          found = k;
-          count++;
-        }
-      }
-      return count == 1 ? found : null;
-    }
-    catch (Exception e)
-    {
-      Logger.warn("hibiscus.depot: unable to preselect depot account: " + e.getMessage());
-      return null;
-    }
-  }
-
-  /**
    * Zeigt die Kontenliste, die die Bank an Hibiscus gemeldet hat.
    */
   private void zeigeDiagnose() throws ApplicationException
   {
-    Konto k = (Konto) this.konto.getValue();
+    Konto k = this.aktKonto;
     if (k == null)
       throw new ApplicationException("Bitte w\u00e4hle ein Depotkonto aus.");
     try
@@ -594,7 +849,7 @@ public class DepotView extends AbstractView
     if (this.running)
       throw new ApplicationException("Der Abruf l\u00e4uft noch.");
 
-    Konto k = (Konto) this.konto.getValue();
+    Konto k = this.aktKonto;
     if (k == null)
       throw new ApplicationException("Bitte w\u00e4hle ein Depotkonto aus.");
 
@@ -898,6 +1153,8 @@ public class DepotView extends AbstractView
               ladeGespeichert();
               if (kurse != null)
                 kurse.aktualisiere();
+              if (entwicklung != null)
+                entwicklung.aktualisiere();
               setStatus("Gespeichert: " + n + " Position(en), Kurs vorhanden bei " + (n - ergebnis.getAnzahlOhneKurs()) + " von " + n
                   + ", Einstandskurs bei " + Auswertung.mitEinstandskurs(list) + " von " + n + "."
                   + (saldoInfo != null ? " " + saldoInfo : ""));
@@ -933,11 +1190,11 @@ public class DepotView extends AbstractView
   /**
    * Formatiert Zahlen mit festen Nachkommastellen im Landesformat. Leer bleibt leer.
    */
-  private static class ZahlFormatter implements Formatter
+  static class ZahlFormatter implements Formatter
   {
     private final int digits;
 
-    private ZahlFormatter(int digits)
+    ZahlFormatter(int digits)
     {
       this.digits = digits;
     }
@@ -962,7 +1219,7 @@ public class DepotView extends AbstractView
   /**
    * Zeigt eine Zahl in Prozent mit Vorzeichen bei Gewinnen, z.B. "+5,25 %". Leer bleibt leer.
    */
-  private static class ProzentFormatter implements Formatter
+  static class ProzentFormatter implements Formatter
   {
     public String format(Object o)
     {
@@ -975,7 +1232,7 @@ public class DepotView extends AbstractView
   /**
    * Zeigt den Anteil in Prozent mit einem kleinen Balken aus Blockzeichen (ein Block je fuenf Prozent, gerundet).
    */
-  private static class AnteilFormatter implements Formatter
+  static class AnteilFormatter implements Formatter
   {
     public String format(Object o)
     {
@@ -996,7 +1253,7 @@ public class DepotView extends AbstractView
    * Formatiert Datum und Uhrzeit. Leer bleibt leer.
    */
   /** Zeigt einen Tag im Format yyyy-MM-dd im Landesformat, z.B. 30.11.2026. */
-  private static class TagTextFormatter implements Formatter
+  static class TagTextFormatter implements Formatter
   {
     public String format(Object o)
     {
@@ -1014,7 +1271,7 @@ public class DepotView extends AbstractView
     }
   }
 
-  private static class DatumFormatter implements Formatter
+  static class DatumFormatter implements Formatter
   {
     public String format(Object o)
     {

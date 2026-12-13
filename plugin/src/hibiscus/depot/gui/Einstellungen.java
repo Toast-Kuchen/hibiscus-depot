@@ -24,4 +24,21 @@ public class Einstellungen
   {
     SETTINGS.setAttribute("saldo.setzen", ja);
   }
+
+  /**
+   * @return true, wenn die Platzhalter-Depots (Interactive Brokers, Trade Republic) schon einmal angelegt wurden. Dann
+   *         legt das Plugin sie nicht von selbst wieder an, auch wenn du sie entfernt hast.
+   */
+  public static boolean platzhalterAngelegt()
+  {
+    return SETTINGS.getBoolean("platzhalter.angelegt", false);
+  }
+
+  /**
+   * @param ja true, wenn die Platzhalter angelegt wurden.
+   */
+  public static void setPlatzhalterAngelegt(boolean ja)
+  {
+    SETTINGS.setAttribute("platzhalter.angelegt", ja);
+  }
 }

@@ -1,7 +1,13 @@
 package hibiscus.depot.gui;
 
+import org.eclipse.swt.SWT;
+import org.eclipse.swt.events.DisposeEvent;
+import org.eclipse.swt.events.DisposeListener;
+import org.eclipse.swt.graphics.FontData;
+import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Control;
+import org.eclipse.swt.widgets.Label;
 import org.eclipse.swt.widgets.Table;
 import org.eclipse.swt.widgets.TableColumn;
 
@@ -40,5 +46,32 @@ public class Tabellen
       for (Control child : ((Composite) wurzel).getChildren())
         spaltenAnpassen(child);
     }
+  }
+
+  /**
+   * Erzeugt eine Zeile Text in doppelt grosser, fetter Schrift (fuer den Gesamtwert).
+   * @param parent das Element, in das die Zeile kommt.
+   * @return das Label.
+   */
+  public static Label grossesLabel(Composite parent)
+  {
+    Label label = new Label(parent, SWT.NONE);
+    label.setLayoutData(new GridData(GridData.FILL_HORIZONTAL));
+    FontData[] fd = label.getFont().getFontData();
+    for (FontData f : fd)
+    {
+      f.setHeight(f.getHeight() * 2);
+      f.setStyle(SWT.BOLD);
+    }
+    final org.eclipse.swt.graphics.Font gross = new org.eclipse.swt.graphics.Font(label.getDisplay(), fd);
+    label.setFont(gross);
+    label.addDisposeListener(new DisposeListener()
+    {
+      public void widgetDisposed(DisposeEvent e)
+      {
+        gross.dispose();
+      }
+    });
+    return label;
   }
 }

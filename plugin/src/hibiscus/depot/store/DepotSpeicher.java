@@ -11,10 +11,13 @@ import java.util.Map;
 import java.util.UUID;
 
 import hibiscus.depot.model.Auswertung;
+import hibiscus.depot.model.Depot;
+import hibiscus.depot.model.DepotStand;
 import hibiscus.depot.model.Kurs;
 import hibiscus.depot.model.Papier;
 import hibiscus.depot.model.Position;
 import hibiscus.depot.model.Rueckrechnung;
+import hibiscus.depot.model.StandPunkt;
 import hibiscus.depot.model.Umsatz;
 
 /**
@@ -104,6 +107,15 @@ public class DepotSpeicher
       this.sql.update("alter table hibdepot_position add column einstand decimal(24,6)");
       this.sql.update("alter table hibdepot_position add column einstand_einheit varchar(10)");
     }
+
+    this.sql.update("create table if not exists hibdepot_depot ("
+        + "id int not null, "
+        + "name varchar(100) not null, "
+        + "bank varchar(60), "
+        + "quelle varchar(20) not null, "
+        + "waehrung varchar(3), "
+        + "erfasst varchar(19), "
+        + "primary key (id))");
 
     this.sql.update("create table if not exists hibdepot_umsatz ("
         + "id varchar(36) not null, "
@@ -583,6 +595,142 @@ public class DepotSpeicher
         return a.getName().compareToIgnoreCase(b.getName());
       }
     });
+    return result;
+  }
+
+  /**
+   * @return alle Depots des Plugins: zuerst die per FinTS abgerufenen, dann die Platzhalter, jeweils nach Bezeichnung.
+   * @throws Exception
+   */
+  public List<Depot> depots() throws Exception
+  {
+    List<Depot> result = new ArrayList<Depot>();
+    for (Object[] r : this.sql.abfrage("select id,name,bank,quelle,waehrung from hibdepot_depot"))
+    {
+      Depot d = new Depot();
+      d.setId(((Number) r[0]).intValue());
+      d.setName(text(r[1]));
+      d.setBank(text(r[2]));
+      d.setQuelle(text(r[3]));
+      d.setWaehrung(text(r[4]) != null ? text(r[4]) : "EUR");
+      result.add(d);
+    }
+    java.util.Collections.sort(result, new java.util.Comparator<Depot>()
+    {
+      public int compare(Depot a, Depot b)
+      {
+        if (a.isFinTS() != b.isFinTS())
+          return a.isFinTS() ? -1 : 1;
+        int c = String.valueOf(a.getName()).compareToIgnoreCase(String.valueOf(b.getName()));
+        return c != 0 ? c : (a.getId() - b.getId());
+      }
+    });
+    return result;
+  }
+
+  /**
+   * Legt ein Depot an, wenn es noch keins mit dieser Nummer gibt. Ein vorhandenes bleibt unveraendert.
+   * @param d das Depot.
+   * @return true, wenn es neu angelegt wurde.
+   * @throws Exception
+   */
+  public boolean depotAnlegen(Depot d) throws Exception
+  {
+    if (this.sql.abfrage("select id from hibdepot_depot where id = cast(? as int)", String.valueOf(d.getId())).size() > 0)
+      return false;
+    this.sql.update("insert into hibdepot_depot (id,name,bank,quelle,waehrung,erfasst) values (cast(? as int), ?, ?, ?, ?, ?)",
+        String.valueOf(d.getId()), d.getName(), d.getBank(), d.getQuelle(), d.getWaehrung(), zeit(new Date()));
+    return true;
+  }
+
+  /**
+   * Gleicht die Depots mit den Depotkonten von Hibiscus ab: Fehlt zu einem Konto das Depot, wird es angelegt; die
+   * Bezeichnung eines vorhandenen wird an die des Kontos angepasst. Ausserdem bekommt jedes Konto, zu dem Staende
+   * gespeichert sind, ein Depot, auch wenn Hibiscus es nicht mehr als Depotkonto kennt, damit nichts aus der
+   * Uebersicht verschwindet.
+   * @param konten die Depotkonten von Hibiscus (Nummer = Konto-ID, Bezeichnung des Kontos, Bank oder null).
+   * @throws Exception
+   */
+  public void depotsAbgleichen(List<Depot> konten) throws Exception
+  {
+    for (Depot k : konten)
+    {
+      if (!depotAnlegen(k))
+        this.sql.update("update hibdepot_depot set name = ? where id = cast(? as int) and quelle = ?", k.getName(), String.valueOf(k.getId()), Depot.QUELLE_FINTS);
+    }
+    for (Object[] r : this.sql.abfrage("select distinct konto_id from hibdepot_stand where konto_id > 0"))
+    {
+      int id = ((Number) r[0]).intValue();
+      depotAnlegen(new Depot(id, "Depot " + id, null, Depot.QUELLE_FINTS, "EUR"));
+    }
+  }
+
+  /**
+   * Legt die Platzhalter fuer Interactive Brokers und Trade Republic an, soweit sie fehlen.
+   * @throws Exception
+   */
+  public void platzhalterAnlegen() throws Exception
+  {
+    depotAnlegen(new Depot(Depot.ID_IBKR, "Interactive Brokers", "Interactive Brokers", Depot.QUELLE_FLEX, "EUR"));
+    depotAnlegen(new Depot(Depot.ID_TRADE_REPUBLIC, "Trade Republic", "Trade Republic", Depot.QUELLE_MANUELL, "EUR"));
+  }
+
+  /**
+   * Entfernt ein Depot aus der Liste, aber nur, wenn zu ihm nichts gespeichert ist: Ein Depot mit Staenden oder
+   * Umsaetzen bleibt, damit keine Daten verloren gehen.
+   * @param id die Nummer des Depots.
+   * @throws Exception wenn zum Depot Daten gespeichert sind.
+   */
+  public void depotLoeschen(int id) throws Exception
+  {
+    String s = String.valueOf(id);
+    if (this.sql.abfrage("select id from hibdepot_stand where konto_id = cast(? as int)", s).size() > 0
+        || this.sql.abfrage("select id from hibdepot_umsatz where konto_id = cast(? as int)", s).size() > 0)
+      throw new Exception("Zu diesem Depot sind Daten gespeichert, deshalb wird es nicht entfernt.");
+    this.sql.update("delete from hibdepot_depot where id = cast(? as int)", s);
+  }
+
+  /**
+   * Alle gespeicherten Staende eines Depots (echte Abrufe und Nachtraege) fuer das Diagramm der Entwicklung.
+   * @param depotId die Nummer des Depots.
+   * @return die Staende, aufsteigend nach Tag.
+   * @throws Exception
+   */
+  public List<StandPunkt> verlauf(int depotId) throws Exception
+  {
+    List<StandPunkt> result = new ArrayList<StandPunkt>();
+    List<StandInfo> list = staende(depotId);
+    for (int i = list.size() - 1; i >= 0; --i)
+    {
+      StandInfo st = list.get(i);
+      result.add(new StandPunkt(new SimpleDateFormat(TAG).parse(st.getTag()), st.getSumme(), st.getWaehrung()));
+    }
+    return result;
+  }
+
+  /**
+   * Der neueste echte Abruf jedes Depots mit seinen Positionen, fuer die Uebersicht ueber alle Depots. Ein Depot ohne
+   * Abruf steht trotzdem in der Liste, ohne Positionen.
+   * @return je Depot ein {@link DepotStand}.
+   * @throws Exception
+   */
+  public List<DepotStand> aktuelleStaende() throws Exception
+  {
+    List<DepotStand> result = new ArrayList<DepotStand>();
+    for (Depot d : depots())
+    {
+      DepotStand ds = new DepotStand(d);
+      StandInfo st = neuesterAbruf(d.getId());
+      if (st != null)
+      {
+        ds.setAbgerufen(st.getAbgerufen());
+        ds.setWaehrung(st.getWaehrung());
+        ds.setSumme(st.getSumme());
+        ds.setOhneKurs(st.getOhneKurs());
+        ds.setPositionen(positionen(st));
+      }
+      result.add(ds);
+    }
     return result;
   }
 
