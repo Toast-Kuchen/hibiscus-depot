@@ -33,6 +33,16 @@ public class YahooQuelleTest
     pruefe("Xetra zuerst", "ABC.DE".equals(t.get(0).getSymbol()) && "GER".equals(t.get(0).getBoerse()) && "Beispiel AG kurz".equals(t.get(0).getName()));
     pruefe("Frankfurt danach", "ABC.F".equals(t.get(1).getSymbol()) && "Beispiel AG".equals(t.get(1).getName()));
     pruefe("Ausland zuletzt", "ABC".equals(t.get(2).getSymbol()));
+    // Rangfolge: Xetra, Frankfurt, Euro-Boersen, kleine deutsche Plaetze, Rest, ohne Endung und Fremdplaetze zuletzt
+    pruefe("Rang Xetra vor Frankfurt vor Euro-Boerse", YahooQuelle.rang("A.DE") < YahooQuelle.rang("A.F") && YahooQuelle.rang("A.F") < YahooQuelle.rang("A.MI")
+        && YahooQuelle.rang("A.MI") == YahooQuelle.rang("A.AS"));
+    pruefe("Rang kleine deutsche Plaetze nach Euro-Boersen", YahooQuelle.rang("A.MI") < YahooQuelle.rang("A.SG") && YahooQuelle.rang("A.SG") == YahooQuelle.rang("A.BE"));
+    pruefe("Rang London nach den deutschen Plaetzen", YahooQuelle.rang("A.SG") < YahooQuelle.rang("A.L"));
+    pruefe("Rang ohne Endung und Schweiz zuletzt", YahooQuelle.rang("A.L") < YahooQuelle.rang("A") && YahooQuelle.rang("A") == YahooQuelle.rang("A.SW"));
+    String gemischt = "{\"quotes\":[{\"symbol\":\"E.L\"},{\"symbol\":\"E.SG\"},{\"symbol\":\"E\"},{\"symbol\":\"E.MI\"},{\"symbol\":\"E.DE\"}]}";
+    List<Kursquelle.Treffer> g = YahooQuelle.parseSuche(gemischt);
+    pruefe("Reihenfolge nach Rang", g.size() == 5 && "E.DE".equals(g.get(0).getSymbol()) && "E.MI".equals(g.get(1).getSymbol()) && "E.SG".equals(g.get(2).getSymbol())
+        && "E.L".equals(g.get(3).getSymbol()) && "E".equals(g.get(4).getSymbol()));
     pruefe("leere Suche", YahooQuelle.parseSuche("{\"quotes\":[]}").size() == 0 && YahooQuelle.parseSuche("{}").size() == 0);
     try
     {

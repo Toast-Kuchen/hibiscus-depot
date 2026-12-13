@@ -2,7 +2,9 @@ package hibiscus.depot.kurse;
 
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
 
@@ -10,12 +12,12 @@ import hibiscus.depot.model.Kurs;
 
 /**
  * Holt die Tageskurse eines Papiers aus einer {@link Kursquelle}. Ohne vorgegebenes Symbol wird per ISIN gesucht
- * und das erste Symbol genommen, das Kurse in Euro liefert. Fremdwaehrungen werden nicht umgerechnet und
+ * und das erste Symbol genommen, das Kurse in Euro liefert (hoechstens acht Kandidaten, deutsche und Euro-Boersen zuerst). Fremdwaehrungen werden nicht umgerechnet und
  * deshalb abgelehnt.
  */
 public class KursAbruf
 {
-  private final static int MAX_KANDIDATEN = 4;
+  private final static int MAX_KANDIDATEN = 8;
 
   /**
    * Ergebnis eines Abrufs.
@@ -74,14 +76,13 @@ public class KursAbruf
    * @param symbol ein bekanntes Symbol oder null fuer "per ISIN suchen".
    * @param von erster Tag.
    * @param bis letzter Tag.
-   * @return das Ergebnis; bei Misserfolg steht ein Fehlertext darin.
+   * @return das Ergebnis; bei Misserfolg steht ein Fehlertext darin, der alle Versuche nennt.
    */
   public static Ergebnis hole(Kursquelle quelle, String isin, String symbol, Date von, Date bis)
   {
     Ergebnis erg = new Ergebnis(isin);
     List<String> kandidaten = new ArrayList<String>();
     boolean vorgegeben = symbol != null && symbol.trim().length() > 0;
-    String meldung = null;
     if (vorgegeben)
     {
       kandidaten.add(symbol.trim());
@@ -92,7 +93,7 @@ public class KursAbruf
       {
         for (Kursquelle.Treffer t : quelle.suche(isin))
         {
-          if (kandidaten.size() < MAX_KANDIDATEN)
+          if (kandidaten.size() < MAX_KANDIDATEN && !kandidaten.contains(t.getSymbol()))
             kandidaten.add(t.getSymbol());
         }
       }
@@ -103,11 +104,13 @@ public class KursAbruf
       }
       if (kandidaten.size() == 0)
       {
-        erg.fehler = "Kein Symbol zur ISIN gefunden. Du kannst das Symbol von Hand eintragen.";
+        erg.fehler = "Yahoo kennt keine Symbole zu dieser ISIN. Du kannst ein Symbol von Hand eintragen.";
         return erg;
       }
     }
 
+    // Je Versuch: (Symbol, ausfuehrlicher Grund, kurzer Grund fuer die Liste)
+    List<String[]> versuche = new ArrayList<String[]>();
     for (String sym : kandidaten)
     {
       try
@@ -115,14 +118,16 @@ public class KursAbruf
         Kursquelle.Verlauf v = quelle.verlauf(sym, von, bis);
         if (v.getWaehrung() != null && !"EUR".equalsIgnoreCase(v.getWaehrung()))
         {
-          if (meldung == null)
-            meldung = sym + " notiert in " + v.getWaehrung() + ". Fremdw\u00e4hrungen werden nicht umgerechnet.";
+          versuche.add(new String[] {sym, sym + " notiert in " + v.getWaehrung() + ". Fremdw\u00e4hrungen werden nicht umgerechnet.", v.getWaehrung()});
           continue;
         }
         if (v.getTage().size() == 0)
         {
-          if (meldung == null)
-            meldung = "F\u00fcr " + sym + " gibt es im Zeitraum keine Kurse.";
+          String zuletzt = letzteDaten(quelle, sym, bis);
+          if (zuletzt != null)
+            versuche.add(new String[] {sym, "F\u00fcr " + sym + " gibt es im Zeitraum keine Kurse, die letzten sind vom " + zuletzt + ".", "zuletzt " + zuletzt});
+          else
+            versuche.add(new String[] {sym, "F\u00fcr " + sym + " gibt es im Zeitraum keine Kurse.", "keine Kurse"});
           continue;
         }
         erg.symbol = sym;
@@ -141,11 +146,47 @@ public class KursAbruf
       }
       catch (IOException e)
       {
-        if (meldung == null)
-          meldung = e.getMessage();
+        versuche.add(new String[] {sym, e.getMessage(), e.getMessage()});
       }
     }
-    erg.fehler = meldung != null ? meldung : "Keine Kurse gefunden.";
+
+    if (versuche.size() == 1)
+    {
+      erg.fehler = versuche.get(0)[1];
+      return erg;
+    }
+    StringBuilder sb = new StringBuilder("Kein Euro-Kurs gefunden. Versucht: ");
+    for (int i = 0; i < versuche.size(); ++i)
+    {
+      if (i > 0)
+        sb.append(", ");
+      sb.append(versuche.get(i)[0]).append(" (").append(versuche.get(i)[2]).append(")");
+    }
+    sb.append(". Du kannst ein Symbol von Hand eintragen.");
+    erg.fehler = sb.toString();
     return erg;
+  }
+
+  /**
+   * Sucht, wann ein Symbol zuletzt einen Kurs hatte (bis zu drei Jahre zurueck), damit der Fehlertext sagt, ob es nur
+   * im Zeitraum fehlt oder die Quelle das Symbol gar nicht mehr fuehrt. Fehler dabei werden ignoriert.
+   * @return der Tag als TT.MM.JJJJ oder null.
+   */
+  private static String letzteDaten(Kursquelle quelle, String symbol, Date bis)
+  {
+    try
+    {
+      Calendar c = Calendar.getInstance();
+      c.setTime(bis);
+      c.add(Calendar.YEAR, -3);
+      Kursquelle.Verlauf v = quelle.verlauf(symbol, c.getTime(), bis);
+      if (v.getTage().size() == 0)
+        return null;
+      return new SimpleDateFormat("dd.MM.yyyy").format(v.getTage().get(v.getTage().size() - 1));
+    }
+    catch (IOException e)
+    {
+      return null;
+    }
   }
 }

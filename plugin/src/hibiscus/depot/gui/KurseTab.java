@@ -54,6 +54,8 @@ public class KurseTab
   private Button test = null;
   private Button holen = null;
   private final List<PapierZeile> zeilen = new ArrayList<PapierZeile>();
+  /** Letztes Ergebnis je ISIN; ueberlebt das Neuladen der Tabelle (z.B. nach dem Speichern neuer Kurse). */
+  private final Map<String, String> ergebnisse = new HashMap<String, String>();
 
   private volatile boolean laeuft = false;
   private volatile boolean closed = false;
@@ -155,6 +157,7 @@ public class KurseTab
         z.setName(p[1]);
         z.setSymbol(symbole.get(p[0]));
         z.setLetzterKurs(beschreibe(letzte.get(p[0])));
+        z.setErgebnis(this.ergebnisse.get(p[0]));
         this.zeilen.add(z);
         this.table.addItem(z);
       }
@@ -220,6 +223,7 @@ public class KurseTab
         z.setSymbol(t);
       }
       z.setErgebnis("Symbol ge\u00e4ndert, bitte neu testen.");
+      this.ergebnisse.put(z.getIsin(), z.getErgebnis());
       this.table.updateItem(z, z);
     }
     catch (ApplicationException ae)
@@ -308,7 +312,10 @@ public class KurseTab
                 {
                   int n = speicher.kurseSpeichern(erg.getKurse());
                   gespeichert += n;
-                  ergebnis = "OK: " + n + " Kurse gespeichert (" + erg.getKurse().size() + " geholt), " + letzter;
+                  int handeingaben = erg.getKurse().size() - n;
+                  DateFormat df = DateFormat.getDateInstance(DateFormat.MEDIUM, Application.getConfig().getLocale());
+                  ergebnis = "OK: " + n + " Kurse gespeichert, " + df.format(erg.getKurse().get(0).getTag()) + " bis " + df.format(l.getTag())
+                      + (handeingaben > 0 ? ", " + handeingaben + " von Hand eingegebene unber\u00fchrt" : "") + ", letzter Kurs " + zahl(l) + " " + l.getEinheit();
                 }
                 else
                 {
@@ -333,6 +340,7 @@ public class KurseTab
               public void run()
               {
                 z.setErgebnis(text);
+                ergebnisse.put(z.getIsin(), text);
                 try
                 {
                   table.updateItem(z, z);
@@ -361,6 +369,8 @@ public class KurseTab
               holen.setEnabled(true);
               String s = anzahlOk + " von " + arbeit.size() + " Papieren erfolgreich"
                   + (speichern ? ", " + anzahlKurse + " Kurse gespeichert" : "") + ".";
+              if (stopp == null && anzahlOk < arbeit.size())
+                s += " Bei den \u00fcbrigen steht in der Spalte Ergebnis, was versucht wurde; dort l\u00e4sst sich ein Symbol von Hand eintragen.";
               if (stopp != null)
                 s += " Abgebrochen: " + stopp;
               if (speichern && anzahlKurse > 0)

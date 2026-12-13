@@ -34,6 +34,8 @@ public class KursAbrufTest
     final Map<String, List<Treffer>> treffer = new HashMap<String, List<Treffer>>();
     final Map<String, Verlauf> verlaeufe = new HashMap<String, Verlauf>();
     final Map<String, String> fehlerJeSymbol = new HashMap<String, String>();
+    /** Verlaeufe, die es nur bei langem Zeitraum gibt (alte Daten eines toten Symbols). */
+    final Map<String, Verlauf> verlaeufeLang = new HashMap<String, Verlauf>();
     final List<String> abgefragt = new ArrayList<String>();
     String sucheFehler = null;
 
@@ -56,6 +58,8 @@ public class KursAbrufTest
       String f = this.fehlerJeSymbol.get(symbol);
       if (f != null)
         throw new IOException(f);
+      if (this.verlaeufeLang.containsKey(symbol) && bis.getTime() - von.getTime() > 400L * 86400000L)
+        return this.verlaeufeLang.get(symbol);
       Verlauf v = this.verlaeufe.get(symbol);
       if (v == null)
         throw new IOException("unbekannt: " + symbol);
@@ -110,7 +114,7 @@ public class KursAbrufTest
 
     // 3) kein Treffer
     KursAbruf.Ergebnis e3 = KursAbruf.hole(new Attrappe(), ISIN, null, von, bis);
-    pruefe("kein Symbol gefunden", !e3.isOk() && e3.getFehler().contains("Kein Symbol"));
+    pruefe("kein Symbol gefunden", !e3.isOk() && e3.getFehler().contains("keine Symbole") && e3.getFehler().contains("von Hand"));
 
     // 4) Suche scheitert
     Attrappe q4 = new Attrappe();
@@ -138,17 +142,51 @@ public class KursAbrufTest
     KursAbruf.Ergebnis e7 = KursAbruf.hole(q7, ISIN, "EEE.DE", von, bis);
     pruefe("keine Kurse im Zeitraum", !e7.isOk() && e7.getFehler().contains("keine Kurse"));
 
-    // 8) hoechstens vier Kandidaten
+    // 8) hoechstens acht Kandidaten, doppelte Symbole nur einmal, Fehlertext nennt jeden Versuch
     Attrappe q8 = new Attrappe();
     List<Kursquelle.Treffer> viele = new ArrayList<Kursquelle.Treffer>();
-    for (int i = 0; i < 7; ++i)
+    for (int i = 0; i < 10; ++i)
     {
       viele.add(new Kursquelle.Treffer("S" + i, "X", "n"));
       q8.fehlerJeSymbol.put("S" + i, "Fehler " + i);
     }
+    viele.add(1, new Kursquelle.Treffer("S0", "Y", "doppelt"));
     q8.treffer.put(ISIN, viele);
     KursAbruf.Ergebnis e8 = KursAbruf.hole(q8, ISIN, null, von, bis);
-    pruefe("nur vier Kandidaten werden probiert", q8.abgefragt.size() == 4 && !e8.isOk() && "Fehler 0".equals(e8.getFehler()));
+    pruefe("nur acht Kandidaten werden probiert, Doppelte einmal", q8.abgefragt.size() == 8 && !e8.isOk());
+    pruefe("Liste nennt jeden Versuch mit Grund", e8.getFehler().startsWith("Kein Euro-Kurs gefunden. Versucht: S0 (Fehler 0), S1 (Fehler 1)")
+        && e8.getFehler().contains("S7 (Fehler 7)") && !e8.getFehler().contains("S8") && e8.getFehler().contains("von Hand"));
+
+    // 8b) gemischte Gruende: Fremdwaehrung, keine Kurse im Zeitraum, tot seit langem, nie Daten
+    Attrappe q8b = new Attrappe();
+    List<Kursquelle.Treffer> gemischt = new ArrayList<Kursquelle.Treffer>();
+    gemischt.add(new Kursquelle.Treffer("G1.L", "L", "n"));
+    gemischt.add(new Kursquelle.Treffer("G2.SG", "SG", "n"));
+    gemischt.add(new Kursquelle.Treffer("G3.F", "F", "n"));
+    q8b.treffer.put(ISIN, gemischt);
+    q8b.verlaeufe.put("G1.L", verlauf("G1.L", "USD", "2030-05-01", "9.0"));
+    q8b.verlaeufe.put("G2.SG", verlauf("G2.SG", "EUR"));
+    q8b.verlaeufeLang.put("G2.SG", verlauf("G2.SG", "EUR", "2029-03-04", "7.0", "2029-03-05", "7.1"));
+    q8b.verlaeufe.put("G3.F", verlauf("G3.F", "EUR"));
+    KursAbruf.Ergebnis e8b = KursAbruf.hole(q8b, ISIN, null, von, bis);
+    pruefe("gemischte Gruende in der Liste", !e8b.isOk() && e8b.getFehler().contains("G1.L (USD)") && e8b.getFehler().contains("G2.SG (zuletzt 05.03.2029)")
+        && e8b.getFehler().contains("G3.F (keine Kurse)"));
+    // Einzelversuch mit altem Symbol nennt das letzte Datum im ganzen Satz
+    Attrappe q8c = new Attrappe();
+    q8c.verlaeufe.put("H1.SG", verlauf("H1.SG", "EUR"));
+    q8c.verlaeufeLang.put("H1.SG", verlauf("H1.SG", "EUR", "2029-03-05", "7.1"));
+    KursAbruf.Ergebnis e8c = KursAbruf.hole(q8c, ISIN, "H1.SG", von, bis);
+    pruefe("Einzelversuch nennt letztes Datum", !e8c.isOk() && e8c.getFehler().contains("keine Kurse") && e8c.getFehler().contains("05.03.2029"));
+    // Ein spaeterer Kandidat rettet den Abruf trotz fruehere Fehler
+    Attrappe q8d = new Attrappe();
+    List<Kursquelle.Treffer> rettung = new ArrayList<Kursquelle.Treffer>();
+    rettung.add(new Kursquelle.Treffer("R1.SG", "SG", "n"));
+    rettung.add(new Kursquelle.Treffer("R2.MI", "MI", "n"));
+    q8d.treffer.put(ISIN, rettung);
+    q8d.verlaeufe.put("R1.SG", verlauf("R1.SG", "EUR"));
+    q8d.verlaeufe.put("R2.MI", verlauf("R2.MI", "EUR", "2030-05-02", "4.2"));
+    KursAbruf.Ergebnis e8d = KursAbruf.hole(q8d, ISIN, null, von, bis);
+    pruefe("spaeterer Kandidat liefert Kurse", e8d.isOk() && "R2.MI".equals(e8d.getSymbol()) && e8d.getFehler() == null);
 
     // 9) Waehrung unbekannt (null) wird als EUR behandelt
     Attrappe q9 = new Attrappe();

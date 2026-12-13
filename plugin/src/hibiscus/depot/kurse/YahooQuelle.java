@@ -35,7 +35,7 @@ public class YahooQuelle implements Kursquelle
   /** Name der Quelle, so steht er bei den gespeicherten Kursen. */
   public final static String NAME = "Yahoo";
 
-  private final static String SUCHE = "https://query2.finance.yahoo.com/v1/finance/search?quotesCount=10&newsCount=0&lang=en-US&region=US&q=";
+  private final static String SUCHE = "https://query2.finance.yahoo.com/v1/finance/search?quotesCount=20&newsCount=0&lang=en-US&region=US&q=";
   private final static String CHART = "https://query1.finance.yahoo.com/v8/finance/chart/";
   private final static Pattern ISIN = Pattern.compile("[A-Z]{2}[A-Z0-9]{9}[0-9]");
   private final static Pattern SYMBOL = Pattern.compile("[A-Za-z0-9.^=\\-]{1,24}");
@@ -122,15 +122,40 @@ public class YahooQuelle implements Kursquelle
     return result;
   }
 
-  private static int rang(String symbol)
+  /** Euro-Boersen ausserhalb Deutschlands. */
+  private final static String[] EURO = {".MI", ".PA", ".AS", ".BR", ".MC", ".VI", ".HE", ".LS", ".IR", ".AT", ".MA"};
+  /** Kleinere deutsche Plaetze: Yahoo fuehrt dort oft keine oder nur alte Kurse. */
+  private final static String[] DEUTSCH = {".SG", ".BE", ".MU", ".DU", ".HM", ".HA"};
+  /** Plaetze, an denen fast nie in Euro notiert wird. */
+  private final static String[] FREMD = {".SW", ".TO", ".V", ".AX", ".HK", ".T", ".SI"};
+
+  private static boolean endetMit(String s, String[] endungen)
+  {
+    for (String e : endungen)
+    {
+      if (s.endsWith(e))
+        return true;
+    }
+    return false;
+  }
+
+  /**
+   * Reihenfolge der Versuche: Xetra, Frankfurt, andere Euro-Boersen, kleinere deutsche Plaetze, Rest, zuletzt Plaetze
+   * ohne Euro-Notierung. Welche Notierung wirklich in Euro ist, entscheidet erst die Waehrung der Kursantwort.
+   */
+  static int rang(String symbol)
   {
     String s = symbol.toUpperCase();
     if (s.endsWith(".DE"))
       return 0;
     if (s.endsWith(".F"))
       return 1;
-    if (s.endsWith(".SG") || s.endsWith(".BE") || s.endsWith(".MU") || s.endsWith(".DU") || s.endsWith(".HM") || s.endsWith(".HA"))
+    if (endetMit(s, EURO))
       return 2;
+    if (endetMit(s, DEUTSCH))
+      return 3;
+    if (s.indexOf('.') < 0 || endetMit(s, FREMD))
+      return 8;
     return 5;
   }
 
