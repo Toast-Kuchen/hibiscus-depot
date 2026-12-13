@@ -349,6 +349,24 @@ public class DepotSpeicherTest
         && dt.format(e2.getLetzterUmsatz()).equals("2030-02-20"));
     pruefe("Konto 20: Bezeichnung aus dem Umsatz", "Beispiel XX0000000001".equals(e1.getName()));
 
+    // Anleihen: Bestand als Nennwert (Konto 42) oder Umsatz mit Kurs in Prozent (Konto 43)
+    List<Position> mitAnleihe = new ArrayList<Position>();
+    Position pan = pos("XX0000000051", "Beispiel Anleihe", "1000", "98", "980.00", "EUR", kursZeit);
+    pan.setBestandsart("Nennwert");
+    mitAnleihe.add(pan);
+    mitAnleihe.add(pos("XX0000000052", "Beispiel Stueckpapier", "1", "10", "10.00", "EUR", kursZeit));
+    s.speichern(42, f.parse("2030-04-01 10:00:00"), null, "FinTS", mitAnleihe);
+    List<Papier> p42 = s.papiere(42);
+    pruefe("Konto 42: Anleihe am Nennwert erkannt, Stueckpapier nicht", p42.size() == 2 && p42.get(0).isAnleihe() && !p42.get(1).isAnleihe());
+    List<Umsatz> prozentUms = new ArrayList<Umsatz>();
+    Umsatz up = umsatz("2030-02-10", "XX0000000053", "Kauf", "500", "97", "P-1");
+    up.setKursEinheit("%");
+    prozentUms.add(up);
+    prozentUms.add(umsatz("2030-02-11", "XX0000000054", "Kauf", "2", "10", "P-2"));
+    s.umsaetzeSpeichern(43, prozentUms);
+    List<Papier> p43 = s.papiere(43);
+    pruefe("Konto 43: Anleihe am Prozentkurs erkannt, anderes Papier nicht", p43.size() == 2 && p43.get(0).isAnleihe() && !p43.get(1).isAnleihe());
+
     // WKN: aus dem Bestand, von Hand ueberschrieben, wieder geloescht
     List<Position> mitWkn = new ArrayList<Position>();
     Position pw = pos("XX0000000011", "Mit WKN", "1", "10", "10.00", "EUR", kursZeit);

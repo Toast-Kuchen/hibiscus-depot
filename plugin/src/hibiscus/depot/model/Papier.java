@@ -12,6 +12,7 @@ public class Papier
   private String wkn;
   private boolean imDepot = true;
   private Date letzterUmsatz;
+  private boolean anleihe = false;
 
   public String getIsin()
   {
@@ -68,5 +69,19 @@ public class Papier
   public void setLetzterUmsatz(Date letzterUmsatz)
   {
     this.letzterUmsatz = letzterUmsatz;
+  }
+
+  /**
+   * @return true, wenn das Papier in Prozent vom Nennwert notiert (Anleihe): ein Umsatz mit Kurs in Prozent oder ein
+   * Bestand als Nennwert. Solche Papiere liefert Yahoo nicht; ein Euro-Kurs passt nicht zum Nennwert.
+   */
+  public boolean isAnleihe()
+  {
+    return this.anleihe;
+  }
+
+  public void setAnleihe(boolean anleihe)
+  {
+    this.anleihe = anleihe;
   }
 }

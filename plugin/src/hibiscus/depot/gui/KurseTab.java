@@ -52,6 +52,8 @@ public class KurseTab
   private final Kursquelle quelle = new YahooQuelle();
 
   private DateInput ab = null;
+  private final static String ANLEIHE_TEXT = "Anleihe: wird nicht \u00fcber Yahoo geholt, der Wert kommt aus dem Abrechnungskurs (in Prozent).";
+
   private CheckboxInput verkaufte = null;
   private LabelInput status = null;
   private TablePart table = null;
@@ -178,12 +180,15 @@ public class KurseTab
           z.setName(p.getName());
           z.setWkn(p.getWkn());
           z.setImDepot(p.isImDepot());
+          z.setAnleihe(p.isAnleihe());
           z.setLetzterUmsatz(p.getLetzterUmsatz());
           z.setStatus(p.isImDepot() ? "im Depot" : (p.getLetzterUmsatz() != null ? "verkauft am " + df.format(p.getLetzterUmsatz()) : "verkauft"));
           z.setSymbol(symbole.get(p.getIsin()));
           z.setLetzterKurs(beschreibe(letzte.get(p.getIsin())));
           String erg = this.ergebnisse.get(p.getIsin());
-          if (erg == null && !p.isImDepot())
+          if (p.isAnleihe())
+            erg = ANLEIHE_TEXT;
+          else if (erg == null && !p.isImDepot())
             erg = "nicht abgerufen (nicht mehr im Depot)";
           z.setErgebnis(erg);
           if (p.isImDepot())
@@ -339,16 +344,21 @@ public class KurseTab
     final boolean mitVerkauften = Boolean.TRUE.equals(this.verkaufte.getValue());
     final List<PapierZeile> arbeit = new ArrayList<PapierZeile>();
     int nichtAbgerufen = 0;
+    int anleihen = 0;
     for (PapierZeile z : this.zeilen)
     {
-      if (z.isImDepot() || (mitVerkauften && (z.getLetzterUmsatz() == null || !von.after(z.getLetzterUmsatz()))))
+      if (z.isAnleihe())
+        anleihen++;
+      else if (z.isImDepot() || (mitVerkauften && (z.getLetzterUmsatz() == null || !von.after(z.getLetzterUmsatz()))))
         arbeit.add(z);
       else
         nichtAbgerufen++;
     }
     final int ausgelassen = nichtAbgerufen;
+    final int anleihenAusgelassen = anleihen;
     if (arbeit.size() == 0)
-      throw new ApplicationException("Es gibt keine Papiere im Depot. Zuerst einen Abruf speichern.");
+      throw new ApplicationException(anleihen > 0 ? "Es gibt keine Papiere, deren Kurse von Yahoo geholt werden k\u00f6nnen (Anleihen werden nicht geholt)."
+          : "Es gibt keine Papiere im Depot. Zuerst einen Abruf speichern.");
     this.laeuft = true;
     this.test.setEnabled(false);
     this.holen.setEnabled(false);
@@ -448,6 +458,8 @@ public class KurseTab
                   + (speichern ? ", " + anzahlKurse + " Kurse gespeichert" : "") + ".";
               if (ausgelassen > 0)
                 s += " " + ausgelassen + " verkaufte Papiere wurden nicht abgerufen.";
+              if (anleihenAusgelassen > 0)
+                s += " " + anleihenAusgelassen + " Anleihe(n) wurden nicht abgerufen (Yahoo hat keine Anleihekurse).";
               if (stopp == null && anzahlOk < arbeit.size())
                 s += " Bei den \u00fcbrigen steht in der Spalte Ergebnis, was versucht wurde; dort l\u00e4sst sich ein Symbol von Hand eintragen.";
               if (stopp != null)

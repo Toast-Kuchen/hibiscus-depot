@@ -25,6 +25,8 @@ import java.util.Map;
  *   der letzte bekannte Kurs bis zu sieben Tage davor (mit Datum gekennzeichnet) hat Vorrang. Fehlt er, dient der Kurs
  *   des zeitlich naechsten Umsatzes desselben Papiers als Naeherung und ist als solche gekennzeichnet.
  *   Gibt es auch den nicht, bleibt die Position ohne Kurs und ohne Wert. Nichts wird still aufgefuellt.
+ * - Eine Anleihe (Kurs in Prozent, Bestand als Nennwert) nimmt nur gespeicherte Kurse in Prozent; ein gespeicherter
+ *   Euro-Kurs wird bei ihr uebergangen.
  * - Es werden nur Umsaetze in Euro zur Kursnaeherung benutzt; Fremdwaehrungen werden nicht umgerechnet.
  */
 public class Rueckrechnung
@@ -122,6 +124,15 @@ public class Rueckrechnung
       vorlage.put(k, p);
     }
 
+    // Anleihen: Kurs in Prozent im Umsatz oder Bestand als Nennwert im Anker.
+    java.util.Set<String> anleihen = new java.util.HashSet<String>();
+    for (Map.Entry<String, Position> e : vorlage.entrySet())
+    {
+      Position v = e.getValue();
+      if ("%".equals(v.getKursEinheit()) || "Nennwert".equalsIgnoreCase(v.getBestandsart()))
+        anleihen.add(e.getKey());
+    }
+
     String stag = tag(stichtag);
     String atag = tag(ankerTag);
     Map<String, Umsatz> letzterUmsatz = new HashMap<String, Umsatz>();
@@ -130,6 +141,8 @@ public class Rueckrechnung
       String k = schluessel(u.getIsin(), u.getWkn(), wknIsin);
       if (k == null)
         continue;
+      if ("%".equals(u.getKursEinheit()))
+        anleihen.add(k);
       if (!bestand.containsKey(k))
         bestand.put(k, BigDecimal.ZERO);
       letzterUmsatz.put(k, u);
@@ -162,7 +175,7 @@ public class Rueckrechnung
       p.setStueck(b);
       p.setStichtag(stichtag);
       p.setQuelle("Nachtrag");
-      setzeKurs(p, umsaetze, wknIsin, e.getKey(), stichtag, kurse);
+      setzeKurs(p, umsaetze, wknIsin, e.getKey(), stichtag, kurse, anleihen.contains(e.getKey()));
       result.add(p);
     }
     return result;
@@ -179,7 +192,8 @@ public class Rueckrechnung
     return isin + "|" + tag(tag);
   }
 
-  private static void setzeKurs(Position p, List<Umsatz> umsaetze, Map<String, String> wknIsin, String key, Date stichtag, Map<String, Kurs> kurse)
+  private static void setzeKurs(Position p, List<Umsatz> umsaetze, Map<String, String> wknIsin, String key, Date stichtag, Map<String, Kurs> kurse,
+      boolean anleihe)
   {
     p.setKursZeit(null);
     if (p.getIsin() != null && kurse != null)
@@ -193,6 +207,10 @@ public class Rueckrechnung
         Date tagDatum = Date.from(tag.atStartOfDay(ZoneId.systemDefault()).toInstant());
         Kurs k = kurse.get(kursSchluessel(p.getIsin(), tagDatum));
         if (k == null || k.getKurs() == null)
+          continue;
+        // Eine Anleihe bekommt nur einen Kurs in Prozent: Ein Euro-Kurs (z.B. einer falschen Zuordnung bei Yahoo)
+        // mal Nennwert ergaebe einen vielfach zu hohen Wert.
+        if (anleihe && !"%".equals(k.getEinheit()))
           continue;
         p.setKurs(k.getKurs());
         p.setKursEinheit(k.getEinheit());

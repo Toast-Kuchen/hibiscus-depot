@@ -214,6 +214,45 @@ public class RueckrechnungTest
     Position sz = finde(Rueckrechnung.berechne(ankerE, ankerTag, umsE, t("2030-11-30"), alt, null), "WKNA");
     pruefe("acht Tage alter Kurs zaehlt nicht, es bleibt die Naeherung", sz.getKurs().compareTo(d("50.0")) == 0 && sz.getKursArt().startsWith("N\u00e4herung"));
 
+    // ---- Anleihe (Kurs in Prozent): ein gespeicherter Euro-Kurs wird uebergangen, ein Prozentkurs genommen
+    final String BND = "XX00000000B1";
+    List<Position> ankerB = new ArrayList<Position>();
+    ankerB.add(anker(BND, "WKNB", "1000"));
+    List<Umsatz> umsB = new ArrayList<Umsatz>();
+    umsB.add(u("2030-10-01", BND, "WKNB", "Kauf", "1000", "98.0", "%"));
+    Map<String, Kurs> kbnd = new HashMap<String, Kurs>();
+    Kurs yb = new Kurs();
+    yb.setIsin(BND);
+    yb.setTag(t("2030-11-29"));
+    yb.setKurs(d("8.5"));
+    yb.setEinheit("EUR");
+    yb.setQuelle("Yahoo");
+    kbnd.put(Rueckrechnung.kursSchluessel(BND, yb.getTag()), yb);
+    Position bz = finde(Rueckrechnung.berechne(ankerB, ankerTag, umsB, t("2030-11-29"), kbnd, null), "WKNB");
+    pruefe("Anleihe: Euro-Kurs aus Yahoo wird uebergangen", bz.getKurs().compareTo(d("98.0")) == 0 && bz.getKursArt().startsWith("N\u00e4herung"));
+    pruefe("Anleihe: Wert aus Nennwert und Prozentkurs", "%".equals(bz.getKursEinheit()) && bz.getWert().compareTo(d("980.00")) == 0);
+    Kurs pbnd = new Kurs();
+    pbnd.setIsin(BND);
+    pbnd.setTag(t("2030-11-29"));
+    pbnd.setKurs(d("99.5"));
+    pbnd.setEinheit("%");
+    pbnd.setQuelle("Manuell");
+    kbnd.put(Rueckrechnung.kursSchluessel(BND, pbnd.getTag()), pbnd);
+    Position bp = finde(Rueckrechnung.berechne(ankerB, ankerTag, umsB, t("2030-11-29"), kbnd, null), "WKNB");
+    pruefe("Anleihe: gespeicherter Prozentkurs wird genommen", bp.getKurs().compareTo(d("99.5")) == 0 && "Manuell".equals(bp.getKursArt()));
+    pruefe("Anleihe: Wert mit gespeichertem Prozentkurs", bp.getWert().compareTo(d("995.00")) == 0);
+    // Anker mit Bestand als Nennwert, ohne Prozentkurs in den Umsaetzen: Euro-Kurs wird auch dann uebergangen
+    List<Position> ankerN = new ArrayList<Position>();
+    Position pn = anker(BND, "WKNB", "1000");
+    pn.setBestandsart("Nennwert");
+    ankerN.add(pn);
+    List<Umsatz> umsN = new ArrayList<Umsatz>();
+    umsN.add(u("2030-10-01", BND, "WKNB", "Kauf", "1000", "98.0", "EUR"));
+    Map<String, Kurs> kn = new HashMap<String, Kurs>();
+    kn.put(Rueckrechnung.kursSchluessel(BND, yb.getTag()), yb);
+    Position bn = finde(Rueckrechnung.berechne(ankerN, ankerTag, umsN, t("2030-11-29"), kn, null), "WKNB");
+    pruefe("Nennwert im Anker: Euro-Kurs wird uebergangen", bn.getKursArt().startsWith("N\u00e4herung"));
+
     if (fehler > 0)
     {
       System.out.println(fehler + " Fehler in RueckrechnungTest");

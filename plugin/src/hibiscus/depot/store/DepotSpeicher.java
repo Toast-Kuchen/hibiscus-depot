@@ -539,9 +539,19 @@ public class DepotSpeicher
           aktuell.add(pos.getIsin());
       }
     }
+    java.util.Set<String> anleihen = new java.util.HashSet<String>();
+    for (Object[] r : this.sql.abfrage("select distinct isin from hibdepot_umsatz where konto_id = cast(? as int) and kurs_einheit = '%' "
+        + "and isin is not null", id))
+      anleihen.add(text(r[0]));
+    for (Object[] r : this.sql.abfrage("select distinct p.isin from hibdepot_position p, hibdepot_stand s "
+        + "where p.stand_id = s.id and s.konto_id = cast(? as int) and p.isin is not null "
+        + "and (p.bestandsart = 'Nennwert' or p.kurs_einheit = '%')", id))
+      anleihen.add(text(r[0]));
+
     List<Papier> result = new ArrayList<Papier>(map.values());
     for (Papier p : result)
     {
+      p.setAnleihe(anleihen.contains(p.getIsin()));
       if (p.getName() == null)
         p.setName(p.getIsin());
       String w = handWkn.get(p.getIsin());

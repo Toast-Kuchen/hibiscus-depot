@@ -11,6 +11,7 @@ public class PapierZeile
   private String wkn;
   private String status;
   private boolean imDepot = true;
+  private boolean anleihe = false;
   private java.util.Date letzterUmsatz;
   private String letzterKurs;
   private String ergebnis;
@@ -105,5 +106,15 @@ public class PapierZeile
   public void setLetzterUmsatz(java.util.Date letzterUmsatz)
   {
     this.letzterUmsatz = letzterUmsatz;
+  }
+
+  public boolean isAnleihe()
+  {
+    return this.anleihe;
+  }
+
+  public void setAnleihe(boolean anleihe)
+  {
+    this.anleihe = anleihe;
   }
 }
