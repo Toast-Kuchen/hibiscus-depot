@@ -51,6 +51,10 @@ if [ -n "${SIGN_KEY:-}" ] && [ -n "${SIGN_CERT:-}" ]; then
   echo "== Signiere ZIP"
   openssl dgst -sha1 -sign "$SIGN_KEY" -out "$OUT/$NAME/$NAME.zip.sha1" "$OUT/$NAME/$NAME.zip"
   cp "$SIGN_CERT" "$OUT/certificate.pem"
+  echo "== Pruefe Signatur gegen das Zertifikat"
+  openssl x509 -in "$SIGN_CERT" -pubkey -noout > "$WORK/signatur-pub.pem"
+  openssl dgst -sha1 -verify "$WORK/signatur-pub.pem" -signature "$OUT/$NAME/$NAME.zip.sha1" "$OUT/$NAME/$NAME.zip" >/dev/null \
+    || { echo "FEHLER: Die Signatur passt nicht zum Zertifikat (Schluessel und Zertifikat gehoeren nicht zusammen)."; exit 1; }
   CERT_ATTR=" certificate=\"$BASE_URL/certificate.pem\""
 else
   echo "== Kein Signierschluessel angegeben: ZIP bleibt unsigniert"
