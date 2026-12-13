@@ -121,8 +121,56 @@ public class KursAbrufTest
     q2.treffer.put(ISIN, tr2);
     q2.verlaeufe.put("BBB", verlauf("BBB", "USD", "2030-05-01", "9.0"));
     KursAbruf.Ergebnis e2 = KursAbruf.hole(q2, ISIN, null, von, bis);
-    pruefe("Fremdwaehrung wird abgelehnt", !e2.isOk() && e2.getFehler().contains("USD") && e2.getFehler().contains("nicht umgerechnet") && e2.getKurse().size() == 0);
+    pruefe("Fremdwaehrung ohne Wechselkurs: Fehler nennt Waehrung und Wechselkurs-Symbol", !e2.isOk() && e2.getFehler().contains("USD")
+        && e2.getFehler().contains("EURUSD=X") && e2.getFehler().contains("konnte nicht") && e2.getKurse().size() == 0);
     pruefe("ohne Erfolg kein letzter Kurs", e2.letzter() == null);
+
+    // 2b) nur Fremdwaehrung mit Wechselkurs: Umrechnung Kurs durch Wechselkurs, Quelle nennt die Umrechnung
+    Attrappe q2b = new Attrappe();
+    List<Kursquelle.Treffer> tr2b = new ArrayList<Kursquelle.Treffer>();
+    tr2b.add(new Kursquelle.Treffer("BBB", "US", "Beispiel"));
+    q2b.treffer.put(ISIN, tr2b);
+    q2b.verlaeufe.put("BBB", verlauf("BBB", "USD", "2030-05-01", "10.0", "2030-05-02", "11.0", "2030-05-03", "12.0"));
+    // Der Wechselkurs fehlt am 2. Mai (Feiertag dort): es gilt der vom 1. Mai
+    q2b.verlaeufe.put("EURUSD=X", verlauf("EURUSD=X", "USD", "2030-04-30", "2.0", "2030-05-01", "2.0", "2030-05-03", "4.0"));
+    KursAbruf.Ergebnis e2b = KursAbruf.hole(q2b, ISIN, null, von, bis);
+    pruefe("USD wird mit dem Wechselkurs des Tages in Euro umgerechnet", e2b.isOk() && "BBB".equals(e2b.getSymbol()) && e2b.getKurse().size() == 3
+        && e2b.getKurse().get(0).getKurs().compareTo(new BigDecimal("5")) == 0 && e2b.getKurse().get(1).getKurs().compareTo(new BigDecimal("5.5")) == 0
+        && e2b.getKurse().get(2).getKurs().compareTo(new BigDecimal("3")) == 0);
+    pruefe("umgerechneter Kurs: Einheit Euro, Quelle nennt die Umrechnung", "EUR".equals(e2b.getKurse().get(0).getEinheit())
+        && "Test (USD umgerechnet)".equals(e2b.getKurse().get(0).getQuelle()) && ISIN.equals(e2b.getKurse().get(0).getIsin()));
+    pruefe("Wechselkurs wird mit Vorlauf vor dem ersten Tag geholt", q2b.abgefragt.contains("EURUSD=X"));
+
+    // 2c) Euro-Kurs hat Vorrang vor Umrechnung; dann wird kein Wechselkurs geholt
+    Attrappe q2c = new Attrappe();
+    List<Kursquelle.Treffer> tr2c = new ArrayList<Kursquelle.Treffer>();
+    tr2c.add(new Kursquelle.Treffer("CCC", "US", "Beispiel"));
+    tr2c.add(new Kursquelle.Treffer("CCC.DE", "Xetra", "Beispiel"));
+    q2c.treffer.put(ISIN, tr2c);
+    q2c.verlaeufe.put("CCC", verlauf("CCC", "USD", "2030-05-01", "10.0"));
+    q2c.verlaeufe.put("CCC.DE", verlauf("CCC.DE", "EUR", "2030-05-01", "8.0"));
+    KursAbruf.Ergebnis e2c = KursAbruf.hole(q2c, ISIN, null, von, bis);
+    pruefe("Euro-Kurs hat Vorrang vor Umrechnung", e2c.isOk() && "CCC.DE".equals(e2c.getSymbol()) && "Test".equals(e2c.getKurse().get(0).getQuelle())
+        && !q2c.abgefragt.contains("EURUSD=X"));
+
+    // 2d) Wechselkurs zu alt (mehr als sieben Tage vor dem Kurs): der Tag bleibt aus; Pence werden nicht umgerechnet
+    Attrappe q2d = new Attrappe();
+    List<Kursquelle.Treffer> tr2d = new ArrayList<Kursquelle.Treffer>();
+    tr2d.add(new Kursquelle.Treffer("DDD", "US", "Beispiel"));
+    q2d.treffer.put(ISIN, tr2d);
+    q2d.verlaeufe.put("DDD", verlauf("DDD", "USD", "2030-05-01", "10.0", "2030-05-03", "12.0"));
+    q2d.verlaeufe.put("EURUSD=X", verlauf("EURUSD=X", "USD", "2030-04-20", "2.0", "2030-05-02", "4.0"));
+    KursAbruf.Ergebnis e2d = KursAbruf.hole(q2d, ISIN, null, von, bis);
+    pruefe("zu alter Wechselkurs: Tag bleibt aus", e2d.isOk() && e2d.getKurse().size() == 1 && F.format(e2d.getKurse().get(0).getTag()).equals("2030-05-03")
+        && e2d.getKurse().get(0).getKurs().compareTo(new BigDecimal("3")) == 0);
+    Attrappe q2e = new Attrappe();
+    List<Kursquelle.Treffer> tr2e = new ArrayList<Kursquelle.Treffer>();
+    tr2e.add(new Kursquelle.Treffer("EEE.L", "LSE", "Beispiel"));
+    q2e.treffer.put(ISIN, tr2e);
+    q2e.verlaeufe.put("EEE.L", verlauf("EEE.L", "GBp", "2030-05-01", "900"));
+    KursAbruf.Ergebnis e2e = KursAbruf.hole(q2e, ISIN, null, von, bis);
+    pruefe("Pence (GBp) werden nicht umgerechnet", !e2e.isOk() && e2e.getFehler().contains("GBp") && e2e.getFehler().contains("nicht umgerechnet")
+        && !q2e.abgefragt.contains("EURGBp=X"));
 
     // 3) kein Treffer
     KursAbruf.Ergebnis e3 = KursAbruf.hole(new Attrappe(), ISIN, null, von, bis);

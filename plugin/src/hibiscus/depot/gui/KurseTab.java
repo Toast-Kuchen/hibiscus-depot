@@ -81,7 +81,8 @@ public class KurseTab
     TabGroup tab = new TabGroup(folder, "Kurse", true);
     tab.addText("Holt Tageskurse von Yahoo Finance als zweite Kursquelle. Das ist keine offizielle Schnittstelle: Sie kann ohne Vorwarnung "
         + "ausfallen, und Yahoo erlaubt sie nur f\u00fcr den privaten Gebrauch. Gesendet werden nur die ISIN (zur Symbolsuche) und das Symbol mit dem "
-        + "Zeitraum, keine Best\u00e4nde oder Betr\u00e4ge. Ablauf: 1. \"Kurstest\" pr\u00fcft je Papier im Depot, ob Yahoo es kennt (nur Euro-Kurse; "
+        + "Zeitraum, keine Best\u00e4nde oder Betr\u00e4ge. Ablauf: 1. \"Kurstest\" pr\u00fcft je Papier im Depot, ob Yahoo es kennt (Euro-Kurse haben Vorrang; gibt es nur Kurse in Dollar oder einer anderen "
+        + "Fremdw\u00e4hrung, rechnet das Plugin sie mit dem Wechselkurs von Yahoo desselben Tages in Euro um und vermerkt das bei der Quelle; "
         + "Symbol und WKN lassen sich in der Tabelle eintragen), 2. \"Kurse holen\" speichert die Tageskurse. Papiere, die nicht mehr im Depot sind, "
         + "werden nicht geholt; f\u00fcr deren Monatsenden im Nachtrag gilt dann die N\u00e4herung aus der Abrechnung, es sei denn, du setzt das H\u00e4kchen "
         + "unten (dann holt das Plugin ihre Kurse bis zum Verkaufstag). Beim Nachtrag haben gespeicherte Kurse Vorrang vor der N\u00e4herung. "

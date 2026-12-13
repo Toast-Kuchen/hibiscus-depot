@@ -12,13 +12,19 @@ import hibiscus.depot.model.Kurs;
 
 /**
  * Holt die Tageskurse eines Papiers aus einer {@link Kursquelle}. Ohne vorgegebenes Symbol wird per ISIN gesucht
- * und das erste Symbol genommen, das Kurse in Euro liefert (hoechstens acht Kandidaten, deutsche und Euro-Boersen zuerst). Fremdwaehrungen werden nicht umgerechnet und
- * deshalb abgelehnt.
+ * und das erste Symbol genommen, das Kurse in Euro liefert (hoechstens acht Kandidaten, deutsche und Euro-Boersen zuerst).
+ * Gibt es nur Kurse in einer Fremdwaehrung (zum Beispiel US-Aktien in USD), werden sie mit dem Wechselkurs desselben Tages
+ * der Quelle (Symbol EURUSD=X und so weiter) in Euro umgerechnet; die Quelle der Kurse heisst dann "Yahoo (USD umgerechnet)".
+ * Ein Kurs in Euro hat immer Vorrang.
  */
 public class KursAbruf
 {
   private final static int MAX_KANDIDATEN = 8;
   private final static int MAX_VORSCHLAEGE = 4;
+  /** So viele Tage vor dem ersten Kurs werden Wechselkurse geholt, damit auch der erste Tag (oder ein Feiertag) einen Kurs bekommt. */
+  private final static int FX_VORLAUF_TAGE = 14;
+  /** Hoechstens so alt darf der Wechselkurs sein, mit dem ein Kurs umgerechnet wird. */
+  private final static long FX_MAX_ALTER_MS = 7L * 86400000L;
 
   /**
    * Ergebnis eines Abrufs.
@@ -124,6 +130,10 @@ public class KursAbruf
 
     // Je Versuch: (Symbol, ausfuehrlicher Grund, kurzer Grund fuer die Liste)
     List<String[]> versuche = new ArrayList<String[]>();
+    // Erster Kandidat mit Kursen in einer Fremdwaehrung: Er wird umgerechnet, wenn kein Kandidat Euro-Kurse liefert.
+    String fremdSymbol = null;
+    Kursquelle.Verlauf fremdVerlauf = null;
+    int fremdVersuch = -1;
     for (String sym : kandidaten)
     {
       try
@@ -131,7 +141,17 @@ public class KursAbruf
         Kursquelle.Verlauf v = quelle.verlauf(sym, von, bis);
         if (v.getWaehrung() != null && !"EUR".equalsIgnoreCase(v.getWaehrung()))
         {
-          versuche.add(new String[] {sym, sym + " notiert in " + v.getWaehrung() + ". Fremdw\u00e4hrungen werden nicht umgerechnet.", v.getWaehrung()});
+          if (fremdSymbol == null && umrechenbar(v.getWaehrung()) && v.getTage().size() > 0)
+          {
+            fremdSymbol = sym;
+            fremdVerlauf = v;
+            fremdVersuch = versuche.size();
+            versuche.add(new String[] {sym, sym + " notiert in " + v.getWaehrung() + ", einen Kurs in Euro gibt es nicht.", v.getWaehrung()});
+          }
+          else
+          {
+            versuche.add(new String[] {sym, sym + " notiert in " + v.getWaehrung() + ". Diese W\u00e4hrung wird nicht umgerechnet.", v.getWaehrung()});
+          }
           continue;
         }
         if (v.getTage().size() == 0)
@@ -163,6 +183,22 @@ public class KursAbruf
       }
     }
 
+    if (fremdSymbol != null)
+    {
+      try
+      {
+        erg.kurse.addAll(umrechnen(quelle, isin, fremdVerlauf, von, bis));
+        erg.symbol = fremdSymbol;
+        return erg;
+      }
+      catch (IOException e)
+      {
+        String[] v = versuche.get(fremdVersuch);
+        v[1] = fremdSymbol + " notiert in " + fremdVerlauf.getWaehrung() + "; der Wechselkurs zum Euro (" + fxSymbol(fremdVerlauf.getWaehrung())
+            + ") konnte nicht verwendet werden: " + e.getMessage();
+      }
+    }
+
     String vorschlag = vorgegeben ? "" : vorschlaege(quelle, wkn, kandidaten, von, bis);
     if (versuche.size() == 1)
     {
@@ -179,6 +215,59 @@ public class KursAbruf
     sb.append(".").append(vorschlag).append(" Du kannst ein Symbol von Hand eintragen.");
     erg.fehler = sb.toString();
     return erg;
+  }
+
+  /** @return true bei einer Waehrung aus drei Grossbuchstaben (USD, CHF, GBP ...); "GBp" (Pence) und Ungewoehnliches nicht. */
+  private static boolean umrechenbar(String waehrung)
+  {
+    return waehrung != null && waehrung.matches("[A-Z]{3}") && !"EUR".equals(waehrung);
+  }
+
+  /** @return das Symbol des Wechselkurses "Fremdwaehrung je Euro", z.B. EURUSD=X. */
+  private static String fxSymbol(String waehrung)
+  {
+    return "EUR" + waehrung + "=X";
+  }
+
+  /**
+   * Rechnet die Kurse eines Symbols in einer Fremdwaehrung mit dem Wechselkurs desselben Tages in Euro um: Kurs in Euro =
+   * Kurs in Fremdwaehrung geteilt durch den Wechselkurs (Fremdwaehrung je Euro). Fehlt fuer einen Tag ein Wechselkurs, nimmt
+   * die Umrechnung den letzten davor (hoechstens sieben Tage alt); sonst bleibt der Tag aus.
+   * @throws IOException wenn es keine Wechselkurse gibt.
+   */
+  static List<Kurs> umrechnen(Kursquelle quelle, String isin, Kursquelle.Verlauf v, Date von, Date bis) throws IOException
+  {
+    String waehrung = v.getWaehrung();
+    Calendar c = Calendar.getInstance();
+    c.setTime(von);
+    c.add(Calendar.DAY_OF_MONTH, -FX_VORLAUF_TAGE);
+    Kursquelle.Verlauf fx = quelle.verlauf(fxSymbol(waehrung), c.getTime(), bis);
+    if (fx.getTage().size() == 0)
+      throw new IOException("keine Wechselkurse im Zeitraum");
+    String name = quelle.getName() + " (" + waehrung + " umgerechnet)";
+    List<Kurs> result = new ArrayList<Kurs>();
+    int j = -1;
+    for (int i = 0; i < v.getTage().size(); ++i)
+    {
+      Date tag = v.getTage().get(i);
+      while (j + 1 < fx.getTage().size() && !fx.getTage().get(j + 1).after(tag))
+        ++j;
+      if (j < 0 || tag.getTime() - fx.getTage().get(j).getTime() > FX_MAX_ALTER_MS)
+        continue;
+      BigDecimal rate = fx.getKurse().get(j);
+      if (rate == null || rate.signum() <= 0)
+        continue;
+      Kurs k = new Kurs();
+      k.setIsin(isin);
+      k.setTag(tag);
+      k.setKurs(v.getKurse().get(i).divide(rate, 6, java.math.RoundingMode.HALF_UP));
+      k.setEinheit("EUR");
+      k.setQuelle(name);
+      result.add(k);
+    }
+    if (result.size() == 0)
+      throw new IOException("kein passender Wechselkurs f\u00fcr die Tage der Kurse");
+    return result;
   }
 
   /**
