@@ -251,7 +251,12 @@ public class DepotView extends AbstractView
       public void neuLaden()
       {
         if (!closed && seite == Seite.CSV && aktDepot != null && aktDepot.isCsv())
+        {
           ladeGespeichert();
+          // Nach einem Import gibt es neue Papiere: der Reiter Kurse muss sie kennen.
+          if (kurse != null)
+            kurse.aktualisiere();
+        }
       }
     });
 
@@ -782,6 +787,9 @@ public class DepotView extends AbstractView
         if (this.probe != null)
           this.probe.setEnabled(this.speicherFehler == null && !this.csv.laeuft());
         ladeGespeichert();
+        // Die Papiere dieses Depots (nicht die des vorher gewaehlten) fuer den Kursabruf
+        if (this.kurse != null)
+          this.kurse.aktualisiere();
         boolean leer = this.anzahlStaende == 0;
         if (this.folder != null && !this.folder.isDisposed())
           this.folder.setSelection(leer && this.zugangIndex >= 0 ? this.zugangIndex : 0);

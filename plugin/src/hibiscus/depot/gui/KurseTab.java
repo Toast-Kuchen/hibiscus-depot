@@ -80,6 +80,23 @@ public class KurseTab
     this.nachHolen = nachHolen;
 
     TabGroup tab = new TabGroup(folder, "Kurse", true);
+    final int tabIndex = folder.getItemCount() - 1;
+    // Wer den Reiter anklickt, sieht immer die aktuellen Papiere des gewaehlten Depots (auch nach einem Import oder einem Depotwechsel).
+    folder.addListener(org.eclipse.swt.SWT.Selection, new org.eclipse.swt.widgets.Listener()
+    {
+      public void handleEvent(org.eclipse.swt.widgets.Event event)
+      {
+        try
+        {
+          if (!closed && !laeuft && !KurseTab.this.folder.isDisposed() && KurseTab.this.folder.getSelectionIndex() == tabIndex)
+            aktualisiere();
+        }
+        catch (Throwable ignore)
+        {
+          // Seite ist schon weg.
+        }
+      }
+    });
     tab.addText("Holt Tageskurse von Yahoo Finance als zweite Kursquelle. Das ist keine offizielle Schnittstelle: Sie kann ohne Vorwarnung "
         + "ausfallen, und Yahoo erlaubt sie nur f\u00fcr den privaten Gebrauch. Gesendet werden nur die ISIN (zur Symbolsuche) und das Symbol mit dem "
         + "Zeitraum, keine Best\u00e4nde oder Betr\u00e4ge. Ablauf: 1. \"Kurstest\" pr\u00fcft je Papier im Depot, ob Yahoo es kennt (Euro-Kurse haben Vorrang; gibt es nur Kurse in Dollar oder einer anderen "
