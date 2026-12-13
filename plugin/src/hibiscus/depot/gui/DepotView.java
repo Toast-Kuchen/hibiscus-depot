@@ -72,7 +72,8 @@ public class DepotView extends AbstractView
         + "und zeigt ihn unten an. Es wird nichts gespeichert und es entstehen keine Ums\u00e4tze. "
         + "So sehen wir, welche Angaben deine Bank wirklich liefert, vor allem, ob ein Kurs dabei ist.", true);
 
-    this.konto = new KontoInput(preselect(), KontoFilter.ONLINE);
+    boolean hatDepot = hatDepotkonto();
+    this.konto = new KontoInput(preselect(), hatDepot ? DEPOT_ONLINE : KontoFilter.ONLINE);
     this.konto.setSupportGroups(false);
     this.konto.setRememberSelection("hibiscus.depot.probe");
     c.addLabelPair("Depotkonto", this.konto);
@@ -112,7 +113,87 @@ public class DepotView extends AbstractView
     this.table.addColumn("Stichtag", "stichtag", new DatumFormatter());
     r.addPart(this.table);
 
-    setStatus("Noch kein Abruf.");
+    if (hatDepot)
+      setStatus("Noch kein Abruf.");
+    else
+      setStatus("Kein Konto mit Kontoart Wertpapierdepot gefunden. In Hibiscus unter Konto-Details die Kontoart des Depots setzen.");
+  }
+
+  /**
+   * Filter: aktive Online-Konten, die als Depot eingetragen sind.
+   */
+  private final static KontoFilter DEPOT_ONLINE = new KontoFilter()
+  {
+    public boolean accept(Konto k) throws RemoteException
+    {
+      return KontoFilter.ONLINE.accept(k) && istDepot(k);
+    }
+  };
+
+  private static boolean istDepot(Konto k) throws RemoteException
+  {
+    KontoType type = KontoType.find(k.getAccountType());
+    return type == KontoType.WERTPAPIERDEPOT || type == KontoType.FONDSDEPOT;
+  }
+
+  private boolean hatDepotkonto()
+  {
+    try
+    {
+      DBIterator list = Settings.getDBService().createList(Konto.class);
+      while (list.hasNext())
+      {
+        Konto k = (Konto) list.next();
+        if (DEPOT_ONLINE.accept(k))
+          return true;
+      }
+    }
+    catch (Exception e)
+    {
+      Logger.warn("hibiscus.depot: unable to check depot accounts: " + e.getMessage());
+    }
+    return false;
+  }
+
+  /**
+   * Beschreibt ein Konto fuer die Anzeige. Die Nummer wird bis auf die letzten drei Stellen verdeckt.
+   */
+  private static String beschreibe(Konto k, String depotnummer) throws RemoteException
+  {
+    KontoType type = KontoType.find(k.getAccountType());
+    String art = type != null ? type.getName() : "keine Angabe";
+    String nr = (depotnummer != null && depotnummer.trim().length() > 0) ? depotnummer.trim() : k.getKontonummer();
+    String uk = k.getUnterkonto();
+    StringBuilder sb = new StringBuilder();
+    sb.append(k.getBezeichnung() != null ? k.getBezeichnung() : "Konto");
+    sb.append(" (Art: ").append(art);
+    sb.append(", Nummer ").append(verdecke(nr));
+    sb.append(", Unterkonto ").append(uk != null && uk.length() > 0 ? verdecke(uk) : "leer");
+    sb.append(")");
+    return sb.toString();
+  }
+
+  /**
+   * Haengt bei bekannten Bankmeldungen einen Hinweis an.
+   */
+  private static String erklaere(String fehler)
+  {
+    if (fehler == null)
+      return "unbekannt";
+    String low = fehler.toLowerCase();
+    if (fehler.indexOf("9380") >= 0 || low.indexOf("nicht zul") >= 0 || low.indexOf("berechtigung") >= 0)
+      return fehler + " (Die Bank lehnt dieses Konto f\u00fcr den Depotabruf ab. Pr\u00fcfe, ob das gew\u00e4hlte Konto wirklich das Depot ist, "
+          + "und ob die Nummer samt Unterkonto zu dem passt, was die Bank f\u00fchrt.)";
+    return fehler;
+  }
+
+  private static String verdecke(String s)
+  {
+    if (s == null || s.length() == 0)
+      return "leer";
+    if (s.length() <= 3)
+      return "***";
+    return "..." + s.substring(s.length() - 3) + " (" + s.length() + " Stellen)";
   }
 
   /**
@@ -170,6 +251,23 @@ public class DepotView extends AbstractView
 
     try
     {
+      KontoType type = KontoType.find(k.getAccountType());
+      if (type != null && type != KontoType.WERTPAPIERDEPOT && type != KontoType.FONDSDEPOT
+          && (nummer == null || nummer.trim().length() == 0))
+      {
+        throw new ApplicationException("Das gew\u00e4hlte Konto ist als \"" + type.getName() + "\" eingetragen, nicht als Depot. "
+            + "W\u00e4hle das Depotkonto oder trage die Depotnummer ein.");
+      }
+      String info = beschreibe(k, nummer);
+      Logger.info("hibiscus.depot: probe for " + info);
+    }
+    catch (RemoteException re)
+    {
+      throw new ApplicationException("Das Konto konnte nicht gelesen werden: " + re.getMessage());
+    }
+
+    try
+    {
       BeanService bs = Application.getBootLoader().getBootable(BeanService.class);
       SynchronizeEngine engine = bs.get(SynchronizeEngine.class);
       final Class<DepotSyncJob> type = DepotSyncJob.class;
@@ -189,7 +287,7 @@ public class DepotView extends AbstractView
       this.running = true;
       this.resultDelivered = false;
       this.probe.setEnabled(false);
-      setStatus("Abruf l\u00e4uft. Fortschritt und Meldungen der Bank siehe Statuszeile unten.");
+      setStatus("Abruf l\u00e4uft f\u00fcr " + beschreibe(k, nummer) + ". Meldungen der Bank siehe Statuszeile unten.");
 
       SynchronizeSession session = backend.execute(Arrays.asList(job));
       watch(session);
@@ -329,7 +427,7 @@ public class DepotView extends AbstractView
             }
             if (!ergebnis.isOk())
             {
-              setStatus("Fehler: " + ergebnis.getFehler());
+              setStatus("Fehler: " + erklaere(ergebnis.getFehler()));
               return;
             }
             for (Position p : ergebnis.getPositionen())

@@ -6,9 +6,11 @@ Schwesterprojekt von [hibiscus-auswertung](https://github.com/Toast-Kuchen/hibis
 
 ## Stand
 
+Version 0.4: Das Auswahlfeld zeigt nur Konten mit Kontoart Wertpapierdepot oder Fonds-Depot (wie der Depot-Viewer); fehlt so ein Konto, steht ein Hinweis da. Beim Start zeigt die Statuszeile, für welches Konto abgerufen wird (Art, Nummer verdeckt bis auf die letzten drei Stellen, Unterkonto). Ein als Giro- oder Sparkonto eingetragenes Konto wird nicht abgerufen, außer die Depotnummer ist eingetragen. Bei Bankmeldungen wie 9380 steht ein Hinweis dabei.
+
 Version 0.3: **Probeabruf für comdirect.** Der Eintrag **Depot** im Navigationsbaum zeigt jetzt Auswahl des Depotkontos, einen Knopf **Probeabruf** und darunter die Ergebnistabelle. Der Abruf holt den Depotbestand per FinTS über den Bankzugang von Hibiscus (gleiche PIN- und TAN-Abfrage wie sonst) und zeigt ihn nur an. **Es wird nichts gespeichert, es entstehen keine Umsätze.** So sehen wir, welche Angaben die Bank liefert, vor allem, ob ein Kurs dabei ist.
 
-Gebrauch: Plugin aktualisieren (Jameica, Plugin-Fenster, Reiter "Updates", Rückfrage zum fehlenden Herausgeber-Zertifikat bestätigen, Neustart), **Depot** öffnen, Depotkonto wählen, **Probeabruf**. Gibt es das Depot nicht als Konto in Hibiscus, ein beliebiges Online-Konto der Bank wählen und die Depotnummer eintragen. Fortschritt und Meldungen der Bank stehen in der Statuszeile unten.
+Gebrauch: Plugin aktualisieren (Jameica, Plugin-Fenster, Reiter "Updates", Rückfrage zum fehlenden Herausgeber-Zertifikat bestätigen, Neustart), **Depot** öffnen, Depotkonto wählen, **Probeabruf**. Das Depot muss in Hibiscus als Konto mit Kontoart Wertpapierdepot oder Fonds-Depot eingetragen sein (Konto-Details, Eigenschaften). Gibt es das nicht, ein beliebiges Online-Konto der Bank wählen und die Depotnummer eintragen. Fortschritt und Meldungen der Bank stehen in der Statuszeile unten.
 
 Konzept, Phasen und offene Fragen: [docs/KONZEPT.md](docs/KONZEPT.md). Vorbereitung für Interactive Brokers: [docs/IBKR-FLEX.md](docs/IBKR-FLEX.md).
 
