@@ -373,6 +373,7 @@ public class DepotView extends AbstractView
     try
     {
       this.speicher.depotsAbgleichen(fintsDepots());
+      this.speicher.setAusgeblendet(deaktivierteKonten());
       if (!Einstellungen.platzhalterAngelegt())
       {
         this.speicher.platzhalterAnlegen();
@@ -385,6 +386,27 @@ public class DepotView extends AbstractView
       Logger.error("hibiscus.depot: unable to read depot list", e);
     }
     return items;
+  }
+
+  /** Die Nummern aller deaktivierten Hibiscus-Konten: deren Depots erscheinen nirgends im Plugin. */
+  private List<Integer> deaktivierteKonten()
+  {
+    List<Integer> result = new ArrayList<Integer>();
+    try
+    {
+      DBIterator list = Settings.getDBService().createList(Konto.class);
+      while (list.hasNext())
+      {
+        Konto k = (Konto) list.next();
+        if (k.hasFlag(Konto.FLAG_DISABLED))
+          result.add(Integer.valueOf(kontoId(k)));
+      }
+    }
+    catch (Exception e)
+    {
+      Logger.warn("hibiscus.depot: unable to read disabled accounts: " + e.getMessage());
+    }
+    return result;
   }
 
   /** Die Depotkonten aus Hibiscus (aktive Online-Konten der Art Wertpapierdepot oder Fondsdepot). */

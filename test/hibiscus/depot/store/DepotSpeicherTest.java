@@ -462,6 +462,30 @@ public class DepotSpeicherTest
     pruefe("Platzhalter mit festen Nummern", alleD.get(2).getId() < 0 && alleD.get(3).getId() < 0);
     List<DepotStand> akt = sd.aktuelleStaende();
     pruefe("aktuelle Staende: je Depot einer", akt.size() == 4);
+
+    // deaktivierte Hibiscus-Konten: ihr Depot fehlt in Liste und Staenden, die Daten bleiben
+    List<Integer> weg = new ArrayList<Integer>();
+    weg.add(Integer.valueOf(11));
+    sd.setAusgeblendet(weg);
+    boolean fehltAusListe = true;
+    for (Depot d : sd.depots())
+    {
+      if (d.getId() == 11)
+        fehltAusListe = false;
+    }
+    boolean fehltAusStaenden = true;
+    for (DepotStand ds : sd.aktuelleStaende())
+    {
+      if (ds.getDepot().getId() == 11)
+        fehltAusStaenden = false;
+    }
+    pruefe("ausgeblendetes Depot fehlt in der Liste", fehltAusListe && sd.depots().size() == 3);
+    pruefe("ausgeblendetes Depot fehlt bei den aktuellen Staenden", fehltAusStaenden && sd.aktuelleStaende().size() == 3);
+    pruefe("Daten des ausgeblendeten Depots bleiben", sd.verlauf(11).size() >= 1);
+    sd.depotsAbgleichen(konten);
+    pruefe("Abgleich legt nichts doppelt an", sd.depots().size() == 3);
+    sd.setAusgeblendet(null);
+    pruefe("ohne Ausblenden ist das Depot wieder da", sd.depots().size() == 4 && sd.aktuelleStaende().size() == 4);
     DepotStand dz = null;
     for (DepotStand ds : akt)
     {

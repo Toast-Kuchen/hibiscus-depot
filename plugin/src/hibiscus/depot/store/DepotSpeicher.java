@@ -58,6 +58,8 @@ public class DepotSpeicher
   public final static String QUELLE_WKN = "WKN";
 
   private final SqlZugriff sql;
+  /** Nummern der Depots, die nicht erscheinen sollen (deaktivierte Hibiscus-Konten). Ihre Daten bleiben gespeichert. */
+  private java.util.Set<Integer> ausgeblendet = new java.util.HashSet<Integer>();
 
   /**
    * @param sql der Datenbankzugriff.
@@ -745,7 +747,18 @@ public class DepotSpeicher
   }
 
   /**
-   * @return alle Depots des Plugins: zuerst die per FinTS abgerufenen, dann die Platzhalter, jeweils nach Bezeichnung.
+   * Legt fest, welche Depots in den Listen, Summen und Verlaeufen fehlen: die Depots deaktivierter Hibiscus-Konten.
+   * Gespeicherte Staende und Umsaetze bleiben unberuehrt; wird das Konto wieder aktiviert, ist das Depot wieder da.
+   * @param nummern die Nummern der auszublendenden Depots; null oder leer blendet nichts aus.
+   */
+  public void setAusgeblendet(java.util.Collection<Integer> nummern)
+  {
+    this.ausgeblendet = nummern == null ? new java.util.HashSet<Integer>() : new java.util.HashSet<Integer>(nummern);
+  }
+
+  /**
+   * @return alle Depots des Plugins ohne die ausgeblendeten: zuerst die per FinTS abgerufenen, dann die Platzhalter,
+   *         jeweils nach Bezeichnung.
    * @throws Exception
    */
   public List<Depot> depots() throws Exception
@@ -753,6 +766,8 @@ public class DepotSpeicher
     List<Depot> result = new ArrayList<Depot>();
     for (Object[] r : this.sql.abfrage("select id,name,bank,quelle,waehrung from hibdepot_depot"))
     {
+      if (this.ausgeblendet.contains(Integer.valueOf(((Number) r[0]).intValue())))
+        continue;
       Depot d = new Depot();
       d.setId(((Number) r[0]).intValue());
       d.setName(text(r[1]));
