@@ -119,6 +119,24 @@ public class YahooQuelleTest
     }
     try
     {
+      q.sucheWkn("12345");
+      pruefe("zu kurze WKN muss abgelehnt werden", false);
+    }
+    catch (IOException e)
+    {
+      pruefe("ungueltige WKN abgelehnt", e.getMessage().contains("WKN"));
+    }
+    try
+    {
+      q.sucheWkn("A1B2C3&q=");
+      pruefe("WKN mit Sonderzeichen muss abgelehnt werden", false);
+    }
+    catch (IOException e)
+    {
+      pruefe("WKN mit Sonderzeichen abgelehnt", e.getMessage().contains("WKN"));
+    }
+    try
+    {
       q.verlauf("A B/../C", F.parse("2030-05-01"), F.parse("2030-05-03"));
       pruefe("ungueltiges Symbol muss abgelehnt werden", false);
     }

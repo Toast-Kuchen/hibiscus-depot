@@ -38,6 +38,7 @@ public class YahooQuelle implements Kursquelle
   private final static String SUCHE = "https://query2.finance.yahoo.com/v1/finance/search?quotesCount=20&newsCount=0&lang=en-US&region=US&q=";
   private final static String CHART = "https://query1.finance.yahoo.com/v8/finance/chart/";
   private final static Pattern ISIN = Pattern.compile("[A-Z]{2}[A-Z0-9]{9}[0-9]");
+  private final static Pattern WKN = Pattern.compile("[A-Za-z0-9]{6}");
   private final static Pattern SYMBOL = Pattern.compile("[A-Za-z0-9.^=\\-]{1,24}");
   private final static int MAX_BYTES = 8 * 1024 * 1024;
   private final static long ABSTAND_MS = 400L;
@@ -60,6 +61,16 @@ public class YahooQuelle implements Kursquelle
     if (isin == null || !ISIN.matcher(isin.trim()).matches())
       throw new IOException("Keine g\u00fcltige ISIN: " + isin);
     return parseSuche(hole(SUCHE + URLEncoder.encode(isin.trim(), "UTF-8")));
+  }
+
+  /**
+   * @see hibiscus.depot.kurse.Kursquelle#sucheWkn(java.lang.String)
+   */
+  public List<Treffer> sucheWkn(String wkn) throws IOException
+  {
+    if (wkn == null || !WKN.matcher(wkn.trim()).matches())
+      throw new IOException("Keine g\u00fcltige WKN: " + wkn);
+    return parseSuche(hole(SUCHE + URLEncoder.encode(wkn.trim().toUpperCase(), "UTF-8")));
   }
 
   /**

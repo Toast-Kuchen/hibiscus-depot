@@ -8,6 +8,10 @@ public class PapierZeile
   private String isin;
   private String name;
   private String symbol;
+  private String wkn;
+  private String status;
+  private boolean imDepot = true;
+  private java.util.Date letzterUmsatz;
   private String letzterKurs;
   private String ergebnis;
 
@@ -59,5 +63,47 @@ public class PapierZeile
   public void setErgebnis(String ergebnis)
   {
     this.ergebnis = ergebnis;
+  }
+
+  public String getWkn()
+  {
+    return this.wkn;
+  }
+
+  public void setWkn(String wkn)
+  {
+    this.wkn = wkn;
+  }
+
+  /** @return "im Depot" oder "verkauft am TT.MM.JJJJ" (fuer die Tabelle). */
+  public String getStatus()
+  {
+    return this.status;
+  }
+
+  public void setStatus(String status)
+  {
+    this.status = status;
+  }
+
+  public boolean isImDepot()
+  {
+    return this.imDepot;
+  }
+
+  public void setImDepot(boolean imDepot)
+  {
+    this.imDepot = imDepot;
+  }
+
+  /** @return der Tag des letzten Umsatzes (bei verkauften Papieren der Verkaufstag) oder null. */
+  public java.util.Date getLetzterUmsatz()
+  {
+    return this.letzterUmsatz;
+  }
+
+  public void setLetzterUmsatz(java.util.Date letzterUmsatz)
+  {
+    this.letzterUmsatz = letzterUmsatz;
   }
 }

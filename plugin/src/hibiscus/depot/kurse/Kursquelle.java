@@ -26,6 +26,18 @@ public interface Kursquelle
   public List<Treffer> suche(String isin) throws IOException;
 
   /**
+   * Sucht Symbole zu einer WKN. Das ist nur eine Hilfe fuer Vorschlaege: Eine WKN-Suche kann unscharf treffen,
+   * ihre Treffer werden deshalb nie ohne Zutun gespeichert.
+   * @param wkn die WKN.
+   * @return Treffer; standardmaessig leer, wenn die Quelle keine WKN-Suche kann.
+   * @throws IOException bei Netz- oder Quellenfehlern.
+   */
+  public default List<Treffer> sucheWkn(String wkn) throws IOException
+  {
+    return new java.util.ArrayList<Treffer>();
+  }
+
+  /**
    * Holt die Schlusskurse eines Symbols.
    * @param symbol das Symbol.
    * @param von erster gewuenschter Tag.

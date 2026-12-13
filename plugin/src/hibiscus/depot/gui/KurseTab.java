@@ -15,6 +15,7 @@ import org.eclipse.swt.widgets.TabFolder;
 
 import de.willuhn.jameica.gui.Action;
 import de.willuhn.jameica.gui.GUI;
+import de.willuhn.jameica.gui.input.CheckboxInput;
 import de.willuhn.jameica.gui.input.DateInput;
 import de.willuhn.jameica.gui.input.LabelInput;
 import de.willuhn.jameica.gui.parts.Button;
@@ -30,6 +31,7 @@ import hibiscus.depot.kurse.KursAbruf;
 import hibiscus.depot.kurse.Kursquelle;
 import hibiscus.depot.kurse.YahooQuelle;
 import hibiscus.depot.model.Kurs;
+import hibiscus.depot.model.Papier;
 import hibiscus.depot.store.DepotSpeicher;
 
 /**
@@ -41,6 +43,7 @@ import hibiscus.depot.store.DepotSpeicher;
 public class KurseTab
 {
   private final static Pattern SYMBOL = Pattern.compile("[A-Za-z0-9.^=\\-]{1,24}");
+  private final static Pattern WKN = Pattern.compile("[A-Za-z0-9]{6}");
 
   private final DepotSpeicher speicher;
   private final Supplier<Konto> kontoQuelle;
@@ -49,6 +52,7 @@ public class KurseTab
   private final Kursquelle quelle = new YahooQuelle();
 
   private DateInput ab = null;
+  private CheckboxInput verkaufte = null;
   private LabelInput status = null;
   private TablePart table = null;
   private Button test = null;
@@ -76,12 +80,17 @@ public class KurseTab
     TabGroup tab = new TabGroup(folder, "Kurse", true);
     tab.addText("Holt Tageskurse von Yahoo Finance als zweite Kursquelle. Das ist keine offizielle Schnittstelle: Sie kann ohne Vorwarnung "
         + "ausfallen, und Yahoo erlaubt sie nur f\u00fcr den privaten Gebrauch. Gesendet werden nur die ISIN (zur Symbolsuche) und das Symbol mit dem "
-        + "Zeitraum, keine Best\u00e4nde oder Betr\u00e4ge. Ablauf: 1. \"Kurstest\" pr\u00fcft je Papier, ob Yahoo es kennt (nur Euro-Kurse; "
-        + "das Symbol l\u00e4sst sich in der Tabelle \u00e4ndern), 2. \"Kurse holen\" speichert die Tageskurse. Beim Nachtrag haben gespeicherte Kurse "
-        + "Vorrang vor der N\u00e4herung aus den Abrechnungen. Von Hand eingegebene Kurse werden nie \u00fcberschrieben.", true);
+        + "Zeitraum, keine Best\u00e4nde oder Betr\u00e4ge. Ablauf: 1. \"Kurstest\" pr\u00fcft je Papier im Depot, ob Yahoo es kennt (nur Euro-Kurse; "
+        + "Symbol und WKN lassen sich in der Tabelle eintragen), 2. \"Kurse holen\" speichert die Tageskurse. Papiere, die nicht mehr im Depot sind, "
+        + "werden nicht geholt; f\u00fcr deren Monatsenden im Nachtrag gilt dann die N\u00e4herung aus der Abrechnung, es sei denn, du setzt das H\u00e4kchen "
+        + "unten (dann holt das Plugin ihre Kurse bis zum Verkaufstag). Beim Nachtrag haben gespeicherte Kurse Vorrang vor der N\u00e4herung. "
+        + "Von Hand eingegebene Kurse werden nie \u00fcberschrieben.", true);
 
     this.ab = new DateInput();
     tab.addLabelPair("Kurse holen ab (leer: ab erstem Stand oder Umsatz)", this.ab);
+
+    this.verkaufte = new CheckboxInput(false);
+    tab.addLabelPair("Auch verkaufte Papiere holen (nur bis zum Verkaufstag)", this.verkaufte);
 
     this.status = new LabelInput("");
     tab.addLabelPair("Status", this.status);
@@ -108,7 +117,9 @@ public class KurseTab
     this.table = new TablePart(new ArrayList<PapierZeile>(), null);
     this.table.setSummary(false);
     this.table.addColumn("ISIN", "isin");
+    this.table.addColumn("WKN", "wkn", null, true);
     this.table.addColumn("Bezeichnung", "name");
+    this.table.addColumn("Im Depot", "status");
     this.table.addColumn("Symbol", "symbol", null, true);
     this.table.addColumn("Letzter gespeicherter Kurs", "letzterKurs");
     this.table.addColumn("Ergebnis", "ergebnis");
@@ -118,6 +129,8 @@ public class KurseTab
       {
         if (object instanceof PapierZeile && "symbol".equals(attribute))
           symbolGeaendert((PapierZeile) object, newValue);
+        else if (object instanceof PapierZeile && "wkn".equals(attribute))
+          wknGeaendert((PapierZeile) object, newValue);
       }
     });
     tab.addPart(this.table);
@@ -150,20 +163,38 @@ public class KurseTab
       int id = Integer.parseInt(k.getID());
       Map<String, String> symbole = this.speicher.symbole(YahooQuelle.NAME);
       Map<String, Kurs> letzte = letzteKurse(this.speicher.kurse());
-      for (String[] p : this.speicher.papiere(id))
+      DateFormat df = DateFormat.getDateInstance(DateFormat.MEDIUM, Application.getConfig().getLocale());
+      List<Papier> papiere = this.speicher.papiere(id);
+      int imDepot = 0;
+      // Papiere im Depot zuerst, dann die verkauften, jeweils nach Bezeichnung
+      for (int durchgang = 0; durchgang < 2; ++durchgang)
       {
-        PapierZeile z = new PapierZeile();
-        z.setIsin(p[0]);
-        z.setName(p[1]);
-        z.setSymbol(symbole.get(p[0]));
-        z.setLetzterKurs(beschreibe(letzte.get(p[0])));
-        z.setErgebnis(this.ergebnisse.get(p[0]));
-        this.zeilen.add(z);
-        this.table.addItem(z);
+        for (Papier p : papiere)
+        {
+          if (p.isImDepot() != (durchgang == 0))
+            continue;
+          PapierZeile z = new PapierZeile();
+          z.setIsin(p.getIsin());
+          z.setName(p.getName());
+          z.setWkn(p.getWkn());
+          z.setImDepot(p.isImDepot());
+          z.setLetzterUmsatz(p.getLetzterUmsatz());
+          z.setStatus(p.isImDepot() ? "im Depot" : (p.getLetzterUmsatz() != null ? "verkauft am " + df.format(p.getLetzterUmsatz()) : "verkauft"));
+          z.setSymbol(symbole.get(p.getIsin()));
+          z.setLetzterKurs(beschreibe(letzte.get(p.getIsin())));
+          String erg = this.ergebnisse.get(p.getIsin());
+          if (erg == null && !p.isImDepot())
+            erg = "nicht abgerufen (nicht mehr im Depot)";
+          z.setErgebnis(erg);
+          if (p.isImDepot())
+            imDepot++;
+          this.zeilen.add(z);
+          this.table.addItem(z);
+        }
       }
       Tabellen.spaltenAnpassen(this.folder);
       setStatus(this.zeilen.size() == 0 ? "Noch keine Papiere. Zuerst einen Abruf speichern oder Abrechnungen importieren."
-          : this.zeilen.size() + " Papier(e).");
+          : imDepot + " Papier(e) im Depot, " + (this.zeilen.size() - imDepot) + " verkauft.");
     }
     catch (Exception e)
     {
@@ -237,6 +268,36 @@ public class KurseTab
     }
   }
 
+  private void wknGeaendert(PapierZeile z, String text) throws ApplicationException
+  {
+    try
+    {
+      String t = text == null ? "" : text.trim().toUpperCase();
+      if (t.length() == 0)
+      {
+        this.speicher.symbolLoeschen(z.getIsin(), DepotSpeicher.QUELLE_WKN);
+        z.setWkn(null);
+      }
+      else
+      {
+        if (!WKN.matcher(t).matches())
+          throw new ApplicationException("Eine WKN hat sechs Zeichen (Buchstaben und Ziffern).");
+        this.speicher.symbolSpeichern(z.getIsin(), DepotSpeicher.QUELLE_WKN, t);
+        z.setWkn(t);
+      }
+      this.table.updateItem(z, z);
+    }
+    catch (ApplicationException ae)
+    {
+      throw ae;
+    }
+    catch (Exception e)
+    {
+      Logger.error("hibiscus.depot: unable to save WKN", e);
+      throw new ApplicationException("Die WKN konnte nicht gespeichert werden: " + e.getMessage());
+    }
+  }
+
   private void starte(final boolean speichern) throws ApplicationException
   {
     if (this.laeuft)
@@ -274,7 +335,20 @@ public class KurseTab
       throw new ApplicationException("Der Zeitraum konnte nicht bestimmt werden: " + e.getMessage());
     }
 
-    final List<PapierZeile> arbeit = new ArrayList<PapierZeile>(this.zeilen);
+    // Nur Papiere im Depot; verkaufte nur mit Haekchen und nur bis zum Verkaufstag (Zeitraum muss dann noch passen)
+    final boolean mitVerkauften = Boolean.TRUE.equals(this.verkaufte.getValue());
+    final List<PapierZeile> arbeit = new ArrayList<PapierZeile>();
+    int nichtAbgerufen = 0;
+    for (PapierZeile z : this.zeilen)
+    {
+      if (z.isImDepot() || (mitVerkauften && (z.getLetzterUmsatz() == null || !von.after(z.getLetzterUmsatz()))))
+        arbeit.add(z);
+      else
+        nichtAbgerufen++;
+    }
+    final int ausgelassen = nichtAbgerufen;
+    if (arbeit.size() == 0)
+      throw new ApplicationException("Es gibt keine Papiere im Depot. Zuerst einen Abruf speichern.");
     this.laeuft = true;
     this.test.setEnabled(false);
     this.holen.setEnabled(false);
@@ -296,7 +370,10 @@ public class KurseTab
             String ergebnis;
             try
             {
-              KursAbruf.Ergebnis erg = KursAbruf.hole(quelle, z.getIsin(), z.getSymbol(), von, bis);
+              Date bisPapier = bis;
+              if (!z.isImDepot() && z.getLetzterUmsatz() != null && z.getLetzterUmsatz().before(bis))
+                bisPapier = z.getLetzterUmsatz();
+              KursAbruf.Ergebnis erg = KursAbruf.hole(quelle, z.getIsin(), z.getWkn(), z.getSymbol(), von, bisPapier);
               if (erg.isOk())
               {
                 ok++;
@@ -369,6 +446,8 @@ public class KurseTab
               holen.setEnabled(true);
               String s = anzahlOk + " von " + arbeit.size() + " Papieren erfolgreich"
                   + (speichern ? ", " + anzahlKurse + " Kurse gespeichert" : "") + ".";
+              if (ausgelassen > 0)
+                s += " " + ausgelassen + " verkaufte Papiere wurden nicht abgerufen.";
               if (stopp == null && anzahlOk < arbeit.size())
                 s += " Bei den \u00fcbrigen steht in der Spalte Ergebnis, was versucht wurde; dort l\u00e4sst sich ein Symbol von Hand eintragen.";
               if (stopp != null)

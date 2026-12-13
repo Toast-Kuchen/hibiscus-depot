@@ -37,6 +37,9 @@ public class KursAbrufTest
     /** Verlaeufe, die es nur bei langem Zeitraum gibt (alte Daten eines toten Symbols). */
     final Map<String, Verlauf> verlaeufeLang = new HashMap<String, Verlauf>();
     final List<String> abgefragt = new ArrayList<String>();
+    final Map<String, List<Treffer>> wknTreffer = new HashMap<String, List<Treffer>>();
+    String wknFehler = null;
+    int wknAnfragen = 0;
     String sucheFehler = null;
 
     public String getName()
@@ -49,6 +52,15 @@ public class KursAbrufTest
       if (this.sucheFehler != null)
         throw new IOException(this.sucheFehler);
       List<Treffer> l = this.treffer.get(isin);
+      return l != null ? l : new ArrayList<Treffer>();
+    }
+
+    public List<Treffer> sucheWkn(String wkn) throws IOException
+    {
+      this.wknAnfragen++;
+      if (this.wknFehler != null)
+        throw new IOException(this.wknFehler);
+      List<Treffer> l = this.wknTreffer.get(wkn);
       return l != null ? l : new ArrayList<Treffer>();
     }
 
@@ -187,6 +199,43 @@ public class KursAbrufTest
     q8d.verlaeufe.put("R2.MI", verlauf("R2.MI", "EUR", "2030-05-02", "4.2"));
     KursAbruf.Ergebnis e8d = KursAbruf.hole(q8d, ISIN, null, von, bis);
     pruefe("spaeterer Kandidat liefert Kurse", e8d.isOk() && "R2.MI".equals(e8d.getSymbol()) && e8d.getFehler() == null);
+
+    // 10) WKN-Vorschlaege: nur Euro-Symbole mit Kursen, nie gespeichert, Name zur Pruefung
+    Attrappe q10 = new Attrappe();
+    List<Kursquelle.Treffer> t10 = new ArrayList<Kursquelle.Treffer>();
+    t10.add(new Kursquelle.Treffer("W1.SG", "SG", "n"));
+    q10.treffer.put(ISIN, t10);
+    q10.verlaeufe.put("W1.SG", verlauf("W1.SG", "EUR"));
+    List<Kursquelle.Treffer> w10 = new ArrayList<Kursquelle.Treffer>();
+    w10.add(new Kursquelle.Treffer("W1.SG", "SG", "schon probiert"));
+    w10.add(new Kursquelle.Treffer("W2.DE", "XETRA", "Beispiel Fonds Euro"));
+    w10.add(new Kursquelle.Treffer("W3.L", "LSE", "Beispiel Fonds Dollar"));
+    w10.add(new Kursquelle.Treffer("W4.F", "FRA", "Beispiel ohne Daten"));
+    q10.wknTreffer.put("A1B2C3", w10);
+    q10.verlaeufe.put("W2.DE", verlauf("W2.DE", "EUR", "2030-05-02", "5.5"));
+    q10.verlaeufe.put("W3.L", verlauf("W3.L", "USD", "2030-05-02", "6.5"));
+    q10.verlaeufe.put("W4.F", verlauf("W4.F", "EUR"));
+    KursAbruf.Ergebnis e10 = KursAbruf.hole(q10, ISIN, "A1B2C3", null, von, bis);
+    pruefe("Vorschlag nennt Euro-Symbol mit Namen", !e10.isOk() && e10.getFehler().contains("Vorschlag aus der WKN-Suche") && e10.getFehler().contains("W2.DE (Beispiel Fonds Euro)"));
+    pruefe("Dollar, leer und schon probiert sind kein Vorschlag", !e10.getFehler().contains("W3.L (Beispiel") && !e10.getFehler().contains("W4.F (Beispiel")
+        && !e10.getFehler().contains("schon probiert"));
+    pruefe("Vorschlag wird nicht gespeichert", e10.getKurse().size() == 0 && e10.getSymbol() == null);
+    pruefe("Fehlertext hat Hinweis zum Pruefen", e10.getFehler().contains("bitte pr\u00fcfen"));
+
+    // 10b) ohne WKN oder mit vorgegebenem Symbol keine WKN-Suche; Fehler der WKN-Suche stoert nicht
+    KursAbruf.hole(q10, ISIN, null, null, von, bis);
+    KursAbruf.hole(q10, ISIN, "A1B2C3", "W1.SG", von, bis);
+    pruefe("ohne WKN und mit Symbol keine WKN-Suche", q10.wknAnfragen == 1);
+    q10.wknFehler = "Yahoo antwortet mit Fehler 500";
+    KursAbruf.Ergebnis e10b = KursAbruf.hole(q10, ISIN, "A1B2C3", null, von, bis);
+    pruefe("Fehler der WKN-Suche wird ignoriert", !e10b.isOk() && !e10b.getFehler().contains("Vorschlag") && e10b.getFehler().contains("W1.SG"));
+    // 10c) Yahoo kennt die ISIN gar nicht, die WKN-Suche hat einen Vorschlag
+    Attrappe q10c = new Attrappe();
+    q10c.wknTreffer.put("A1B2C3", w10.subList(1, 2));
+    q10c.verlaeufe.put("W2.DE", verlauf("W2.DE", "EUR", "2030-05-02", "5.5"));
+    KursAbruf.Ergebnis e10c = KursAbruf.hole(q10c, ISIN, "A1B2C3", null, von, bis);
+    pruefe("keine ISIN-Treffer, aber WKN-Vorschlag", !e10c.isOk() && e10c.getFehler().startsWith("Yahoo kennt keine Symbole") && e10c.getFehler().contains("W2.DE")
+        && e10c.getFehler().endsWith("von Hand eintragen."));
 
     // 9) Waehrung unbekannt (null) wird als EUR behandelt
     Attrappe q9 = new Attrappe();

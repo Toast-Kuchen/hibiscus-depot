@@ -18,6 +18,7 @@ import hibiscus.depot.model.Kurs;
 public class KursAbruf
 {
   private final static int MAX_KANDIDATEN = 8;
+  private final static int MAX_VORSCHLAEGE = 4;
 
   /**
    * Ergebnis eines Abrufs.
@@ -70,15 +71,26 @@ public class KursAbruf
   }
 
   /**
+   * Holt Kurse ohne WKN-Vorschlaege.
+   * @see #hole(Kursquelle, String, String, String, Date, Date)
+   */
+  public static Ergebnis hole(Kursquelle quelle, String isin, String symbol, Date von, Date bis)
+  {
+    return hole(quelle, isin, null, symbol, von, bis);
+  }
+
+  /**
    * Holt Kurse.
    * @param quelle die Quelle.
    * @param isin die ISIN, unter der die Kurse gespeichert werden.
+   * @param wkn die WKN oder null. Sie wird nur gebraucht, wenn die Suche per ISIN nichts in Euro findet: Dann nennt
+   * der Fehlertext Symbole aus einer WKN-Suche als Vorschlag. Vorschlaege werden nie gespeichert.
    * @param symbol ein bekanntes Symbol oder null fuer "per ISIN suchen".
    * @param von erster Tag.
    * @param bis letzter Tag.
    * @return das Ergebnis; bei Misserfolg steht ein Fehlertext darin, der alle Versuche nennt.
    */
-  public static Ergebnis hole(Kursquelle quelle, String isin, String symbol, Date von, Date bis)
+  public static Ergebnis hole(Kursquelle quelle, String isin, String wkn, String symbol, Date von, Date bis)
   {
     Ergebnis erg = new Ergebnis(isin);
     List<String> kandidaten = new ArrayList<String>();
@@ -104,7 +116,8 @@ public class KursAbruf
       }
       if (kandidaten.size() == 0)
       {
-        erg.fehler = "Yahoo kennt keine Symbole zu dieser ISIN. Du kannst ein Symbol von Hand eintragen.";
+        erg.fehler = "Yahoo kennt keine Symbole zu dieser ISIN." + vorschlaege(quelle, wkn, kandidaten, von, bis)
+            + " Du kannst ein Symbol von Hand eintragen.";
         return erg;
       }
     }
@@ -150,9 +163,10 @@ public class KursAbruf
       }
     }
 
+    String vorschlag = vorgegeben ? "" : vorschlaege(quelle, wkn, kandidaten, von, bis);
     if (versuche.size() == 1)
     {
-      erg.fehler = versuche.get(0)[1];
+      erg.fehler = versuche.get(0)[1] + vorschlag;
       return erg;
     }
     StringBuilder sb = new StringBuilder("Kein Euro-Kurs gefunden. Versucht: ");
@@ -162,9 +176,53 @@ public class KursAbruf
         sb.append(", ");
       sb.append(versuche.get(i)[0]).append(" (").append(versuche.get(i)[2]).append(")");
     }
-    sb.append(". Du kannst ein Symbol von Hand eintragen.");
+    sb.append(".").append(vorschlag).append(" Du kannst ein Symbol von Hand eintragen.");
     erg.fehler = sb.toString();
     return erg;
+  }
+
+  /**
+   * Fragt die WKN-Suche der Quelle und nennt Symbole, die Kurse in Euro liefern und noch nicht probiert wurden.
+   * Das sind nur Vorschlaege: die Namen dienen der Pruefung durch den Nutzer, gespeichert wird nichts.
+   * @return leer oder " Vorschlag aus der WKN-Suche (bitte pruefen, wird nicht gespeichert): X.DE (Name), ...".
+   */
+  private static String vorschlaege(Kursquelle quelle, String wkn, List<String> probiert, Date von, Date bis)
+  {
+    if (wkn == null || wkn.trim().length() == 0)
+      return "";
+    StringBuilder sb = new StringBuilder();
+    try
+    {
+      int geprueft = 0;
+      for (Kursquelle.Treffer t : quelle.sucheWkn(wkn.trim()))
+      {
+        if (geprueft >= MAX_VORSCHLAEGE)
+          break;
+        if (probiert.contains(t.getSymbol()))
+          continue;
+        ++geprueft;
+        try
+        {
+          Kursquelle.Verlauf v = quelle.verlauf(t.getSymbol(), von, bis);
+          if ((v.getWaehrung() != null && !"EUR".equalsIgnoreCase(v.getWaehrung())) || v.getTage().size() == 0)
+            continue;
+          sb.append(sb.length() > 0 ? ", " : "").append(t.getSymbol());
+          if (t.getName() != null)
+            sb.append(" (").append(t.getName()).append(")");
+        }
+        catch (IOException e)
+        {
+          // dieser Vorschlag geht nicht, der naechste vielleicht
+        }
+      }
+    }
+    catch (IOException e)
+    {
+      return "";
+    }
+    if (sb.length() == 0)
+      return "";
+    return " Vorschlag aus der WKN-Suche (bitte pr\u00fcfen, wird nicht gespeichert): " + sb + ".";
   }
 
   /**

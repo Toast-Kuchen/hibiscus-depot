@@ -12,6 +12,7 @@ import java.util.UUID;
 
 import hibiscus.depot.model.Auswertung;
 import hibiscus.depot.model.Kurs;
+import hibiscus.depot.model.Papier;
 import hibiscus.depot.model.Position;
 import hibiscus.depot.model.Rueckrechnung;
 import hibiscus.depot.model.Umsatz;
@@ -42,6 +43,8 @@ public class DepotSpeicher
 
   /** Quelle der von Hand eingegebenen Kurse; sie werden von Kursquellen nie ueberschrieben. */
   public final static String QUELLE_MANUELL = "Manuell";
+  /** Kennung in {@code hibdepot_symbol} fuer eine von Hand eingetragene WKN (kein Kursquellen-Symbol). */
+  public final static String QUELLE_WKN = "WKN";
 
   private final SqlZugriff sql;
 
@@ -476,31 +479,81 @@ public class DepotSpeicher
   }
 
   /**
-   * Die Papiere, die in gespeicherten Staenden oder importierten Umsaetzen eines Kontos vorkommen.
+   * Die Papiere, die in gespeicherten Staenden oder importierten Umsaetzen eines Kontos vorkommen. Bezeichnung und WKN
+   * stammen aus dem juengsten Stand, sonst aus den Umsaetzen; eine von Hand eingetragene WKN hat Vorrang. "Im Depot"
+   * sind die Papiere des neuesten echten Abrufs.
    * @param kontoId die ID des Hibiscus-Kontos.
-   * @return je Papier {ISIN, Bezeichnung}, sortiert nach Bezeichnung.
+   * @return die Papiere, sortiert nach Bezeichnung.
    * @throws Exception
    */
-  public List<String[]> papiere(int kontoId) throws Exception
+  public List<Papier> papiere(int kontoId) throws Exception
   {
-    Map<String, String> map = new java.util.TreeMap<String, String>();
-    for (Object[] r : this.sql.abfrage("select p.isin,p.name from hibdepot_position p, hibdepot_stand s "
-        + "where p.stand_id = s.id and s.konto_id = cast(? as int) and p.isin is not null", String.valueOf(kontoId)))
-      map.put(text(r[0]), text(r[1]));
-    for (Object[] r : this.sql.abfrage("select isin,name from hibdepot_umsatz where konto_id = cast(? as int) and isin is not null",
-        String.valueOf(kontoId)))
+    String id = String.valueOf(kontoId);
+    Map<String, Papier> map = new java.util.TreeMap<String, Papier>();
+    for (Object[] r : this.sql.abfrage("select p.isin,p.name,p.wkn from hibdepot_position p, hibdepot_stand s "
+        + "where p.stand_id = s.id and s.konto_id = cast(? as int) and p.isin is not null order by s.tag", id))
     {
-      if (!map.containsKey(text(r[0])) || map.get(text(r[0])) == null)
-        map.put(text(r[0]), text(r[1]));
-    }
-    List<String[]> result = new ArrayList<String[]>();
-    for (Map.Entry<String, String> e : map.entrySet())
-      result.add(new String[] {e.getKey(), e.getValue() != null ? e.getValue() : e.getKey()});
-    java.util.Collections.sort(result, new java.util.Comparator<String[]>()
-    {
-      public int compare(String[] a, String[] b)
+      Papier p = map.get(text(r[0]));
+      if (p == null)
       {
-        return a[1].compareToIgnoreCase(b[1]);
+        p = new Papier();
+        p.setIsin(text(r[0]));
+        map.put(p.getIsin(), p);
+      }
+      if (r[1] != null)
+        p.setName(text(r[1]));
+      if (r[2] != null && text(r[2]).trim().length() > 0)
+        p.setWkn(text(r[2]).trim());
+    }
+    for (Object[] r : this.sql.abfrage("select isin,name,wkn,max(tag) from hibdepot_umsatz where konto_id = cast(? as int) and isin is not null "
+        + "group by isin,name,wkn", id))
+    {
+      Papier p = map.get(text(r[0]));
+      if (p == null)
+      {
+        p = new Papier();
+        p.setIsin(text(r[0]));
+        map.put(p.getIsin(), p);
+      }
+      if (p.getName() == null && r[1] != null)
+        p.setName(text(r[1]));
+      if (p.getWkn() == null && r[2] != null && text(r[2]).trim().length() > 0)
+        p.setWkn(text(r[2]).trim());
+      if (r[3] != null)
+      {
+        Date tag = new SimpleDateFormat(TAG).parse(text(r[3]));
+        if (p.getLetzterUmsatz() == null || p.getLetzterUmsatz().before(tag))
+          p.setLetzterUmsatz(tag);
+      }
+    }
+
+    Map<String, String> handWkn = symbole(QUELLE_WKN);
+    java.util.Set<String> aktuell = null;
+    StandInfo anker = neuesterAbruf(kontoId);
+    if (anker != null)
+    {
+      aktuell = new java.util.HashSet<String>();
+      for (Position pos : positionen(anker))
+      {
+        if (pos.getIsin() != null)
+          aktuell.add(pos.getIsin());
+      }
+    }
+    List<Papier> result = new ArrayList<Papier>(map.values());
+    for (Papier p : result)
+    {
+      if (p.getName() == null)
+        p.setName(p.getIsin());
+      String w = handWkn.get(p.getIsin());
+      if (w != null && w.trim().length() > 0)
+        p.setWkn(w.trim());
+      p.setImDepot(aktuell == null || aktuell.contains(p.getIsin()));
+    }
+    java.util.Collections.sort(result, new java.util.Comparator<Papier>()
+    {
+      public int compare(Papier a, Papier b)
+      {
+        return a.getName().compareToIgnoreCase(b.getName());
       }
     });
     return result;

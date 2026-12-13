@@ -14,6 +14,7 @@ import java.util.List;
 
 import hibiscus.depot.model.Auswertung;
 import hibiscus.depot.model.Kurs;
+import hibiscus.depot.model.Papier;
 import hibiscus.depot.model.Position;
 import hibiscus.depot.model.Rueckrechnung;
 import hibiscus.depot.model.Umsatz;
@@ -301,9 +302,71 @@ public class DepotSpeicherTest
     s.symbolLoeschen("XX0000000009", "Yahoo");
     pruefe("Symbol geloescht", s.symbole("Yahoo").size() == 0);
 
-    List<String[]> pap = s.papiere(30);
+    List<Papier> pap = s.papiere(30);
     pruefe("Papiere des Kontos 30 gefunden", pap.size() >= 1);
     pruefe("Papiere eines unbekannten Kontos leer", s.papiere(999).size() == 0);
+
+    // Konto 41: der neueste echte Abruf enthaelt nur noch das erste Papier, die anderen sind verkauft
+    List<Position> frueh41 = new ArrayList<Position>();
+    frueh41.add(pos("XX0000000021", "Beispiel Welt ETF", "10", "50", "500.00", "EUR", kursZeit));
+    frueh41.add(pos("XX0000000022", "Beispiel Aktie", "1", "75.9", "75.90", "EUR", kursZeit));
+    frueh41.add(pos("XX0000000023", "Beispiel ohne Kurs", "5", null, null, null, null));
+    s.speichern(41, f.parse("2030-03-01 10:00:00"), null, "FinTS", frueh41);
+    List<Position> spaet41 = new ArrayList<Position>();
+    spaet41.add(pos("XX0000000021", "Beispiel Welt ETF", "10", "51", "510.00", "EUR", kursZeit));
+    s.speichern(41, f.parse("2030-04-01 10:00:00"), null, "FinTS", spaet41);
+    s.speichernNachtrag(41, f.parse("2030-05-31 00:00:00"), frueh41); // ein Nachtrag zaehlt nicht als neuester echter Abruf
+    List<Papier> p41 = s.papiere(41);
+    pruefe("Konto 41: drei Papiere", p41.size() == 3);
+    Papier w41 = null, a41 = null, o41 = null;
+    for (Papier p : p41)
+    {
+      if ("XX0000000021".equals(p.getIsin()))
+        w41 = p;
+      else if ("XX0000000022".equals(p.getIsin()))
+        a41 = p;
+      else if ("XX0000000023".equals(p.getIsin()))
+        o41 = p;
+    }
+    pruefe("Konto 41: Welt-ETF im Depot", w41 != null && w41.isImDepot());
+    pruefe("Konto 41: Aktie und Papier ohne Kurs nicht mehr im Depot", a41 != null && !a41.isImDepot() && o41 != null && !o41.isImDepot());
+    pruefe("Konto 41: sortiert nach Bezeichnung", "Beispiel Aktie".equals(p41.get(0).getName()) && "Beispiel Welt ETF".equals(p41.get(2).getName()));
+    pruefe("Konto 7: nur das ersetzte Papier ist noch da und im Depot", s.papiere(7).size() == 1 && s.papiere(7).get(0).isImDepot());
+
+    // Konto 20: nur Umsaetze, kein echter Abruf: alles gilt als im Depot, letzter Umsatz je Papier
+    List<Papier> p20 = s.papiere(20);
+    pruefe("Konto 20: zwei Papiere, beide im Depot", p20.size() == 2 && p20.get(0).isImDepot() && p20.get(1).isImDepot());
+    SimpleDateFormat dt = new SimpleDateFormat("yyyy-MM-dd");
+    Papier e1 = null, e2 = null;
+    for (Papier p : p20)
+    {
+      if ("XX0000000001".equals(p.getIsin()))
+        e1 = p;
+      else
+        e2 = p;
+    }
+    pruefe("Konto 20: letzter Umsatz je Papier", e1 != null && dt.format(e1.getLetzterUmsatz()).equals("2030-02-10") && e2 != null
+        && dt.format(e2.getLetzterUmsatz()).equals("2030-02-20"));
+    pruefe("Konto 20: Bezeichnung aus dem Umsatz", "Beispiel XX0000000001".equals(e1.getName()));
+
+    // WKN: aus dem Bestand, von Hand ueberschrieben, wieder geloescht
+    List<Position> mitWkn = new ArrayList<Position>();
+    Position pw = pos("XX0000000011", "Mit WKN", "1", "10", "10.00", "EUR", kursZeit);
+    pw.setWkn("A1B2C3");
+    mitWkn.add(pw);
+    mitWkn.add(pos("XX0000000012", "Ohne WKN", "1", "10", "10.00", "EUR", kursZeit));
+    s.speichern(40, f.parse("2030-04-01 10:00:00"), null, "FinTS", mitWkn);
+    List<Papier> p40 = s.papiere(40);
+    pruefe("WKN aus dem Bestand", "A1B2C3".equals(p40.get(0).getWkn()) && "Mit WKN".equals(p40.get(0).getName()));
+    pruefe("ohne WKN bleibt leer", p40.get(1).getWkn() == null);
+    s.symbolSpeichern("XX0000000012", DepotSpeicher.QUELLE_WKN, "D4E5F6");
+    s.symbolSpeichern("XX0000000011", DepotSpeicher.QUELLE_WKN, "Z9Y8X7");
+    List<Papier> p40b = s.papiere(40);
+    pruefe("Hand-WKN ergaenzt fehlende", "D4E5F6".equals(p40b.get(1).getWkn()));
+    pruefe("Hand-WKN hat Vorrang", "Z9Y8X7".equals(p40b.get(0).getWkn()));
+    pruefe("Hand-WKN ist kein Kursquellen-Symbol von Yahoo", s.symbole("Yahoo").get("XX0000000012") == null);
+    s.symbolLoeschen("XX0000000011", DepotSpeicher.QUELLE_WKN);
+    pruefe("nach dem Loeschen gilt wieder die WKN aus dem Bestand", "A1B2C3".equals(s.papiere(40).get(0).getWkn()));
     Date frueh = s.fruehesterTag(30);
     pruefe("fruehester Tag vorhanden", frueh != null);
     pruefe("fruehester Tag eines unbekannten Kontos null", s.fruehesterTag(999) == null);

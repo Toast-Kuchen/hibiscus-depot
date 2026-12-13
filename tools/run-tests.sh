@@ -24,6 +24,7 @@ javac -nowarn -encoding ISO-8859-1 --release 11 -cp "$CP:$H2" -d "$OUT" \
   "$ROOT/plugin/src/hibiscus/depot/model/Auswertung.java" \
   "$ROOT/plugin/src/hibiscus/depot/model/Umsatz.java" \
   "$ROOT/plugin/src/hibiscus/depot/model/Kurs.java" \
+  "$ROOT/plugin/src/hibiscus/depot/model/Papier.java" \
   "$ROOT/plugin/src/hibiscus/depot/model/Rueckrechnung.java" \
   "$ROOT/plugin/src/hibiscus/depot/io/TabellenLeser.java" \
   "$ROOT/plugin/src/hibiscus/depot/io/AbrechnungLeser.java" \
