@@ -1,0 +1,187 @@
+package hibiscus.depot.model;
+
+import java.math.BigDecimal;
+import java.util.Date;
+
+/**
+ * Eine Position (Wertpapier mit Bestand) in einem Depot.
+ * Das ist das gemeinsame Modell fuer alle Quellen (FinTS-Abruf, Flex-Abruf von Interactive Brokers,
+ * spaeter Import oder manuelle Eingabe). Reines Datenobjekt: Es wird nirgends gespeichert und
+ * erzeugt keine Buchungen.
+ */
+public class Position
+{
+  private String isin;
+  private String wkn;
+  private String name;
+
+  /** Bestand: Stueckzahl (oder Nennwert, siehe {@link #getBestandsart()}). */
+  private BigDecimal stueck;
+  private String bestandsart;
+
+  /** Kurs je Einheit; die Einheit ist eine Waehrung oder "%" (Anleihen). */
+  private BigDecimal kurs;
+  private String kursEinheit;
+  private Date kursZeit;
+  /** Herkunft des Kurses laut Quelle, z.B. "Marktpreis, B\u00f6rse XETR". */
+  private String kursArt;
+
+  /** Kurswert der Position (Stueck mal Kurs) laut Quelle. */
+  private BigDecimal wert;
+  private String wertWaehrung;
+
+  /** Bezeichnung des Depots, aus dem die Position stammt (z.B. die Depotnummer). */
+  private String depot;
+  /** Stichtag der Aufstellung laut Quelle. */
+  private Date stichtag;
+  /** Woher die Zeile stammt (z.B. "FinTS"). */
+  private String quelle;
+
+  /**
+   * @return true, wenn die Quelle einen Kurs geliefert hat.
+   */
+  public boolean hatKurs()
+  {
+    return this.kurs != null;
+  }
+
+  public String getIsin()
+  {
+    return this.isin;
+  }
+
+  public void setIsin(String isin)
+  {
+    this.isin = isin;
+  }
+
+  public String getWkn()
+  {
+    return this.wkn;
+  }
+
+  public void setWkn(String wkn)
+  {
+    this.wkn = wkn;
+  }
+
+  public String getName()
+  {
+    return this.name;
+  }
+
+  public void setName(String name)
+  {
+    this.name = name;
+  }
+
+  public BigDecimal getStueck()
+  {
+    return this.stueck;
+  }
+
+  public void setStueck(BigDecimal stueck)
+  {
+    this.stueck = stueck;
+  }
+
+  public String getBestandsart()
+  {
+    return this.bestandsart;
+  }
+
+  public void setBestandsart(String bestandsart)
+  {
+    this.bestandsart = bestandsart;
+  }
+
+  public BigDecimal getKurs()
+  {
+    return this.kurs;
+  }
+
+  public void setKurs(BigDecimal kurs)
+  {
+    this.kurs = kurs;
+  }
+
+  public String getKursEinheit()
+  {
+    return this.kursEinheit;
+  }
+
+  public void setKursEinheit(String kursEinheit)
+  {
+    this.kursEinheit = kursEinheit;
+  }
+
+  public Date getKursZeit()
+  {
+    return this.kursZeit;
+  }
+
+  public void setKursZeit(Date kursZeit)
+  {
+    this.kursZeit = kursZeit;
+  }
+
+  public String getKursArt()
+  {
+    return this.kursArt;
+  }
+
+  public void setKursArt(String kursArt)
+  {
+    this.kursArt = kursArt;
+  }
+
+  public BigDecimal getWert()
+  {
+    return this.wert;
+  }
+
+  public void setWert(BigDecimal wert)
+  {
+    this.wert = wert;
+  }
+
+  public String getWertWaehrung()
+  {
+    return this.wertWaehrung;
+  }
+
+  public void setWertWaehrung(String wertWaehrung)
+  {
+    this.wertWaehrung = wertWaehrung;
+  }
+
+  public String getDepot()
+  {
+    return this.depot;
+  }
+
+  public void setDepot(String depot)
+  {
+    this.depot = depot;
+  }
+
+  public Date getStichtag()
+  {
+    return this.stichtag;
+  }
+
+  public void setStichtag(Date stichtag)
+  {
+    this.stichtag = stichtag;
+  }
+
+  public String getQuelle()
+  {
+    return this.quelle;
+  }
+
+  public void setQuelle(String quelle)
+  {
+    this.quelle = quelle;
+  }
+}

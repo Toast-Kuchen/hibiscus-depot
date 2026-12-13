@@ -5,7 +5,7 @@
         xsi:schemaLocation="http://www.willuhn.de/schema/jameica-plugin http://www.willuhn.de/schema/jameica-plugin-1.2.xsd"
         name="hibiscus.depot" version="0.1.0" class="hibiscus.depot.DepotPlugin">
 
-  <description>Hibiscus - Depot (Positionen, Tageskurse, Depotwert).</description>
+  <description>Hibiscus - Depot (Probeabruf per FinTS; Positionen, Tageskurse, Depotwert).</description>
   <url>https://toast-kuchen.github.io/hibiscus-depot/hibiscus.depot/hibiscus.depot.zip</url>
   <homepage validate="true">https://toast-kuchen.github.io/hibiscus-depot/</homepage>
   <license>GPL v2</license>

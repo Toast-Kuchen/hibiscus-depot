@@ -6,9 +6,11 @@ Schwesterprojekt von [hibiscus-auswertung](https://github.com/Toast-Kuchen/hibis
 
 ## Stand
 
-Version 0.2: **weiterhin nur die Hülle.** Das Plugin fügt im Navigationsbaum den Eintrag **Depot** (neu mit Kerzenchart-Icon) hinzu und zeigt eine Platzhalter-Ansicht. Es liest und schreibt keine Daten.
+Version 0.3: **Probeabruf für comdirect.** Der Eintrag **Depot** im Navigationsbaum zeigt jetzt Auswahl des Depotkontos, einen Knopf **Probeabruf** und darunter die Ergebnistabelle. Der Abruf holt den Depotbestand per FinTS über den Bankzugang von Hibiscus (gleiche PIN- und TAN-Abfrage wie sonst) und zeigt ihn nur an. **Es wird nichts gespeichert, es entstehen keine Umsätze.** So sehen wir, welche Angaben die Bank liefert, vor allem, ob ein Kurs dabei ist.
 
-Konzept, Regeln und offene Fragen: [docs/KONZEPT.md](docs/KONZEPT.md).
+Gebrauch: Plugin aktualisieren (Jameica, Plugin-Fenster, Reiter "Updates", Rückfrage zum fehlenden Herausgeber-Zertifikat bestätigen, Neustart), **Depot** öffnen, Depotkonto wählen, **Probeabruf**. Gibt es das Depot nicht als Konto in Hibiscus, ein beliebiges Online-Konto der Bank wählen und die Depotnummer eintragen. Fortschritt und Meldungen der Bank stehen in der Statuszeile unten.
+
+Konzept, Phasen und offene Fragen: [docs/KONZEPT.md](docs/KONZEPT.md). Vorbereitung für Interactive Brokers: [docs/IBKR-FLEX.md](docs/IBKR-FLEX.md).
 
 ## Grundregel
 
@@ -31,17 +33,18 @@ Diese Adressen funktionieren erst, wenn in den Repo-Einstellungen unter *Pages* 
 
 ## Updates
 
-Wie bei hibiscus-auswertung: Jede Änderung auf `main` baut automatisch eine neue Version (`0.1.<laufende Nummer>`) und veröffentlicht sie über GitHub Pages. Unsignierte Plugins installiert Jameica nach Rückfrage; für vollautomatische Updates kann das Plugin signiert werden (`tools/create-signing-key.sh`, Secret `PLUGIN_SIGNING_KEY`, Zertifikat in `signing/certificate.pem`). Einzelheiten stehen in der README von hibiscus-auswertung.
+Wie bei hibiscus-auswertung: Jede Änderung auf `main` baut automatisch eine neue Version (`<Version>.<laufende Nummer>`) und veröffentlicht sie über GitHub Pages. Unsignierte Plugins installiert Jameica nach Rückfrage; für vollautomatische Updates kann das Plugin signiert werden (`tools/create-signing-key.sh`, Secret `PLUGIN_SIGNING_KEY`, Zertifikat in `signing/certificate.pem`). Einzelheiten stehen in der README von hibiscus-auswertung.
 
 ## Entwicklung
 
-`tools/build-plugin.sh` baut Plugin und Repository nach `build/site`. Benötigt Java 17 und die Quellcode-Ordner von [jameica](https://github.com/willuhn/jameica) und [hibiscus](https://github.com/willuhn/hibiscus) (`JAMEICA_SRC`, `HIBISCUS_SRC`). Die GitHub-Aktion `.github/workflows/release.yml` macht dasselbe bei jedem Push.
+`tools/build-plugin.sh` baut Plugin und Repository nach `build/site`. Benötigt Java 17 und die Quellcode-Ordner von [jameica](https://github.com/willuhn/jameica) und [hibiscus](https://github.com/willuhn/hibiscus) (`JAMEICA_SRC`, `HIBISCUS_SRC`). Die GitHub-Aktion `.github/workflows/release.yml` führt die Tests aus (`tools/run-tests.sh`) und baut dasselbe bei jedem Push.
 
 Aufbau:
 
 - `plugin/plugin.xml` Plugin-Beschreibung
 - `plugin/src/hibiscus/depot/` Java-Code (nur ASCII, Umlaute als `\uXXXX`), Pakete `model`, `kurse`, `io`, `gui`
-- `docs/` Konzept
+- `docs/` Konzept und Vorbereitung Interactive Brokers
+- `test/` Tests der Umwandlungslogik mit erfundenen Daten (`tools/run-tests.sh`)
 - `tools/` Build- und Hilfsskripte
 
 ## Hinweise

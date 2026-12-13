@@ -1,33 +1,394 @@
 package hibiscus.depot.gui;
 
+import java.math.BigDecimal;
+import java.rmi.RemoteException;
+import java.text.DateFormat;
+import java.text.NumberFormat;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Date;
+import java.util.List;
+
+import de.willuhn.datasource.rmi.DBIterator;
 import de.willuhn.jameica.gui.AbstractView;
+import de.willuhn.jameica.gui.Action;
 import de.willuhn.jameica.gui.GUI;
+import de.willuhn.jameica.gui.formatter.Formatter;
+import de.willuhn.jameica.gui.input.LabelInput;
+import de.willuhn.jameica.gui.input.TextInput;
+import de.willuhn.jameica.gui.parts.Button;
+import de.willuhn.jameica.gui.parts.ButtonArea;
+import de.willuhn.jameica.gui.parts.TablePart;
 import de.willuhn.jameica.gui.util.Container;
 import de.willuhn.jameica.gui.util.SimpleContainer;
+import de.willuhn.jameica.hbci.Settings;
+import de.willuhn.jameica.hbci.gui.filter.KontoFilter;
+import de.willuhn.jameica.hbci.gui.input.KontoInput;
+import de.willuhn.jameica.hbci.rmi.Konto;
+import de.willuhn.jameica.hbci.rmi.KontoType;
+import de.willuhn.jameica.hbci.synchronize.SynchronizeBackend;
+import de.willuhn.jameica.hbci.synchronize.SynchronizeEngine;
+import de.willuhn.jameica.hbci.synchronize.SynchronizeSession;
+import de.willuhn.jameica.hbci.synchronize.jobs.SynchronizeJob;
+import de.willuhn.jameica.messaging.StatusBarMessage;
+import de.willuhn.jameica.services.BeanService;
+import de.willuhn.jameica.system.Application;
+import de.willuhn.jameica.system.OperationCanceledException;
+import de.willuhn.logging.Logger;
+import de.willuhn.util.ApplicationException;
+import de.willuhn.util.ProgressMonitor;
+import hibiscus.depot.io.DepotAbrufListener;
+import hibiscus.depot.io.DepotSyncJob;
+import hibiscus.depot.io.ProbeErgebnis;
+import hibiscus.depot.model.Position;
 
 /**
- * Platzhalter-Ansicht des Depots. Zeigt, dass das Plugin geladen ist, und was geplant ist.
+ * Depot-Ansicht, vorerst mit dem Probeabruf: holt den Depotbestand per FinTS und zeigt ihn nur an.
+ * Es wird nichts gespeichert und es entstehen keine Umsaetze.
  */
 public class DepotView extends AbstractView
 {
+  private KontoInput konto = null;
+  private TextInput depotnummer = null;
+  private LabelInput status = null;
+  private TablePart table = null;
+  private Button probe = null;
+
+  private volatile boolean closed = false;
+  private volatile boolean running = false;
+  private volatile boolean resultDelivered = false;
+
   /**
    * @see de.willuhn.jameica.gui.AbstractView#bind()
    */
   public void bind() throws Exception
   {
-    GUI.getView().setTitle("Depot (in Vorbereitung)");
+    this.closed = false;
+    GUI.getView().setTitle("Depot: Probeabruf");
 
     Container c = new SimpleContainer(getParent());
-    c.addHeadline("Depot - Platzhalter");
-    c.addText("Dieses Plugin ist bisher nur eine H\u00fclle. Es ist installiert und geladen, tut aber noch nichts.", true);
+    c.addHeadline("Probeabruf per FinTS");
+    c.addText("Holt den Bestand des gew\u00e4hlten Depots \u00fcber den Bankzugang von Hibiscus (gleiche PIN- und TAN-Abfrage wie sonst) "
+        + "und zeigt ihn unten an. Es wird nichts gespeichert und es entstehen keine Ums\u00e4tze. "
+        + "So sehen wir, welche Angaben deine Bank wirklich liefert, vor allem, ob ein Kurs dabei ist.", true);
 
-    c.addHeadline("Geplant");
-    c.addText("1. Positionen (ISIN, St\u00fcckzahl) erfassen und Tageskurse automatisch holen.\n"
-        + "2. Depotwert und Verlauf berechnen und im Cockpit in der Verm\u00f6gensentwicklung zeigen.\n"
-        + "3. Best\u00e4nde sp\u00e4ter per FinTS-Depotabfrage \u00fcbernehmen (je nach Bank).", true);
+    this.konto = new KontoInput(preselect(), KontoFilter.ONLINE);
+    this.konto.setSupportGroups(false);
+    this.konto.setRememberSelection("hibiscus.depot.probe");
+    c.addLabelPair("Depotkonto", this.konto);
 
-    c.addHeadline("Grundregel");
-    c.addText("Buchungen kommen nur aus den Ums\u00e4tzen des Verrechnungskontos. Das Depot erzeugt keine eigenen Buchungen "
-        + "und aktualisiert nur Bestand und Tageskurse. So wird nichts doppelt gez\u00e4hlt.", true);
+    this.depotnummer = new TextInput("");
+    c.addLabelPair("Depotnummer (nur falls abweichend)", this.depotnummer);
+
+    this.status = new LabelInput("");
+    c.addLabelPair("Status", this.status);
+
+    ButtonArea buttons = new ButtonArea();
+    this.probe = new Button("Probeabruf", new Action()
+    {
+      public void handleAction(Object context) throws ApplicationException
+      {
+        startProbe();
+      }
+    }, null, true, "view-refresh.png");
+    buttons.addButton(this.probe);
+    c.addButtonArea(buttons);
+
+    Container r = new SimpleContainer(getParent(), true);
+    r.addHeadline("Ergebnis");
+    this.table = new TablePart(new ArrayList<Position>(), null);
+    this.table.setSummary(false);
+    this.table.addColumn("ISIN", "isin");
+    this.table.addColumn("WKN", "wkn");
+    this.table.addColumn("Bezeichnung", "name");
+    this.table.addColumn("Bestand", "stueck", new ZahlFormatter(4));
+    this.table.addColumn("Art", "bestandsart");
+    this.table.addColumn("Kurs", "kurs", new ZahlFormatter(4));
+    this.table.addColumn("Einheit", "kursEinheit");
+    this.table.addColumn("Kurszeit", "kursZeit", new DatumFormatter());
+    this.table.addColumn("Kursart", "kursArt");
+    this.table.addColumn("Kurswert", "wert", new ZahlFormatter(2));
+    this.table.addColumn("W\u00e4hrung", "wertWaehrung");
+    this.table.addColumn("Stichtag", "stichtag", new DatumFormatter());
+    r.addPart(this.table);
+
+    setStatus("Noch kein Abruf.");
+  }
+
+  /**
+   * @see de.willuhn.jameica.gui.AbstractView#unbind()
+   */
+  public void unbind() throws ApplicationException
+  {
+    this.closed = true;
+  }
+
+  /**
+   * Waehlt ein Depotkonto vor, wenn es genau eins gibt.
+   */
+  private Konto preselect()
+  {
+    try
+    {
+      Konto found = null;
+      int count = 0;
+      DBIterator list = Settings.getDBService().createList(Konto.class);
+      while (list.hasNext())
+      {
+        Konto k = (Konto) list.next();
+        if (!KontoFilter.ONLINE.accept(k))
+          continue;
+        KontoType type = KontoType.find(k.getAccountType());
+        if (type == KontoType.WERTPAPIERDEPOT || type == KontoType.FONDSDEPOT)
+        {
+          found = k;
+          count++;
+        }
+      }
+      return count == 1 ? found : null;
+    }
+    catch (Exception e)
+    {
+      Logger.warn("hibiscus.depot: unable to preselect depot account: " + e.getMessage());
+      return null;
+    }
+  }
+
+  /**
+   * Startet den Probeabruf ueber die Hibiscus-Synchronisierung.
+   */
+  private void startProbe() throws ApplicationException
+  {
+    if (this.running)
+      throw new ApplicationException("Der Abruf l\u00e4uft noch.");
+
+    Konto k = (Konto) this.konto.getValue();
+    if (k == null)
+      throw new ApplicationException("Bitte w\u00e4hle ein Depotkonto aus.");
+
+    String nummer = (String) this.depotnummer.getValue();
+
+    try
+    {
+      BeanService bs = Application.getBootLoader().getBootable(BeanService.class);
+      SynchronizeEngine engine = bs.get(SynchronizeEngine.class);
+      final Class<DepotSyncJob> type = DepotSyncJob.class;
+      SynchronizeBackend backend = engine.getBackend(type, k);
+      SynchronizeJob job = backend.create(type, k);
+      job.setContext(SynchronizeJob.CTX_ENTITY, k);
+      job.setContext(DepotSyncJob.CTX_DEPOTNUMMER, nummer);
+      job.setContext(DepotSyncJob.CTX_LISTENER, new DepotAbrufListener()
+      {
+        public void abrufBeendet(ProbeErgebnis ergebnis)
+        {
+          resultDelivered = true;
+          zeigeErgebnis(ergebnis);
+        }
+      });
+
+      this.running = true;
+      this.resultDelivered = false;
+      this.probe.setEnabled(false);
+      setStatus("Abruf l\u00e4uft. Fortschritt und Meldungen der Bank siehe Statuszeile unten.");
+
+      SynchronizeSession session = backend.execute(Arrays.asList(job));
+      watch(session);
+    }
+    catch (ApplicationException ae)
+    {
+      abgeschlossen();
+      throw ae;
+    }
+    catch (OperationCanceledException oce)
+    {
+      abgeschlossen();
+      setStatus("Abgebrochen.");
+    }
+    catch (Exception e)
+    {
+      abgeschlossen();
+      Logger.error("hibiscus.depot: unable to start depot probe", e);
+      Application.getMessagingFactory().sendMessage(new StatusBarMessage("Der Probeabruf konnte nicht gestartet werden.", StatusBarMessage.TYPE_ERROR));
+      setStatus("Der Probeabruf konnte nicht gestartet werden: " + e.getMessage());
+    }
+  }
+
+  /**
+   * Beobachtet die Sitzung. Endet sie ohne Ergebnis (Fehler, Abbruch vor dem Auftrag), geben wir den Knopf wieder frei.
+   */
+  private void watch(final SynchronizeSession session)
+  {
+    Thread t = new Thread(new Runnable()
+    {
+      public void run()
+      {
+        try
+        {
+          // Hoechstens 20 Minuten warten (TAN-Eingabe kann dauern).
+          for (int i = 0; i < 1200 && !closed; ++i)
+          {
+            Thread.sleep(1000L);
+            int s = session.getStatus();
+            if (s == ProgressMonitor.STATUS_DONE || s == ProgressMonitor.STATUS_ERROR || s == ProgressMonitor.STATUS_CANCEL)
+              break;
+          }
+          // Dem Listener kurz Zeit geben, falls er gerade noch laeuft.
+          Thread.sleep(1500L);
+          if (!resultDelivered && !closed)
+          {
+            List<String> errors = session.getErrors();
+            String detail = (errors != null && errors.size() > 0) ? " " + errors.get(0) : "";
+            zeigeText("Der Abruf wurde ohne Ergebnis beendet (Fehler oder Abbruch)." + detail
+                + " Die Meldung steht in der Statuszeile unten und im Hibiscus-Protokoll.");
+          }
+        }
+        catch (Throwable ignore)
+        {
+          // Beobachter ist nur eine Hilfe.
+        }
+        finally
+        {
+          abgeschlossen();
+        }
+      }
+    }, "hibiscus.depot.watch");
+    t.setDaemon(true);
+    t.start();
+  }
+
+  private void abgeschlossen()
+  {
+    this.running = false;
+    if (this.closed)
+      return;
+    try
+    {
+      GUI.getDisplay().asyncExec(new Runnable()
+      {
+        public void run()
+        {
+          if (!closed && probe != null)
+            probe.setEnabled(true);
+        }
+      });
+    }
+    catch (Throwable ignore)
+    {
+      // Fenster schon weg.
+    }
+  }
+
+  private void setStatus(String text)
+  {
+    this.status.setValue(text);
+  }
+
+  private void zeigeText(final String text)
+  {
+    if (this.closed)
+      return;
+    try
+    {
+      GUI.getDisplay().asyncExec(new Runnable()
+      {
+        public void run()
+        {
+          if (!closed)
+            setStatus(text);
+        }
+      });
+    }
+    catch (Throwable ignore)
+    {
+      // Fenster schon weg.
+    }
+  }
+
+  /**
+   * Zeigt das Ergebnis an. Wird aus dem Hintergrund aufgerufen.
+   */
+  private void zeigeErgebnis(final ProbeErgebnis ergebnis)
+  {
+    if (this.closed)
+      return;
+    try
+    {
+      GUI.getDisplay().asyncExec(new Runnable()
+      {
+        public void run()
+        {
+          if (closed)
+            return;
+          try
+          {
+            table.removeAll();
+            if (ergebnis.isAbgebrochen())
+            {
+              setStatus("Abgebrochen.");
+              return;
+            }
+            if (!ergebnis.isOk())
+            {
+              setStatus("Fehler: " + ergebnis.getFehler());
+              return;
+            }
+            for (Position p : ergebnis.getPositionen())
+              table.addItem(p);
+
+            int n = ergebnis.getPositionen().size();
+            int ohne = ergebnis.getAnzahlOhneKurs();
+            String s = n + " Position(en) erhalten. Kurs vorhanden bei " + (n - ohne) + " von " + n + ".";
+            if (n == 0)
+              s = "Die Bank hat keine Positionen geliefert.";
+            setStatus(s);
+          }
+          catch (RemoteException re)
+          {
+            Logger.error("hibiscus.depot: unable to show result", re);
+            setStatus("Das Ergebnis konnte nicht angezeigt werden.");
+          }
+        }
+      });
+    }
+    catch (Throwable ignore)
+    {
+      // Fenster schon weg.
+    }
+  }
+
+  /**
+   * Formatiert Zahlen mit festen Nachkommastellen im Landesformat. Leer bleibt leer.
+   */
+  private static class ZahlFormatter implements Formatter
+  {
+    private final int digits;
+
+    private ZahlFormatter(int digits)
+    {
+      this.digits = digits;
+    }
+
+    public String format(Object o)
+    {
+      if (!(o instanceof BigDecimal))
+        return "";
+      NumberFormat nf = NumberFormat.getNumberInstance(Application.getConfig().getLocale());
+      nf.setMinimumFractionDigits(Math.min(2, this.digits));
+      nf.setMaximumFractionDigits(this.digits);
+      return nf.format(o);
+    }
+  }
+
+  /**
+   * Formatiert Datum und Uhrzeit. Leer bleibt leer.
+   */
+  private static class DatumFormatter implements Formatter
+  {
+    public String format(Object o)
+    {
+      if (!(o instanceof Date))
+        return "";
+      return DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT, Application.getConfig().getLocale()).format((Date) o);
+    }
   }
 }

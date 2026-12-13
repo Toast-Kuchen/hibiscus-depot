@@ -10,6 +10,7 @@ on:
     branches: [main]
     paths:
       - 'plugin/**'
+      - 'test/**'
       - 'tools/**'
       - 'signing/**'
       - '.github/workflows/release.yml'
@@ -39,6 +40,11 @@ jobs:
         run: |
           git clone --depth 1 https://github.com/willuhn/jameica.git "$RUNNER_TEMP/jameica"
           git clone --depth 1 https://github.com/willuhn/hibiscus.git "$RUNNER_TEMP/hibiscus"
+
+      - name: Tests (erfundene Daten)
+        env:
+          HIBISCUS_SRC: ${{ runner.temp }}/hibiscus
+        run: tools/run-tests.sh
 
       - name: Plugin und Repository bauen
         env:
