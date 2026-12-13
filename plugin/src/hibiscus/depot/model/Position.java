@@ -40,6 +40,15 @@ public class Position
   /** Anteil am Gesamtwert in Prozent; wird erst von {@link Auswertung} gesetzt, nicht von der Quelle. */
   private BigDecimal anteil;
 
+  /** Einstandskurs (durchschnittlicher Kaufkurs) je Einheit laut Quelle; die Einheit ist eine Waehrung oder "%". */
+  private BigDecimal einstandskurs;
+  private String einstandEinheit;
+
+  /** Einstandswert, Gewinn und Gewinn in Prozent; werden erst von {@link Auswertung} berechnet, nicht von der Quelle. */
+  private BigDecimal einstandswert;
+  private BigDecimal gewinn;
+  private BigDecimal gewinnProzent;
+
   /**
    * @return true, wenn die Quelle einen Kurs geliefert hat.
    */
@@ -202,5 +211,60 @@ public class Position
   public void setAnteil(BigDecimal anteil)
   {
     this.anteil = anteil;
+  }
+
+  /** @return der Einstandskurs laut Quelle oder null, wenn die Quelle keinen liefert. */
+  public BigDecimal getEinstandskurs()
+  {
+    return this.einstandskurs;
+  }
+
+  public void setEinstandskurs(BigDecimal einstandskurs)
+  {
+    this.einstandskurs = einstandskurs;
+  }
+
+  /** @return die Einheit des Einstandskurses: eine Waehrung, "%" oder null, wenn die Quelle keine nennt. */
+  public String getEinstandEinheit()
+  {
+    return this.einstandEinheit;
+  }
+
+  public void setEinstandEinheit(String einstandEinheit)
+  {
+    this.einstandEinheit = einstandEinheit;
+  }
+
+  /** @return Einstandswert der Position (Bestand mal Einstandskurs) oder null, wenn er nicht sicher berechnet werden konnte. */
+  public BigDecimal getEinstandswert()
+  {
+    return this.einstandswert;
+  }
+
+  public void setEinstandswert(BigDecimal einstandswert)
+  {
+    this.einstandswert = einstandswert;
+  }
+
+  /** @return Kurswert minus Einstandswert oder null. */
+  public BigDecimal getGewinn()
+  {
+    return this.gewinn;
+  }
+
+  public void setGewinn(BigDecimal gewinn)
+  {
+    this.gewinn = gewinn;
+  }
+
+  /** @return Gewinn in Prozent des Einstandswerts oder null. */
+  public BigDecimal getGewinnProzent()
+  {
+    return this.gewinnProzent;
+  }
+
+  public void setGewinnProzent(BigDecimal gewinnProzent)
+  {
+    this.gewinnProzent = gewinnProzent;
   }
 }

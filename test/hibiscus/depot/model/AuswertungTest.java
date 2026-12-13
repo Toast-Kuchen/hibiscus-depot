@@ -71,6 +71,83 @@ public class AuswertungTest
     pruefe("gemischt: keine Waehrung", Auswertung.waehrung(d) == null);
     pruefe("gemischt: kein Anteil", d.get(0).getAnteil() == null && d.get(1).getAnteil() == null);
 
+    // Einstandswert und Gewinn
+    List<Position> g = new ArrayList<Position>();
+    Position g1 = pos("Aktie", "1100.00", "EUR");
+    g1.setStueck(new BigDecimal("10"));
+    g1.setBestandsart("St\u00fcck");
+    g1.setEinstandskurs(new BigDecimal("90.0"));
+    g1.setEinstandEinheit("EUR");
+    g.add(g1);
+    Position g2 = pos("Anleihe", "4925.00", "EUR");
+    g2.setStueck(new BigDecimal("5000"));
+    g2.setBestandsart("Nennwert");
+    g2.setEinstandskurs(new BigDecimal("99.0"));
+    g2.setEinstandEinheit("%");
+    g.add(g2);
+    Position g3 = pos("Ohne Einstand", "50.00", "EUR");
+    g3.setStueck(new BigDecimal("1"));
+    g3.setBestandsart("St\u00fcck");
+    g.add(g3);
+    Auswertung.setzeEinstand(g);
+    pruefe("Einstandswert Aktie 900", new BigDecimal("900.00").compareTo(g1.getEinstandswert()) == 0);
+    pruefe("Gewinn Aktie 200", new BigDecimal("200.00").compareTo(g1.getGewinn()) == 0);
+    pruefe("Gewinn Aktie 22,22 Prozent", new BigDecimal("22.22").compareTo(g1.getGewinnProzent()) == 0);
+    pruefe("Einstandswert Anleihe 4950 (Nennwert mal Prozent durch 100)", new BigDecimal("4950.00").compareTo(g2.getEinstandswert()) == 0);
+    pruefe("Verlust Anleihe -25", new BigDecimal("-25.00").compareTo(g2.getGewinn()) == 0);
+    pruefe("Verlust Anleihe -0,51 Prozent", new BigDecimal("-0.51").compareTo(g2.getGewinnProzent()) == 0);
+    pruefe("ohne Einstandskurs: nichts", g3.getEinstandswert() == null && g3.getGewinn() == null && g3.getGewinnProzent() == null);
+    pruefe("zwei von drei mit Einstandskurs", Auswertung.mitEinstandskurs(g) == 2);
+    Auswertung.GewinnSumme gs = Auswertung.gewinnSumme(g);
+    pruefe("Summe ueber zwei Positionen", gs != null && gs.anzahl == 2 && gs.von == 3);
+    pruefe("Summe Einstandswert 5850", gs != null && new BigDecimal("5850.00").compareTo(gs.einstandswert) == 0);
+    pruefe("Summe Gewinn 175", gs != null && new BigDecimal("175.00").compareTo(gs.gewinn) == 0);
+    pruefe("Summe Gewinn in Prozent", gs != null && new BigDecimal("2.99").compareTo(gs.gewinnProzent) == 0);
+
+    // Unklare Einheiten: es wird nichts geraten
+    List<Position> u = new ArrayList<Position>();
+    Position u1 = pos("Stueck mit Prozent", "100.00", "EUR");
+    u1.setStueck(new BigDecimal("2"));
+    u1.setBestandsart("St\u00fcck");
+    u1.setEinstandskurs(new BigDecimal("40"));
+    u1.setEinstandEinheit("%");
+    u.add(u1);
+    Position u2 = pos("Nennwert mit Euro", "100.00", "EUR");
+    u2.setStueck(new BigDecimal("100"));
+    u2.setBestandsart("Nennwert");
+    u2.setEinstandskurs(new BigDecimal("0.9"));
+    u2.setEinstandEinheit("EUR");
+    u.add(u2);
+    Position u3 = pos("Fremde Waehrung", "100.00", "EUR");
+    u3.setStueck(new BigDecimal("2"));
+    u3.setBestandsart("St\u00fcck");
+    u3.setEinstandskurs(new BigDecimal("40"));
+    u3.setEinstandEinheit("USD");
+    u.add(u3);
+    Position u4 = pos("Ohne Einheit", "100.00", "EUR");
+    u4.setStueck(new BigDecimal("2"));
+    u4.setBestandsart("St\u00fcck");
+    u4.setEinstandskurs(new BigDecimal("40"));
+    u.add(u4);
+    Auswertung.setzeEinstand(u);
+    pruefe("unklar: Prozent bei Stueckbestand", u1.getEinstandswert() == null && u1.getGewinn() == null);
+    pruefe("unklar: Euro bei Nennwert", u2.getEinstandswert() == null && u2.getGewinn() == null);
+    pruefe("unklar: andere Waehrung", u3.getEinstandswert() == null && u3.getGewinn() == null);
+    pruefe("unklar: ohne Einheit", u4.getEinstandswert() == null && u4.getGewinn() == null);
+    pruefe("unklar: keine Summe", Auswertung.gewinnSumme(u) == null);
+    pruefe("unklar: Einstandskurs trotzdem gezaehlt", Auswertung.mitEinstandskurs(u) == 4);
+
+    // Ohne Kurswert: Einstandswert ja, Gewinn nein
+    Position k1 = pos("Ohne Kurs", null, null);
+    k1.setStueck(new BigDecimal("3"));
+    k1.setBestandsart("St\u00fcck");
+    k1.setEinstandskurs(new BigDecimal("10"));
+    k1.setEinstandEinheit("EUR");
+    List<Position> kl = new ArrayList<Position>();
+    kl.add(k1);
+    Auswertung.setzeEinstand(kl);
+    pruefe("ohne Kurswert: Einstandswert 30, kein Gewinn", new BigDecimal("30.00").compareTo(k1.getEinstandswert()) == 0 && k1.getGewinn() == null);
+
     // Leere Liste
     List<Position> e = new ArrayList<Position>();
     pruefe("leer: keine Summe", Auswertung.summe(e) == null);

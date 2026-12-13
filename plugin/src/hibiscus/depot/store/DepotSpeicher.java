@@ -90,7 +90,20 @@ public class DepotSpeicher
         + "kurs_art varchar(255), "
         + "wert decimal(24,6), "
         + "waehrung varchar(3), "
+        + "einstand decimal(24,6), "
+        + "einstand_einheit varchar(10), "
         + "primary key (id))");
+
+    // Tabellen aus fruehen Versionen haben die Spalten fuer den Einstandskurs noch nicht.
+    try
+    {
+      this.sql.abfrage("select einstand, einstand_einheit from hibdepot_position where 1 = 0");
+    }
+    catch (Exception e)
+    {
+      this.sql.update("alter table hibdepot_position add column einstand decimal(24,6)");
+      this.sql.update("alter table hibdepot_position add column einstand_einheit varchar(10)");
+    }
 
     this.sql.update("create table if not exists hibdepot_umsatz ("
         + "id varchar(36) not null, "
@@ -178,11 +191,13 @@ public class DepotSpeicher
     int nr = 0;
     for (Position p : positionen)
     {
-      this.sql.update("insert into hibdepot_position (id,stand_id,nr,isin,wkn,name,stueck,bestandsart,kurs,kurs_einheit,kurs_zeit,kurs_art,wert,waehrung) "
-          + "values (?, ?, cast(? as int), ?, ?, ?, cast(? as decimal(24,6)), ?, cast(? as decimal(24,6)), ?, ?, ?, cast(? as decimal(24,6)), ?)",
+      this.sql.update("insert into hibdepot_position (id,stand_id,nr,isin,wkn,name,stueck,bestandsart,kurs,kurs_einheit,kurs_zeit,kurs_art,wert,waehrung,"
+          + "einstand,einstand_einheit) "
+          + "values (?, ?, cast(? as int), ?, ?, ?, cast(? as decimal(24,6)), ?, cast(? as decimal(24,6)), ?, ?, ?, cast(? as decimal(24,6)), ?, "
+          + "cast(? as decimal(24,6)), ?)",
           UUID.randomUUID().toString(), id, String.valueOf(nr++), p.getIsin(), p.getWkn(), p.getName(),
           zahl(p.getStueck()), p.getBestandsart(), zahl(p.getKurs()), p.getKursEinheit(), zeit(p.getKursZeit()),
-          p.getKursArt(), zahl(p.getWert()), p.getWertWaehrung());
+          p.getKursArt(), zahl(p.getWert()), p.getWertWaehrung(), zahl(p.getEinstandskurs()), p.getEinstandEinheit());
     }
 
     // Erst jetzt die frueheren Staende desselben Tages entfernen.
@@ -269,8 +284,8 @@ public class DepotSpeicher
    */
   public List<Position> positionen(StandInfo stand) throws Exception
   {
-    List<Object[]> rows = this.sql.abfrage("select isin,wkn,name,stueck,bestandsart,kurs,kurs_einheit,kurs_zeit,kurs_art,wert,waehrung "
-        + "from hibdepot_position where stand_id = ? order by nr", stand.getId());
+    List<Object[]> rows = this.sql.abfrage("select isin,wkn,name,stueck,bestandsart,kurs,kurs_einheit,kurs_zeit,kurs_art,wert,waehrung,"
+        + "einstand,einstand_einheit from hibdepot_position where stand_id = ? order by nr", stand.getId());
     List<Position> result = new ArrayList<Position>();
     for (Object[] r : rows)
     {
@@ -286,6 +301,8 @@ public class DepotSpeicher
       p.setKursArt(text(r[8]));
       p.setWert(zahl(r[9]));
       p.setWertWaehrung(text(r[10]));
+      p.setEinstandskurs(zahl(r[11]));
+      p.setEinstandEinheit(text(r[12]));
       p.setStichtag(stand.getBankZeit());
       p.setQuelle(stand.getQuelle());
       result.add(p);

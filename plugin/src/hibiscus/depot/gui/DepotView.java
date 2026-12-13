@@ -72,6 +72,7 @@ public class DepotView extends AbstractView
   private TextInput unterkonto = null;
   private LabelInput status = null;
   private Label gesamt = null;
+  private Label gewinnZeile = null;
   private TabFolder folder = null;
   private TortePart torte = null;
   private KurseTab kurse = null;
@@ -193,6 +194,10 @@ public class DepotView extends AbstractView
     });
     setSumme("");
 
+    this.gewinnZeile = new Label(getParent(), SWT.NONE);
+    this.gewinnZeile.setLayoutData(new GridData(GridData.FILL_HORIZONTAL));
+    setGewinnText("");
+
     final TabFolder folder = new TabFolder(getParent(), SWT.NONE);
     this.folder = folder;
     folder.setLayoutData(new GridData(GridData.FILL_BOTH));
@@ -218,6 +223,11 @@ public class DepotView extends AbstractView
     this.table.addColumn("Einheit", "kursEinheit");
     this.table.addColumn("Kurswert", "wert", new ZahlFormatter(2));
     this.table.addColumn("W\u00e4hrung", "wertWaehrung");
+    this.table.addColumn("Einstandskurs", "einstandskurs", new ZahlFormatter(4));
+    this.table.addColumn("Einst.-Einheit", "einstandEinheit");
+    this.table.addColumn("Einstandswert", "einstandswert", new ZahlFormatter(2));
+    this.table.addColumn("Gewinn/Verlust", "gewinn", new ZahlFormatter(2));
+    this.table.addColumn("G/V in %", "gewinnProzent", new ProzentFormatter());
     this.table.addColumn("Anteil", "anteil", new AnteilFormatter());
     this.table.addColumn("Kurszeit", "kursZeit", new DatumFormatter());
     this.table.addColumn("Kursart", "kursArt");
@@ -295,6 +305,7 @@ public class DepotView extends AbstractView
       this.staende.removeAll();
       this.table.removeAll();
       setSumme("");
+      setGewinnText("");
       Konto k = (Konto) this.konto.getValue();
       if (k == null)
         return;
@@ -333,10 +344,12 @@ public class DepotView extends AbstractView
     {
       List<Position> list = this.speicher.positionen(stand);
       Auswertung.setzeAnteile(list);
+      Auswertung.setzeEinstand(list);
       this.table.removeAll();
       for (Position p : list)
         this.table.addItem(p);
       zeigeSumme(stand.getSumme(), stand.getWaehrung(), list);
+      zeigeGewinn(list);
       this.torte.setze(list);
       Tabellen.spaltenAnpassen(this.folder);
       DateFormat df = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT, Application.getConfig().getLocale());
@@ -366,6 +379,46 @@ public class DepotView extends AbstractView
       setSumme("");
     else
       setSumme("keine Summe (Kurswerte fehlen oder die W\u00e4hrungen sind gemischt)");
+  }
+
+  /**
+   * Zeigt unter dem Gesamtwert den Einstandswert und den Gewinn. Es zaehlen nur Positionen, bei denen die Bank einen
+   * Einstandskurs geliefert hat und die Einheit eindeutig ist; die Zeile sagt, bei wie vielen von allen.
+   * Die Einstandswerte der Positionen muessen vorher mit {@link Auswertung#setzeEinstand(List)} berechnet sein.
+   */
+  private void zeigeGewinn(List<Position> list)
+  {
+    if (list.size() == 0)
+    {
+      setGewinnText("");
+      return;
+    }
+    int n = Auswertung.mitEinstandskurs(list);
+    Auswertung.GewinnSumme gs = Auswertung.gewinnSumme(list);
+    if (n == 0)
+      setGewinnText("Einstandskurs: in diesem Stand nicht vorhanden.");
+    else if (gs == null)
+      setGewinnText("Einstandskurs bei " + n + " von " + list.size() + " Positionen, aber der Gewinn ist nicht berechenbar (Einheit oder W\u00e4hrung unklar).");
+    else
+    {
+      String w = " " + gs.waehrung;
+      setGewinnText("Einstandswert " + ZahlFormatter.zahl(gs.einstandswert, 2) + w + ", Gewinn/Verlust "
+          + vorzeichen(gs.gewinn) + w + (gs.gewinnProzent != null ? " (" + vorzeichen(gs.gewinnProzent) + " %)" : "")
+          + " \u2013 bei " + gs.anzahl + " von " + gs.von + " Positionen mit Einstandskurs.");
+    }
+  }
+
+  private static String vorzeichen(BigDecimal b)
+  {
+    return (b.signum() > 0 ? "+" : "") + ZahlFormatter.zahl(b, 2);
+  }
+
+  private void setGewinnText(String text)
+  {
+    if (this.gewinnZeile == null || this.gewinnZeile.isDisposed())
+      return;
+    this.gewinnZeile.setText(text == null ? "" : text);
+    this.gewinnZeile.getParent().layout();
   }
 
   private void setSumme(String text)
@@ -845,17 +898,20 @@ public class DepotView extends AbstractView
               ladeGespeichert();
               if (kurse != null)
                 kurse.aktualisiere();
-              setStatus("Gespeichert: " + n + " Position(en), Kurs vorhanden bei " + (n - ergebnis.getAnzahlOhneKurs()) + " von " + n + "."
+              setStatus("Gespeichert: " + n + " Position(en), Kurs vorhanden bei " + (n - ergebnis.getAnzahlOhneKurs()) + " von " + n
+                  + ", Einstandskurs bei " + Auswertung.mitEinstandskurs(list) + " von " + n + "."
                   + (saldoInfo != null ? " " + saldoInfo : ""));
               return;
             }
 
             // Nicht gespeichert: Ergebnis trotzdem zeigen, damit nichts verloren wirkt.
             Auswertung.setzeAnteile(list);
+            Auswertung.setzeEinstand(list);
             table.removeAll();
             for (Position p : list)
               table.addItem(p);
             zeigeSumme(Auswertung.summe(list), Auswertung.waehrung(list), list);
+            zeigeGewinn(list);
             torte.setze(list);
             Tabellen.spaltenAnpassen(folder);
             setStatus(n + " Position(en) erhalten, aber nicht gespeichert: " + speicherProblem);
@@ -900,6 +956,19 @@ public class DepotView extends AbstractView
       nf.setMinimumFractionDigits(Math.min(2, digits));
       nf.setMaximumFractionDigits(digits);
       return nf.format(b);
+    }
+  }
+
+  /**
+   * Zeigt eine Zahl in Prozent mit Vorzeichen bei Gewinnen, z.B. "+5,25 %". Leer bleibt leer.
+   */
+  private static class ProzentFormatter implements Formatter
+  {
+    public String format(Object o)
+    {
+      if (!(o instanceof BigDecimal))
+        return "";
+      return vorzeichen((BigDecimal) o) + " %";
     }
   }
 

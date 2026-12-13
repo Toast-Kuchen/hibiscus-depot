@@ -349,6 +349,35 @@ public class DepotSpeicherTest
         && dt.format(e2.getLetzterUmsatz()).equals("2030-02-20"));
     pruefe("Konto 20: Bezeichnung aus dem Umsatz", "Beispiel XX0000000001".equals(e1.getName()));
 
+    // Einstandskurs: Speichern, Laden und Umstellung einer Tabelle aus einer frueheren Version
+    List<Position> mitEinstand = new ArrayList<Position>();
+    Position pe = pos("XX0000000061", "Beispiel mit Einstand", "4", "10", "40.00", "EUR", kursZeit);
+    pe.setEinstandskurs(new BigDecimal("8.5"));
+    pe.setEinstandEinheit("EUR");
+    mitEinstand.add(pe);
+    mitEinstand.add(pos("XX0000000062", "Beispiel ohne Einstand", "1", "10", "10.00", "EUR", kursZeit));
+    StandInfo se = s.speichern(44, f.parse("2030-04-02 10:00:00"), null, "FinTS", mitEinstand);
+    List<Position> eLoaded = s.positionen(se);
+    pruefe("Einstandskurs gespeichert und geladen", eLoaded.get(0).getEinstandskurs().compareTo(new BigDecimal("8.5")) == 0
+        && "EUR".equals(eLoaded.get(0).getEinstandEinheit()));
+    pruefe("ohne Einstandskurs bleibt leer", eLoaded.get(1).getEinstandskurs() == null && eLoaded.get(1).getEinstandEinheit() == null);
+
+    Connection conn2 = DriverManager.getConnection("jdbc:h2:mem:alttest;DB_CLOSE_DELAY=-1");
+    conn2.setAutoCommit(false);
+    SqlZugriff db2 = new Jdbc(conn2);
+    db2.update("create table hibdepot_position (id varchar(36) not null, stand_id varchar(36) not null, nr int not null, isin varchar(12), "
+        + "wkn varchar(10), name varchar(255), stueck decimal(24,6), bestandsart varchar(20), kurs decimal(24,6), kurs_einheit varchar(10), "
+        + "kurs_zeit varchar(19), kurs_art varchar(255), wert decimal(24,6), waehrung varchar(3), primary key (id))");
+    db2.update("insert into hibdepot_position (id,stand_id,nr,isin,stueck,wert,waehrung) values ('a', 's', 0, 'XX0000000071', 2, 20, 'EUR')");
+    DepotSpeicher alt = new DepotSpeicher(db2);
+    alt.anlegen();
+    alt.anlegen();
+    pruefe("alte Tabelle: Spalten ergaenzt, alte Zeile lesbar",
+        db2.abfrage("select einstand, einstand_einheit, wert from hibdepot_position where id = 'a'").size() == 1);
+    StandInfo sa = alt.speichern(5, f.parse("2030-04-02 10:00:00"), null, "FinTS", mitEinstand);
+    pruefe("alte Tabelle: Einstandskurs speicherbar", alt.positionen(sa).get(0).getEinstandskurs().compareTo(new BigDecimal("8.5")) == 0);
+    conn2.close();
+
     // Anleihen: Bestand als Nennwert (Konto 42) oder Umsatz mit Kurs in Prozent (Konto 43)
     List<Position> mitAnleihe = new ArrayList<Position>();
     Position pan = pos("XX0000000051", "Beispiel Anleihe", "1000", "98", "980.00", "EUR", kursZeit);

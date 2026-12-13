@@ -61,6 +61,14 @@ public class DepotListMapper
         String curr = emptyToNull(w.getCurr());
         p.setWertWaehrung(curr != null ? curr : emptyToNull(g.curr));
       }
+
+      // Einstandskurs: nur uebernehmen, was die Bank liefert. Ob und in welcher Einheit, entscheidet die Bank.
+      BigDecimalValue ep = g.einstandspreis;
+      if (ep != null && ep.getValue() != null)
+      {
+        p.setEinstandskurs(ep.getValue());
+        p.setEinstandEinheit(emptyToNull(ep.getCurr()));
+      }
       list.add(p);
     }
     return list;

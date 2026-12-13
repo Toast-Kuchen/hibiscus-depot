@@ -61,7 +61,10 @@ public class DepotListMapperTest
     bond.source = Gattung.SOURCE_THEOR;
     bond.curr = "EUR";
     bond.depotwert = new BigDecimalValue(new BigDecimal("4925"), "");
+    bond.einstandspreis = new BigDecimalValue(new BigDecimal("99.25"), "%");
     e.addEntry(bond);
+
+    etf.einstandspreis = new BigDecimalValue(new BigDecimal("90.5"), "EUR");
 
     List<Position> list = DepotListMapper.convert(e);
     check("drei Positionen", list.size() == 3);
@@ -96,6 +99,10 @@ public class DepotListMapperTest
     check("Anleihe: Kurs in Prozent", "%".equals(b.getKursEinheit()) && new BigDecimal("98.5").compareTo(b.getKurs()) == 0);
     check("Anleihe: Hinweispreis, theoretisch", "Hinweispreis, theoretischer Wert".equals(b.getKursArt()));
     check("Anleihe: Waehrung aus Depotwaehrung", "EUR".equals(b.getWertWaehrung()));
+
+    check("Einstandskurs ETF in Euro", new BigDecimal("90.5").compareTo(p.getEinstandskurs()) == 0 && "EUR".equals(p.getEinstandEinheit()));
+    check("Einstandskurs Anleihe in Prozent", new BigDecimal("99.25").compareTo(b.getEinstandskurs()) == 0 && "%".equals(b.getEinstandEinheit()));
+    check("ohne Einstandskurs bleibt leer", o.getEinstandskurs() == null && o.getEinstandEinheit() == null);
 
     ProbeErgebnis r = ProbeErgebnis.ok(list);
     check("Ergebnis: eine Position ohne Kurs", r.getAnzahlOhneKurs() == 1 && r.isOk());

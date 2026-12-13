@@ -83,4 +83,130 @@ public class Auswertung
         p.setAnteil(p.getWert().multiply(new BigDecimal(100)).divide(sum, 2, RoundingMode.HALF_UP));
     }
   }
+
+  /**
+   * Der Einstandswert einer Position: Bestand mal Einstandskurs, bei Anleihen (Bestand als Nennwert, Einstandskurs in
+   * Prozent) durch 100. Eine Kombination, deren Bedeutung nicht sicher ist, ergibt keinen Wert: Prozent bei einem
+   * Stueckbestand, ein Waehrungsbetrag bei einem Nennwert, oder eine Waehrung, die nicht zur Waehrung des Kurswerts
+   * passt. Es wird nichts geraten.
+   * @param p die Position.
+   * @return der Einstandswert (zwei Nachkommastellen) oder null.
+   */
+  public static BigDecimal einstandswert(Position p)
+  {
+    if (p.getEinstandskurs() == null || p.getStueck() == null || p.getEinstandEinheit() == null)
+      return null;
+    String e = p.getEinstandEinheit().trim();
+    boolean nennwert = "Nennwert".equalsIgnoreCase(p.getBestandsart());
+    BigDecimal w = p.getStueck().multiply(p.getEinstandskurs());
+    if ("%".equals(e))
+    {
+      if (!nennwert)
+        return null;
+      w = w.divide(new BigDecimal(100));
+    }
+    else
+    {
+      if (nennwert || e.length() == 0)
+        return null;
+      String wc = p.getWertWaehrung();
+      if (wc != null && wc.trim().length() > 0 && !wc.trim().equals(e))
+        return null;
+    }
+    return w.setScale(2, RoundingMode.HALF_UP);
+  }
+
+  /**
+   * Setzt bei jeder Position Einstandswert, Gewinn und Gewinn in Prozent, soweit sie sicher berechenbar sind.
+   * Der Gewinn braucht einen Kurswert in derselben Waehrung wie der Einstandswert und einen Einstandswert groesser 0.
+   * @param list die Positionen.
+   */
+  public static void setzeEinstand(List<Position> list)
+  {
+    for (Position p : list)
+    {
+      BigDecimal ew = einstandswert(p);
+      p.setEinstandswert(ew);
+      p.setGewinn(null);
+      p.setGewinnProzent(null);
+      if (ew == null || ew.signum() <= 0 || p.getWert() == null)
+        continue;
+      // Waehrung des Einstandswerts: die des Einstandskurses, bei Prozent die des Kurswerts.
+      String ec = "%".equals(p.getEinstandEinheit().trim()) ? p.getWertWaehrung() : p.getEinstandEinheit().trim();
+      String wc = p.getWertWaehrung();
+      if (ec == null || wc == null || !ec.trim().equals(wc.trim()))
+        continue;
+      BigDecimal g = p.getWert().subtract(ew);
+      p.setGewinn(g);
+      p.setGewinnProzent(g.multiply(new BigDecimal(100)).divide(ew, 2, RoundingMode.HALF_UP));
+    }
+  }
+
+  /** Summe ueber die Positionen, bei denen Einstandswert und Kurswert bekannt sind. */
+  public static final class GewinnSumme
+  {
+    public final int anzahl;
+    public final int von;
+    public final BigDecimal einstandswert;
+    public final BigDecimal wert;
+    public final BigDecimal gewinn;
+    public final BigDecimal gewinnProzent;
+    public final String waehrung;
+
+    GewinnSumme(int anzahl, int von, BigDecimal einstandswert, BigDecimal wert, String waehrung)
+    {
+      this.anzahl = anzahl;
+      this.von = von;
+      this.einstandswert = einstandswert;
+      this.wert = wert;
+      this.gewinn = wert.subtract(einstandswert);
+      this.gewinnProzent = einstandswert.signum() > 0
+          ? this.gewinn.multiply(new BigDecimal(100)).divide(einstandswert, 2, RoundingMode.HALF_UP) : null;
+      this.waehrung = waehrung;
+    }
+  }
+
+  /**
+   * Summiert Einstandswert, Kurswert und Gewinn der Positionen, deren Gewinn berechnet ist (siehe
+   * {@link #setzeEinstand(List)}, muss vorher laufen). Positionen ohne Einstandskurs zaehlen nicht mit; deshalb
+   * nennt das Ergebnis, bei wie vielen von allen Positionen es gilt.
+   * @param list die Positionen.
+   * @return die Summe oder null, wenn keine Position einen Gewinn hat oder die Waehrungen gemischt sind.
+   */
+  public static GewinnSumme gewinnSumme(List<Position> list)
+  {
+    BigDecimal e = BigDecimal.ZERO;
+    BigDecimal w = BigDecimal.ZERO;
+    String waehrung = null;
+    int n = 0;
+    for (Position p : list)
+    {
+      if (p.getGewinn() == null || p.getEinstandswert() == null || p.getWert() == null)
+        continue;
+      String c = p.getWertWaehrung().trim();
+      if (waehrung == null)
+        waehrung = c;
+      else if (!waehrung.equals(c))
+        return null;
+      e = e.add(p.getEinstandswert());
+      w = w.add(p.getWert());
+      ++n;
+    }
+    return n == 0 ? null : new GewinnSumme(n, list.size(), e, w, waehrung);
+  }
+
+  /**
+   * @param list die Positionen.
+   * @return Anzahl der Positionen, fuer die die Quelle einen Einstandskurs geliefert hat.
+   */
+  public static int mitEinstandskurs(List<Position> list)
+  {
+    int n = 0;
+    for (Position p : list)
+    {
+      if (p.getEinstandskurs() != null)
+        ++n;
+    }
+    return n;
+  }
 }
