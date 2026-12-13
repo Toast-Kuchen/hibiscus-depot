@@ -159,12 +159,6 @@ public class DepotView extends AbstractView
       {
         waehleDepot(d);
       }
-    }, new Runnable()
-    {
-      public void run()
-      {
-        platzhalterNeu();
-      }
     });
 
     this.platzhalter = new PlatzhalterPanel(getParent(), this.speicher, new Runnable()
@@ -463,23 +457,6 @@ public class DepotView extends AbstractView
         wahl = d;
     }
     this.ansicht.setValue(wahl);
-  }
-
-  private void platzhalterNeu()
-  {
-    try
-    {
-      this.speicher.platzhalterAnlegen();
-      Einstellungen.setPlatzhalterAngelegt(true);
-    }
-    catch (Exception e)
-    {
-      Logger.error("hibiscus.depot: unable to create placeholders", e);
-      setStatus("Die Platzhalter konnten nicht angelegt werden: " + e.getMessage());
-      return;
-    }
-    ladeAuswahlNeu();
-    waehleDepot((Depot) this.ansicht.getValue());
   }
 
   /** Waehlt eine Ansicht aus und zeigt sie. */

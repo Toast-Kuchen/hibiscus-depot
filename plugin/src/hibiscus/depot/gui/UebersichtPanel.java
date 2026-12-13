@@ -43,7 +43,6 @@ public class UebersichtPanel
   private final Composite comp;
   private final DepotSpeicher speicher;
   private final Consumer<Depot> oeffneDepot;
-  private final Runnable platzhalterAnlegen;
   private final Label gesamt;
   private final Label gewinnZeile;
   private final Label hinweise;
@@ -60,13 +59,11 @@ public class UebersichtPanel
    * @param parent das Element, in das die Seite kommt (Gittermuster mit einer Spalte).
    * @param speicher der Speicher.
    * @param oeffneDepot wird mit dem Depot aufgerufen, dessen Zeile doppelt angeklickt wurde.
-   * @param platzhalterAnlegen legt die Platzhalter-Depots an und laedt die Auswahl neu.
    */
-  public UebersichtPanel(Composite parent, DepotSpeicher speicher, Consumer<Depot> oeffneDepot, Runnable platzhalterAnlegen)
+  public UebersichtPanel(Composite parent, DepotSpeicher speicher, Consumer<Depot> oeffneDepot)
   {
     this.speicher = speicher;
     this.oeffneDepot = oeffneDepot;
-    this.platzhalterAnlegen = platzhalterAnlegen;
 
     this.comp = new Composite(parent, SWT.NONE);
     GridLayout gl = new GridLayout(1, false);
@@ -90,14 +87,6 @@ public class UebersichtPanel
       public void handleAction(Object context) throws ApplicationException
       {
         aktualisiere();
-      }
-    });
-    buttons.addButton("Platzhalter f\u00fcr Interactive Brokers und Trade Republic anlegen", new Action()
-    {
-      public void handleAction(Object context) throws ApplicationException
-      {
-        if (UebersichtPanel.this.platzhalterAnlegen != null)
-          UebersichtPanel.this.platzhalterAnlegen.run();
       }
     });
     knoepfe.addButtonArea(buttons);

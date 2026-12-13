@@ -1,6 +1,6 @@
 # Interactive Brokers: Flex Web Service
 
-Stand: 13.12.2026, gebaut in Version 0.14. Das Plugin holt Nettovermögen und offene Positionen eines IBKR-Kontos über den Flex Web Service und speichert sie als Stände des Depots „Interactive Brokers“.
+Stand: 13.12.2026, gebaut in Version 0.14, Anleitung-Knopf seit 0.15. Das Plugin holt Nettovermögen und offene Positionen eines IBKR-Kontos über den Flex Web Service und speichert sie als Stände des Depots „Interactive Brokers“.
 
 ## Warum Flex
 
@@ -18,7 +18,7 @@ Berichte (Performance & Reports) → **Flex-Abfragen (Flex Queries)** → neue *
 
 Abschnitte (Sections), beide ankreuzen:
 
-1. **Nettovermögenswert (NAV) in der Basiswährung** (Net Asset Value in Base). Pflicht: Daraus kommt der Wert des Depots je Berichtstag. Felder: Konto-ID, Währung, Berichtsdatum (Report Date), **Gesamt (Total)**. Weitere Felder schaden nicht.
+1. **Nettovermögenswert (NAV) in der Basiswährung** (Net Asset Value in Base). Pflicht: Daraus kommt der Wert des Depots je Berichtstag. Felder: Konto-ID, Währung, Berichtsdatum (Report Date), **Gesamt (Total)**. Am einfachsten alle Felder auswählen; fehlt ein nötiges Feld, nennt das Plugin es beim Abruf.
 2. **Offene Positionen (Open Positions)**, Detailstufe **Zusammenfassung (Summary)**, nicht Lot. Ohne diesen Abschnitt speichert das Plugin nur das Nettovermögen. Felder:
    - Währung (Currency), **Wechselkurs zur Basiswährung (FX Rate To Base)**
    - Beschreibung (Description), Symbol, ISIN, Anlageklasse (Asset Class)
@@ -30,13 +30,13 @@ Auslieferung (Delivery Configuration): Format **XML**, Zeitraum **Letzter Gesch�
 
 ### 2. Flex Web Service aktivieren, Token erzeugen
 
-Einstellungen → **Flex Web Service**: Dienst aktivieren, **neues Token** erzeugen (Laufzeit zum Beispiel ein Jahr; eine IP-Beschränkung nur setzen, wenn die eigene Adresse fest ist). Das Token wird nur beim Erzeugen angezeigt; sofort kopieren. Ein neues Token macht das alte ungültig.
+Einstellungen → **Flex Web Service**: Dienst aktivieren, **neues Token** erzeugen (Token-Laufzeit zum Beispiel ein Jahr; die Query bleibt bestehen, nur das Token läuft ab; eine IP-Beschränkung nur setzen, wenn die eigene Adresse fest ist). Das Token wird nur beim Erzeugen angezeigt; sofort kopieren. Ein neues Token macht das alte ungültig.
 
 ### 3. Im Plugin eintragen
 
-Hibiscus → Depot → Ansicht „Interactive Brokers“ (oder Doppelklick auf die Zeile in „Alle Depots“). Token und Query-ID eintragen, **Zugangsdaten speichern**, dann **Abrufen und speichern**. Solange nichts eingerichtet ist, steht oben eine kurze Anleitung.
+Hibiscus → Depot → Ansicht „Interactive Brokers“ (oder Doppelklick auf die Zeile in „Alle Depots“). Token und Query-ID eintragen, **Zugangsdaten speichern**, dann **Abrufen und speichern**. Solange nichts eingerichtet ist, steht oben eine kurze Anleitung; danach ist sie mit dem Knopf **Anleitung** jederzeit ein- und ausblendbar.
 
-Das Plugin legt das Depot „Interactive Brokers“ selbst an (Knopf „Platzhalter … anlegen“ in „Alle Depots“, falls es fehlt). Ein Konto in Hibiscus braucht es nicht.
+Das Plugin legt das Depot „Interactive Brokers“ beim ersten Start selbst an. Ein Konto in Hibiscus braucht es nicht.
 
 ## Was das Plugin speichert
 
