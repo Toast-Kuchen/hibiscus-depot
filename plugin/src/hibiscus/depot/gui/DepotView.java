@@ -68,6 +68,7 @@ public class DepotView extends AbstractView
   private LabelInput summe = null;
   private TablePart table = null;
   private TablePart staende = null;
+  private NachtragTab nachtrag = null;
   private Button probe = null;
   private DepotSpeicher speicher = null;
   private String speicherFehler = null;
@@ -113,6 +114,8 @@ public class DepotView extends AbstractView
       public void handleEvent(Event event)
       {
         ladeGespeichert();
+        if (nachtrag != null)
+          nachtrag.aktualisiere();
       }
     });
     c.addLabelPair("Depotkonto", this.konto);
@@ -181,13 +184,28 @@ public class DepotView extends AbstractView
       }
     });
     this.staende.setSummary(false);
-    this.staende.addColumn("Abgerufen", "abgerufen", new DatumFormatter());
+    this.staende.addColumn("Tag", "tag", new TagTextFormatter());
+    this.staende.addColumn("Berechnet/abgerufen", "abgerufen", new DatumFormatter());
     this.staende.addColumn("Summe", "summe", new ZahlFormatter(2));
     this.staende.addColumn("W\u00e4hrung", "waehrung");
     this.staende.addColumn("Positionen", "anzahl");
     this.staende.addColumn("Ohne Kurs", "ohneKurs");
     this.staende.addColumn("Quelle", "quelle");
     tabStaende.addPart(this.staende);
+
+    this.nachtrag = new NachtragTab(folder, this.speicher, new java.util.function.Supplier<Konto>()
+    {
+      public Konto get()
+      {
+        return (Konto) konto.getValue();
+      }
+    }, new Runnable()
+    {
+      public void run()
+      {
+        ladeGespeichert();
+      }
+    });
 
     if (!hatDepot)
       setStatus("Kein Konto mit Kontoart Wertpapierdepot gefunden. In Hibiscus unter Konto-Details die Kontoart des Depots setzen.");
@@ -220,7 +238,16 @@ public class DepotView extends AbstractView
         setStatus("Noch kein Stand gespeichert. Mit \"Abrufen und speichern\" holst du den ersten.");
         return;
       }
-      zeigeStand(list.get(0));
+      StandInfo zeige = list.get(0);
+      for (StandInfo si : list)
+      {
+        if (!DepotSpeicher.QUELLE_NACHTRAG.equals(si.getQuelle()))
+        {
+          zeige = si;
+          break;
+        }
+      }
+      zeigeStand(zeige);
     }
     catch (Exception e)
     {
@@ -244,8 +271,14 @@ public class DepotView extends AbstractView
       zeigeSumme(stand.getSumme(), stand.getWaehrung(), list);
       DateFormat df = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT, Application.getConfig().getLocale());
       int n = stand.getAnzahl();
-      String text = "Stand vom " + df.format(stand.getAbgerufen()) + ": " + n + " Position(en), Kurs vorhanden bei "
-          + (n - stand.getOhneKurs()) + " von " + n + ". Quelle: " + stand.getQuelle() + ".";
+      String text;
+      if (DepotSpeicher.QUELLE_NACHTRAG.equals(stand.getQuelle()))
+        text = "Nachtrag zum " + new TagTextFormatter().format(stand.getTag()) + " (berechnet am " + df.format(stand.getAbgerufen()) + "): "
+            + n + " Position(en), Kurs vorhanden bei " + (n - stand.getOhneKurs()) + " von " + n
+            + ". Rechnerisch aus den Abrechnungen, Kurse siehe Spalte Kursart.";
+      else
+        text = "Stand vom " + df.format(stand.getAbgerufen()) + ": " + n + " Position(en), Kurs vorhanden bei "
+            + (n - stand.getOhneKurs()) + " von " + n + ". Quelle: " + stand.getQuelle() + ".";
       setStatus(text);
     }
     catch (Exception e)
@@ -778,6 +811,25 @@ public class DepotView extends AbstractView
   /**
    * Formatiert Datum und Uhrzeit. Leer bleibt leer.
    */
+  /** Zeigt einen Tag im Format yyyy-MM-dd im Landesformat, z.B. 30.11.2026. */
+  private static class TagTextFormatter implements Formatter
+  {
+    public String format(Object o)
+    {
+      if (o == null)
+        return "";
+      try
+      {
+        Date d = new java.text.SimpleDateFormat("yyyy-MM-dd").parse(o.toString());
+        return DateFormat.getDateInstance(DateFormat.MEDIUM, Application.getConfig().getLocale()).format(d);
+      }
+      catch (java.text.ParseException e)
+      {
+        return o.toString();
+      }
+    }
+  }
+
   private static class DatumFormatter implements Formatter
   {
     public String format(Object o)

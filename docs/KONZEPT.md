@@ -52,7 +52,7 @@ Die Quelle jedes gespeicherten Kurses wird mit abgelegt, damit nachvollziehbar b
 - **Phase 1 (Probeabruf):** Bestand wurde nur angezeigt (0.3 bis 0.6).
 - **Seit 0.7:** Der Abruf wird als Stand gespeichert.
 - **Danach:** Bestand wird per Abruf übernommen (comdirect, IBKR); manuelle Eingabe für Quellen ohne Abruf. Änderungen (Kauf, Verkauf, Sparplan) erscheinen durch den nächsten Abruf, nicht durch eigene Buchungen.
-- **Historie:** Die bisherigen händischen Absolutwerte bleiben als Historie bis zu einem Stichtag stehen. Ab dem Stichtag rechnet das Plugin Stückzahl mal Kurs. So muss die Vergangenheit nicht neu erfasst werden.
+- **Historie:** Die bisherigen händischen Absolutwerte bleiben als Historie bis zu einem Stichtag stehen (Martim: ab 1.8.2026 löst das Plugin sie ab). Ab dem Stichtag rechnet das Plugin Stückzahl mal Kurs. Der Bestand der Monatsenden ab dem Stichtag kommt aus der Rückrechnung (Abrechnungen), nicht aus Buchungen.
 
 ## Datenhaltung (entschieden, umgesetzt in 0.7)
 
@@ -63,6 +63,9 @@ Eigene Tabellen in der Hibiscus-Datenbank (Martim, 13.12.2026), mit Präfix `hib
 - Das Anlegen läuft beim Öffnen der Ansicht (`create table if not exists`). Das SQL ist bewusst einfach gehalten (Zahlen als `decimal`, Daten als Text), damit es auf H2, MySQL und PostgreSQL läuft. Getestet sind die H2-Versionen von Jameica 2.12; MySQL und PostgreSQL sind nicht getestet.
 - Ein zweiter Abruf am selben Tag ersetzt den früheren Stand (erst neu schreiben, dann den alten löschen). Ein Abruf ohne Positionen wird nicht gespeichert.
 - Anteile werden nicht gespeichert, sondern beim Anzeigen berechnet.
+- `hibdepot_umsatz`: importierte Käufe und Verkäufe aus den Abrechnungen (Bestandsänderung mit Vorzeichen, Kurs, Einheit "%" bei Anleihen, Ordernummer, Schlüssel gegen doppelten Import). Keine Buchungen.
+- `hibdepot_kurs`: je ISIN und Tag ein Kurs mit Quelle (zunächst "Manuell"; später Kursquellen). Er hat bei der Rückrechnung Vorrang vor der Näherung.
+- Stände mit Quelle "Nachtrag" sind rückgerechnet. Ein Nachtrag ersetzt nie einen echten Abruf desselben Tages, ein echter Abruf ersetzt einen Nachtrag.
 
 ## Verbindung zum Cockpit (offene Entscheidung)
 
@@ -75,9 +78,10 @@ Das Cockpit braucht je Tag einen Depotwert. Möglichkeiten: das Cockpit liest di
 | 0 | Hülle: Menüpunkt, Platzhalteransicht, Build und Repository | erledigt (0.2) |
 | 1 | **Probeabruf comdirect:** Knopf in der Depot-Ansicht, Bestand per FinTS holen und anzeigen, nichts speichern. Positionsmodell als Grundlage | erledigt (0.3 bis 0.6) |
 | 2 | Speicherung (Positionen, Kurse mit Quelle und Datum), Tabelle mit Stück, Kurs, Wert und Prozentanteil mit Balken, Summe, Liste der Stände | **0.7** (Probe in 0.6 erfolgreich) |
+| 2b | Nachtrag: Abrechnungen importieren (xlsx, csv), Bestand rückwärts auf Monatsenden rechnen, Kurse aus Abrechnung als Näherung oder von Hand | **0.8** |
 | 3 | Interactive Brokers: Flex Query, Token lokal, Abruf, Abbildung auf Positionen | vorbereitet (Anleitung) |
 | 4 | Trade Republic: Import oder manuelle Eingabe | offen |
-| 5 | Verlauf, Historie bis Stichtag, Kurs-Nachholer (Stooq, Yahoo, EZB), Einbindung ins Cockpit | geplant |
+| 5 | Kursquelle (Yahoo, mit Kurstest) für Monatsenden und aktuelle Kurse, Verlauf je Position, Einbindung ins Cockpit (Zeile Depotwert) | geplant (0.9) |
 
 ## Nicht-Ziele (vorerst)
 
@@ -85,7 +89,6 @@ Keine Orderausführung, keine Steuerberechnung (Vorabpauschale, Teilfreistellung
 
 ## Offene Fragen an den Nutzer
 
-1. Wo stehen die heutigen händischen Depotwerte (Buchungen oder Salden auf einem Depotkonto, oder woanders)?
-2. Ab welchem Stichtag soll die Berechnung die händischen Werte ablösen (spätestens nötig für die Cockpit-Zeile)?
-3. Wie viele Wertpapiere sind es ungefähr, und gibt es Sparpläne?
-4. Plugin-Lizenz: vorläufig "GPL v2" (passt zu Hibiscus und HBCI4Java), noch nicht endgültig festgelegt.
+1. Wo stehen die heutigen händischen Depotwerte (Buchungen oder Salden auf einem Depotkonto, oder woanders)? Für den Cockpit-Schritt zu klären (der Stichtag ist 1.8.2026).
+2. Yahoo als Kursquelle: Zugriff, Symbolzuordnung und Nutzungsbedingungen am echten Rechner prüfen (Kurstest).
+3. Plugin-Lizenz: vorläufig "GPL v2" (passt zu Hibiscus und HBCI4Java), noch nicht endgültig festgelegt.

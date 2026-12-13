@@ -5,11 +5,16 @@ import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import hibiscus.depot.model.Auswertung;
+import hibiscus.depot.model.Kurs;
 import hibiscus.depot.model.Position;
+import hibiscus.depot.model.Rueckrechnung;
+import hibiscus.depot.model.Umsatz;
 
 /**
  * Speichert Staende (Abrufe) eines Depots in zwei eigenen Tabellen. Ein Stand besteht aus Kopfdaten
@@ -20,6 +25,10 @@ import hibiscus.depot.model.Position;
  *   Der neue Stand wird zuerst vollstaendig geschrieben, erst danach der alte geloescht. Bricht etwas ab,
  *   gibt es hoechstens zwei Staende fuer den Tag, aber keinen Verlust.
  * - Es wird nichts geschaetzt oder aufgefuellt: Positionen ohne Kurswert werden ohne Wert gespeichert.
+ * - Nachtraege (rueckgerechnete Staende, Quelle "Nachtrag") ersetzen nie einen echten Abruf desselben Tages;
+ *   ein echter Abruf ersetzt dagegen einen Nachtrag.
+ * - Importierte Umsaetze (Tabelle hibdepot_umsatz) und Kurse (hibdepot_kurs) liegen daneben; sie sind keine
+ *   Buchungen und erscheinen nirgends in der Umsatzliste von Hibiscus.
  * - Daten und Zeiten stehen als Text (yyyy-MM-dd und yyyy-MM-dd HH:mm:ss), damit sie auf jeder Datenbank
  *   gleich sortieren und das Cockpit sie ohne Umwandlung lesen kann.
  */
@@ -27,6 +36,9 @@ public class DepotSpeicher
 {
   private final static String ZEIT = "yyyy-MM-dd HH:mm:ss";
   private final static String TAG = "yyyy-MM-dd";
+
+  /** Quelle der rueckgerechneten Staende. */
+  public final static String QUELLE_NACHTRAG = "Nachtrag";
 
   private final SqlZugriff sql;
 
@@ -73,6 +85,33 @@ public class DepotSpeicher
         + "wert decimal(24,6), "
         + "waehrung varchar(3), "
         + "primary key (id))");
+
+    this.sql.update("create table if not exists hibdepot_umsatz ("
+        + "id varchar(36) not null, "
+        + "konto_id int not null, "
+        + "schluessel varchar(200) not null, "
+        + "tag varchar(10) not null, "
+        + "isin varchar(12), "
+        + "wkn varchar(10), "
+        + "name varchar(255), "
+        + "art varchar(10), "
+        + "aenderung decimal(24,6), "
+        + "kurs decimal(24,6), "
+        + "kurs_einheit varchar(10), "
+        + "kurswert decimal(24,6), "
+        + "waehrung varchar(3), "
+        + "ordernummer varchar(30), "
+        + "primary key (id))");
+
+    this.sql.update("create table if not exists hibdepot_kurs ("
+        + "id varchar(36) not null, "
+        + "isin varchar(12) not null, "
+        + "tag varchar(10) not null, "
+        + "kurs decimal(24,6) not null, "
+        + "einheit varchar(10), "
+        + "quelle varchar(60), "
+        + "erfasst varchar(19), "
+        + "primary key (id))");
   }
 
   /**
@@ -87,8 +126,32 @@ public class DepotSpeicher
    */
   public StandInfo speichern(int kontoId, Date abgerufen, Date bankZeit, String quelle, List<Position> positionen) throws Exception
   {
-    String id = UUID.randomUUID().toString();
     String tag = new SimpleDateFormat(TAG).format(abgerufen);
+    return schreibeStand(kontoId, tag, abgerufen, bankZeit, quelle, positionen);
+  }
+
+  /**
+   * Speichert einen rueckgerechneten Stand (Nachtrag) fuer einen vergangenen Tag. Gibt es fuer diesen Tag schon
+   * einen echten Abruf, wird nichts geschrieben. Ein frueherer Nachtrag desselben Tages wird ersetzt.
+   * @param kontoId die ID des Hibiscus-Kontos.
+   * @param tag der Stichtag.
+   * @param positionen die Positionen.
+   * @return die Kopfdaten des gespeicherten Standes oder null, wenn es fuer den Tag schon einen echten Abruf gibt.
+   * @throws Exception
+   */
+  public StandInfo speichernNachtrag(int kontoId, Date tag, List<Position> positionen) throws Exception
+  {
+    String t = new SimpleDateFormat(TAG).format(tag);
+    List<Object[]> echt = this.sql.abfrage("select id from hibdepot_stand where konto_id = cast(? as int) and tag = ? and quelle <> ?",
+        String.valueOf(kontoId), t, QUELLE_NACHTRAG);
+    if (echt.size() > 0)
+      return null;
+    return schreibeStand(kontoId, t, new Date(), tag, QUELLE_NACHTRAG, positionen);
+  }
+
+  private StandInfo schreibeStand(int kontoId, String tag, Date abgerufen, Date bankZeit, String quelle, List<Position> positionen) throws Exception
+  {
+    String id = UUID.randomUUID().toString();
     BigDecimal summe = Auswertung.summe(positionen);
     String waehrung = Auswertung.waehrung(positionen);
     int ohneKurs = Auswertung.ohneKurs(positionen);
@@ -131,13 +194,13 @@ public class DepotSpeicher
 
   /**
    * @param kontoId die ID des Hibiscus-Kontos.
-   * @return alle gespeicherten Staende des Kontos, der neueste zuerst.
+   * @return alle gespeicherten Staende des Kontos, der juengste Tag zuerst.
    * @throws Exception
    */
   public List<StandInfo> staende(int kontoId) throws Exception
   {
     List<Object[]> rows = this.sql.abfrage("select id,konto_id,tag,abgerufen,bank_zeit,quelle,waehrung,summe,anzahl,ohne_kurs "
-        + "from hibdepot_stand where konto_id = cast(? as int) order by abgerufen desc", String.valueOf(kontoId));
+        + "from hibdepot_stand where konto_id = cast(? as int) order by tag desc, abgerufen desc", String.valueOf(kontoId));
     List<StandInfo> result = new ArrayList<StandInfo>();
     for (Object[] r : rows)
     {
@@ -166,6 +229,21 @@ public class DepotSpeicher
   {
     List<StandInfo> list = staende(kontoId);
     return list.size() > 0 ? list.get(0) : null;
+  }
+
+  /**
+   * @param kontoId die ID des Hibiscus-Kontos.
+   * @return der neueste echte Abruf (kein Nachtrag) oder null, wenn es keinen gibt.
+   * @throws Exception
+   */
+  public StandInfo neuesterAbruf(int kontoId) throws Exception
+  {
+    for (StandInfo s : staende(kontoId))
+    {
+      if (!QUELLE_NACHTRAG.equals(s.getQuelle()))
+        return s;
+    }
+    return null;
   }
 
   /**
@@ -199,6 +277,124 @@ public class DepotSpeicher
       result.add(p);
     }
     return result;
+  }
+
+  /**
+   * Speichert importierte Umsaetze. Ein Umsatz, der schon gespeichert ist (gleicher Schluessel), wird uebersprungen,
+   * so dass dieselbe Datei mehrfach importiert werden kann.
+   * @param kontoId die ID des Hibiscus-Kontos.
+   * @param umsaetze die Umsaetze.
+   * @return die Zahl der neu gespeicherten Umsaetze.
+   * @throws Exception
+   */
+  public int umsaetzeSpeichern(int kontoId, List<Umsatz> umsaetze) throws Exception
+  {
+    List<Object[]> vorhanden = this.sql.abfrage("select schluessel from hibdepot_umsatz where konto_id = cast(? as int)", String.valueOf(kontoId));
+    Map<String, Integer> bekannt = new HashMap<String, Integer>();
+    for (Object[] r : vorhanden)
+    {
+      String k = text(r[0]);
+      Integer n = bekannt.get(k);
+      bekannt.put(k, n == null ? 1 : n + 1);
+    }
+
+    // Gleiche Schluessel innerhalb einer Datei sind echte Mehrfachumsaetze und werden nur dann uebersprungen,
+    // wenn sie schon in genau dieser Anzahl gespeichert sind.
+    Map<String, Integer> inDatei = new HashMap<String, Integer>();
+    int neu = 0;
+    for (Umsatz u : umsaetze)
+    {
+      String k = u.schluessel();
+      Integer n = inDatei.get(k);
+      int nr = n == null ? 1 : n + 1;
+      inDatei.put(k, nr);
+      Integer b = bekannt.get(k);
+      if (b != null && nr <= b)
+        continue;
+
+      this.sql.update("insert into hibdepot_umsatz (id,konto_id,schluessel,tag,isin,wkn,name,art,aenderung,kurs,kurs_einheit,kurswert,waehrung,ordernummer) "
+          + "values (?, cast(? as int), ?, ?, ?, ?, ?, ?, cast(? as decimal(24,6)), cast(? as decimal(24,6)), ?, cast(? as decimal(24,6)), ?, ?)",
+          UUID.randomUUID().toString(), String.valueOf(kontoId), k, new SimpleDateFormat(TAG).format(u.getTag()),
+          u.getIsin(), u.getWkn(), u.getName(), u.getArt(), zahl(u.getAenderung()), zahl(u.getKurs()), u.getKursEinheit(),
+          zahl(u.getKurswert()), u.getWaehrung(), u.getOrdernummer());
+      ++neu;
+    }
+    return neu;
+  }
+
+  /**
+   * @param kontoId die ID des Hibiscus-Kontos.
+   * @return alle gespeicherten Umsaetze des Kontos, der aelteste zuerst.
+   * @throws Exception
+   */
+  public List<Umsatz> umsaetze(int kontoId) throws Exception
+  {
+    List<Object[]> rows = this.sql.abfrage("select tag,isin,wkn,name,art,aenderung,kurs,kurs_einheit,kurswert,waehrung,ordernummer "
+        + "from hibdepot_umsatz where konto_id = cast(? as int) order by tag, ordernummer", String.valueOf(kontoId));
+    List<Umsatz> result = new ArrayList<Umsatz>();
+    for (Object[] r : rows)
+    {
+      Umsatz u = new Umsatz();
+      u.setTag(new SimpleDateFormat(TAG).parse(text(r[0])));
+      u.setIsin(text(r[1]));
+      u.setWkn(text(r[2]));
+      u.setName(text(r[3]));
+      u.setArt(text(r[4]));
+      u.setAenderung(zahl(r[5]));
+      u.setKurs(zahl(r[6]));
+      u.setKursEinheit(text(r[7]));
+      u.setKurswert(zahl(r[8]));
+      u.setWaehrung(text(r[9]));
+      u.setOrdernummer(text(r[10]));
+      result.add(u);
+    }
+    return result;
+  }
+
+  /**
+   * Speichert einen Kurs. Ein vorhandener Kurs desselben Papiers und Tages wird ersetzt.
+   * @param k der Kurs; Isin, Tag und Kurs muessen gesetzt sein.
+   * @throws Exception
+   */
+  public void kursSpeichern(Kurs k) throws Exception
+  {
+    String tag = new SimpleDateFormat(TAG).format(k.getTag());
+    this.sql.update("delete from hibdepot_kurs where isin = ? and tag = ?", k.getIsin(), tag);
+    this.sql.update("insert into hibdepot_kurs (id,isin,tag,kurs,einheit,quelle,erfasst) "
+        + "values (?, ?, ?, cast(? as decimal(24,6)), ?, ?, ?)",
+        UUID.randomUUID().toString(), k.getIsin(), tag, zahl(k.getKurs()), k.getEinheit(), k.getQuelle(), zeit(new Date()));
+  }
+
+  /**
+   * Entfernt einen gespeicherten Kurs, z.B. wenn eine Eingabe geleert wird.
+   * @param isin die ISIN.
+   * @param tag der Tag.
+   * @throws Exception
+   */
+  public void kursLoeschen(String isin, Date tag) throws Exception
+  {
+    this.sql.update("delete from hibdepot_kurs where isin = ? and tag = ?", isin, new SimpleDateFormat(TAG).format(tag));
+  }
+
+  /**
+   * @return alle gespeicherten Kurse, Schluessel siehe {@link Rueckrechnung#kursSchluessel(String, Date)}.
+   * @throws Exception
+   */
+  public Map<String, Kurs> kurse() throws Exception
+  {
+    List<Object[]> rows = this.sql.abfrage("select isin,tag,kurs,einheit,quelle from hibdepot_kurs");
+    Map<String, Kurs> map = new HashMap<String, Kurs>();
+    for (Object[] r : rows)
+    {
+      Kurs k = new Kurs();
+      k.setIsin(text(r[0]));
+      k.setTag(new SimpleDateFormat(TAG).parse(text(r[1])));
+      k.setKurs(zahl(r[2]));
+      k.setEinheit(text(r[3]));
+      k.setQuelle(text(r[4]));
+      map.put(Rueckrechnung.kursSchluessel(k.getIsin(), k.getTag()), k);
+    }
+    return map;
   }
 
   private static String zeit(Date d)

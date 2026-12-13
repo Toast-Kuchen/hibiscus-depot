@@ -13,7 +13,11 @@ import java.util.Date;
 import java.util.List;
 
 import hibiscus.depot.model.Auswertung;
+import hibiscus.depot.model.Kurs;
 import hibiscus.depot.model.Position;
+import hibiscus.depot.model.Rueckrechnung;
+import hibiscus.depot.model.Umsatz;
+import java.util.Map;
 
 /**
  * Test des Speichers gegen eine H2-Datenbank im Speicher, mit erfundenen Daten.
@@ -112,6 +116,23 @@ public class DepotSpeicherTest
     return p;
   }
 
+  private static Umsatz umsatz(String tag, String isin, String art, String menge, String kurs, String order) throws Exception
+  {
+    Umsatz u = new Umsatz();
+    u.setTag(new SimpleDateFormat("yyyy-MM-dd").parse(tag));
+    u.setIsin(isin);
+    u.setName("Beispiel " + isin);
+    u.setArt(art);
+    BigDecimal m = new BigDecimal(menge);
+    u.setAenderung(art.equals("Kauf") ? m : m.negate());
+    u.setKurs(new BigDecimal(kurs));
+    u.setKursEinheit("EUR");
+    u.setKurswert(m.multiply(new BigDecimal(kurs)));
+    u.setWaehrung("EUR");
+    u.setOrdernummer(order);
+    return u;
+  }
+
   public static void main(String[] args) throws Exception
   {
     Class.forName("org.h2.Driver");
@@ -189,6 +210,58 @@ public class DepotSpeicherTest
     StandInfo sm = s.speichern(9, tag1, null, "FinTS", misch);
     pruefe("gemischt: keine Summe", sm.getSumme() == null && sm.getWaehrung() == null);
     pruefe("gemischt geladen: keine Summe", s.staende(9).get(0).getSumme() == null);
+
+    // ---- Umsaetze: Import ist wiederholbar
+    SimpleDateFormat dtag = new SimpleDateFormat("yyyy-MM-dd");
+    List<Umsatz> ums = new ArrayList<Umsatz>();
+    ums.add(umsatz("2030-01-10", "XX0000000001", "Kauf", "100", "50.00", "O1"));
+    ums.add(umsatz("2030-02-10", "XX0000000001", "Verkauf", "20", "55.00", "O2"));
+    ums.add(umsatz("2030-02-10", "XX0000000001", "Verkauf", "20", "55.00", "O2")); // echtes Doppel in der Datei
+    pruefe("Import: 3 neu", s.umsaetzeSpeichern(20, ums) == 3);
+    pruefe("Import wiederholt: nichts neu", s.umsaetzeSpeichern(20, ums) == 0);
+    ums.add(umsatz("2030-02-20", "XX0000000002", "Kauf", "1", "75.90", "O3"));
+    pruefe("Import erweitert: 1 neu", s.umsaetzeSpeichern(20, ums) == 1);
+    List<Umsatz> geladenU = s.umsaetze(20);
+    pruefe("4 Umsaetze gespeichert", geladenU.size() == 4);
+    pruefe("Umsaetze nach Datum", dtag.format(geladenU.get(0).getTag()).equals("2030-01-10"));
+    pruefe("Aenderung Vorzeichen", geladenU.get(0).getAenderung().compareTo(new BigDecimal("100")) == 0
+        && geladenU.get(1).getAenderung().compareTo(new BigDecimal("-20")) == 0);
+    pruefe("anderes Konto ohne Umsaetze", s.umsaetze(21).size() == 0);
+
+    // ---- Kurse
+    Kurs k = new Kurs();
+    k.setIsin("XX0000000001");
+    k.setTag(dtag.parse("2030-01-31"));
+    k.setKurs(new BigDecimal("51.25"));
+    k.setEinheit("EUR");
+    k.setQuelle("Manuell");
+    s.kursSpeichern(k);
+    k.setKurs(new BigDecimal("51.50"));
+    s.kursSpeichern(k); // ersetzt
+    Map<String, Kurs> kurse = s.kurse();
+    pruefe("ein Kurs", kurse.size() == 1);
+    pruefe("Kurs ersetzt", kurse.get(Rueckrechnung.kursSchluessel("XX0000000001", dtag.parse("2030-01-31"))).getKurs().compareTo(new BigDecimal("51.50")) == 0);
+    s.kursLoeschen("XX0000000001", dtag.parse("2030-01-31"));
+    pruefe("Kurs geloescht", s.kurse().size() == 0);
+
+    // ---- Nachtraege: ersetzen nie einen echten Abruf, echte Abrufe ersetzen Nachtraege
+    List<Position> nach = new ArrayList<Position>();
+    nach.add(pos("XX0000000001", "Beispiel Welt ETF", "80", "51.00", "4080.00", "EUR", kursZeit));
+    Date stich = dtag.parse("2030-02-28");
+    StandInfo n1 = s.speichernNachtrag(30, stich, nach);
+    pruefe("Nachtrag gespeichert", n1 != null && "Nachtrag".equals(n1.getQuelle()) && "2030-02-28".equals(n1.getTag()));
+    StandInfo n2 = s.speichernNachtrag(30, stich, nach);
+    pruefe("zweiter Nachtrag ersetzt", n2 != null && s.staende(30).size() == 1 && s.staende(30).get(0).getId().equals(n2.getId()));
+    pruefe("kein neuester Abruf bei nur Nachtrag", s.neuesterAbruf(30) == null);
+    s.speichern(30, f.parse("2030-03-04 10:00:00"), null, "FinTS", nach);
+    pruefe("neuesterAbruf ist der echte", s.neuesterAbruf(30) != null && "FinTS".equals(s.neuesterAbruf(30).getQuelle()));
+    pruefe("echter Stand zuerst, Nachtrag danach", s.staende(30).size() == 2 && "FinTS".equals(s.staende(30).get(0).getQuelle())
+        && "Nachtrag".equals(s.staende(30).get(1).getQuelle()));
+    s.speichern(30, f.parse("2030-02-28 18:00:00"), null, "FinTS", nach); // echter Abruf am Stichtag
+    pruefe("echter Abruf ersetzt Nachtrag", s.staende(30).size() == 2 && !"Nachtrag".equals(s.staende(30).get(1).getQuelle()));
+    pruefe("Nachtrag ersetzt nie echten Abruf", s.speichernNachtrag(30, stich, nach) == null && s.staende(30).size() == 2);
+    List<Position> nl = s.positionen(s.staende(30).get(1));
+    pruefe("Nachtrag-Positionen geladen", nl.size() == 1 && nl.get(0).getStueck().compareTo(new BigDecimal("80")) == 0);
 
     conn.close();
     if (fehler > 0)

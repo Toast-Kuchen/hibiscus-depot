@@ -22,6 +22,11 @@ rm -rf "$OUT"; mkdir -p "$OUT"
 javac -nowarn -encoding ISO-8859-1 --release 11 -cp "$CP:$H2" -d "$OUT" \
   "$ROOT/plugin/src/hibiscus/depot/model/Position.java" \
   "$ROOT/plugin/src/hibiscus/depot/model/Auswertung.java" \
+  "$ROOT/plugin/src/hibiscus/depot/model/Umsatz.java" \
+  "$ROOT/plugin/src/hibiscus/depot/model/Kurs.java" \
+  "$ROOT/plugin/src/hibiscus/depot/model/Rueckrechnung.java" \
+  "$ROOT/plugin/src/hibiscus/depot/io/TabellenLeser.java" \
+  "$ROOT/plugin/src/hibiscus/depot/io/AbrechnungLeser.java" \
   "$ROOT/plugin/src/hibiscus/depot/io/ProbeErgebnis.java" \
   "$ROOT/plugin/src/hibiscus/depot/io/DepotListMapper.java" \
   "$ROOT/plugin/src/hibiscus/depot/store/SqlZugriff.java" \
@@ -29,8 +34,12 @@ javac -nowarn -encoding ISO-8859-1 --release 11 -cp "$CP:$H2" -d "$OUT" \
   "$ROOT/plugin/src/hibiscus/depot/store/DepotSpeicher.java" \
   "$ROOT/test/hibiscus/depot/io/DepotListMapperTest.java" \
   "$ROOT/test/hibiscus/depot/model/AuswertungTest.java" \
+  "$ROOT/test/hibiscus/depot/model/RueckrechnungTest.java" \
+  "$ROOT/test/hibiscus/depot/io/AbrechnungLeserTest.java" \
   "$ROOT/test/hibiscus/depot/store/DepotSpeicherTest.java"
 
 java -cp "$OUT:$CP:$H2" hibiscus.depot.io.DepotListMapperTest
 java -cp "$OUT:$CP:$H2" hibiscus.depot.model.AuswertungTest
 java -cp "$OUT:$CP:$H2" hibiscus.depot.store.DepotSpeicherTest
+java -cp "$OUT:$CP:$H2" hibiscus.depot.model.RueckrechnungTest
+java -cp "$OUT:$CP:$H2" hibiscus.depot.io.AbrechnungLeserTest
