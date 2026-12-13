@@ -1,0 +1,165 @@
+package hibiscus.depot.kurse;
+
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import hibiscus.depot.model.Kurs;
+
+/**
+ * Test des Kursabrufs mit einer Attrappe als Kursquelle (erfundene Daten, kein Netzzugriff).
+ */
+public class KursAbrufTest
+{
+  private static int fehler = 0;
+  private final static SimpleDateFormat F = new SimpleDateFormat("yyyy-MM-dd");
+
+  private static void pruefe(String was, boolean ok)
+  {
+    if (!ok)
+    {
+      ++fehler;
+      System.out.println("FEHLER: " + was);
+    }
+  }
+
+  /** Attrappe: Treffer je ISIN und Verlaeufe je Symbol; ein Symbol kann einen Fehler liefern. */
+  private static class Attrappe implements Kursquelle
+  {
+    final Map<String, List<Treffer>> treffer = new HashMap<String, List<Treffer>>();
+    final Map<String, Verlauf> verlaeufe = new HashMap<String, Verlauf>();
+    final Map<String, String> fehlerJeSymbol = new HashMap<String, String>();
+    final List<String> abgefragt = new ArrayList<String>();
+    String sucheFehler = null;
+
+    public String getName()
+    {
+      return "Test";
+    }
+
+    public List<Treffer> suche(String isin) throws IOException
+    {
+      if (this.sucheFehler != null)
+        throw new IOException(this.sucheFehler);
+      List<Treffer> l = this.treffer.get(isin);
+      return l != null ? l : new ArrayList<Treffer>();
+    }
+
+    public Verlauf verlauf(String symbol, Date von, Date bis) throws IOException
+    {
+      this.abgefragt.add(symbol);
+      String f = this.fehlerJeSymbol.get(symbol);
+      if (f != null)
+        throw new IOException(f);
+      Verlauf v = this.verlaeufe.get(symbol);
+      if (v == null)
+        throw new IOException("unbekannt: " + symbol);
+      return v;
+    }
+  }
+
+  private static Kursquelle.Verlauf verlauf(String symbol, String waehrung, String... tageUndKurse) throws Exception
+  {
+    Kursquelle.Verlauf v = new Kursquelle.Verlauf();
+    v.setSymbol(symbol);
+    v.setWaehrung(waehrung);
+    for (int i = 0; i + 1 < tageUndKurse.length; i += 2)
+    {
+      v.getTage().add(F.parse(tageUndKurse[i]));
+      v.getKurse().add(new BigDecimal(tageUndKurse[i + 1]));
+    }
+    return v;
+  }
+
+  public static void main(String[] args) throws Exception
+  {
+    String ISIN = "XX0000000001";
+    Date von = F.parse("2030-05-01"), bis = F.parse("2030-05-03");
+    Attrappe q = new Attrappe();
+
+    // 1) Suche per ISIN, erster Treffer ist in USD, zweiter in EUR
+    List<Kursquelle.Treffer> tr = new ArrayList<Kursquelle.Treffer>();
+    tr.add(new Kursquelle.Treffer("AAA", "US", "Beispiel"));
+    tr.add(new Kursquelle.Treffer("AAA.DE", "Xetra", "Beispiel"));
+    q.treffer.put(ISIN, tr);
+    q.verlaeufe.put("AAA", verlauf("AAA", "USD", "2030-05-01", "9.0"));
+    q.verlaeufe.put("AAA.DE", verlauf("AAA.DE", "EUR", "2030-05-01", "8.0", "2030-05-02", "8.5", "2030-05-03", "8.25"));
+    KursAbruf.Ergebnis e = KursAbruf.hole(q, ISIN, null, von, bis);
+    pruefe("USD-Treffer uebersprungen, EUR-Treffer genommen", e.isOk() && "AAA.DE".equals(e.getSymbol()) && e.getFehler() == null);
+    pruefe("drei Kurse", e.getKurse().size() == 3);
+    Kurs k0 = e.getKurse().get(0);
+    pruefe("Kurs hat ISIN, Tag, Einheit, Quelle", ISIN.equals(k0.getIsin()) && F.format(k0.getTag()).equals("2030-05-01") && "EUR".equals(k0.getEinheit())
+        && "Test".equals(k0.getQuelle()) && k0.getKurs().compareTo(new BigDecimal("8.0")) == 0);
+    pruefe("letzter Kurs ist der juengste", F.format(e.letzter().getTag()).equals("2030-05-03") && e.letzter().getKurs().compareTo(new BigDecimal("8.25")) == 0);
+    pruefe("beide Symbole wurden abgefragt", q.abgefragt.size() == 2 && "AAA".equals(q.abgefragt.get(0)));
+
+    // 2) nur Fremdwaehrung
+    Attrappe q2 = new Attrappe();
+    List<Kursquelle.Treffer> tr2 = new ArrayList<Kursquelle.Treffer>();
+    tr2.add(new Kursquelle.Treffer("BBB", "US", "Beispiel"));
+    q2.treffer.put(ISIN, tr2);
+    q2.verlaeufe.put("BBB", verlauf("BBB", "USD", "2030-05-01", "9.0"));
+    KursAbruf.Ergebnis e2 = KursAbruf.hole(q2, ISIN, null, von, bis);
+    pruefe("Fremdwaehrung wird abgelehnt", !e2.isOk() && e2.getFehler().contains("USD") && e2.getFehler().contains("nicht umgerechnet") && e2.getKurse().size() == 0);
+    pruefe("ohne Erfolg kein letzter Kurs", e2.letzter() == null);
+
+    // 3) kein Treffer
+    KursAbruf.Ergebnis e3 = KursAbruf.hole(new Attrappe(), ISIN, null, von, bis);
+    pruefe("kein Symbol gefunden", !e3.isOk() && e3.getFehler().contains("Kein Symbol"));
+
+    // 4) Suche scheitert
+    Attrappe q4 = new Attrappe();
+    q4.sucheFehler = "Yahoo bremst";
+    KursAbruf.Ergebnis e4 = KursAbruf.hole(q4, ISIN, null, von, bis);
+    pruefe("Suchfehler wird weitergereicht", !e4.isOk() && "Yahoo bremst".equals(e4.getFehler()));
+
+    // 5) Symbol vorgegeben: keine Suche, nur dieses Symbol
+    Attrappe q5 = new Attrappe();
+    q5.sucheFehler = "darf nicht gesucht werden";
+    q5.verlaeufe.put("CCC.DE", verlauf("CCC.DE", "EUR", "2030-05-02", "3.5"));
+    KursAbruf.Ergebnis e5 = KursAbruf.hole(q5, ISIN, " CCC.DE ", von, bis);
+    pruefe("vorgegebenes Symbol ohne Suche", e5.isOk() && "CCC.DE".equals(e5.getSymbol()) && e5.getKurse().size() == 1 && q5.abgefragt.size() == 1);
+
+    // 6) vorgegebenes Symbol liefert Fehler: kein Ausweichen auf Suche
+    Attrappe q6 = new Attrappe();
+    q6.fehlerJeSymbol.put("DDD.DE", "Yahoo antwortet mit Fehler 404");
+    q6.treffer.put(ISIN, tr);
+    KursAbruf.Ergebnis e6 = KursAbruf.hole(q6, ISIN, "DDD.DE", von, bis);
+    pruefe("Fehler beim vorgegebenen Symbol", !e6.isOk() && e6.getFehler().contains("404") && q6.abgefragt.size() == 1);
+
+    // 7) leerer Zeitraum
+    Attrappe q7 = new Attrappe();
+    q7.verlaeufe.put("EEE.DE", verlauf("EEE.DE", "EUR"));
+    KursAbruf.Ergebnis e7 = KursAbruf.hole(q7, ISIN, "EEE.DE", von, bis);
+    pruefe("keine Kurse im Zeitraum", !e7.isOk() && e7.getFehler().contains("keine Kurse"));
+
+    // 8) hoechstens vier Kandidaten
+    Attrappe q8 = new Attrappe();
+    List<Kursquelle.Treffer> viele = new ArrayList<Kursquelle.Treffer>();
+    for (int i = 0; i < 7; ++i)
+    {
+      viele.add(new Kursquelle.Treffer("S" + i, "X", "n"));
+      q8.fehlerJeSymbol.put("S" + i, "Fehler " + i);
+    }
+    q8.treffer.put(ISIN, viele);
+    KursAbruf.Ergebnis e8 = KursAbruf.hole(q8, ISIN, null, von, bis);
+    pruefe("nur vier Kandidaten werden probiert", q8.abgefragt.size() == 4 && !e8.isOk() && "Fehler 0".equals(e8.getFehler()));
+
+    // 9) Waehrung unbekannt (null) wird als EUR behandelt
+    Attrappe q9 = new Attrappe();
+    q9.verlaeufe.put("FFF.DE", verlauf("FFF.DE", null, "2030-05-01", "1.5"));
+    pruefe("fehlende Waehrungsangabe ist erlaubt", KursAbruf.hole(q9, ISIN, "FFF.DE", von, bis).isOk());
+
+    if (fehler > 0)
+    {
+      System.out.println(fehler + " Fehler in KursAbrufTest");
+      System.exit(1);
+    }
+    System.out.println("KursAbrufTest: alles in Ordnung");
+  }
+}

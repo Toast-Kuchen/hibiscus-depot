@@ -40,6 +40,9 @@ public class DepotSpeicher
   /** Quelle der rueckgerechneten Staende. */
   public final static String QUELLE_NACHTRAG = "Nachtrag";
 
+  /** Quelle der von Hand eingegebenen Kurse; sie werden von Kursquellen nie ueberschrieben. */
+  public final static String QUELLE_MANUELL = "Manuell";
+
   private final SqlZugriff sql;
 
   /**
@@ -110,6 +113,14 @@ public class DepotSpeicher
         + "kurs decimal(24,6) not null, "
         + "einheit varchar(10), "
         + "quelle varchar(60), "
+        + "erfasst varchar(19), "
+        + "primary key (id))");
+
+    this.sql.update("create table if not exists hibdepot_symbol ("
+        + "id varchar(36) not null, "
+        + "isin varchar(12) not null, "
+        + "quelle varchar(60) not null, "
+        + "symbol varchar(40) not null, "
         + "erfasst varchar(19), "
         + "primary key (id))");
   }
@@ -395,6 +406,126 @@ public class DepotSpeicher
       map.put(Rueckrechnung.kursSchluessel(k.getIsin(), k.getTag()), k);
     }
     return map;
+  }
+
+  /**
+   * Speichert Kurse aus einer Kursquelle. Ein von Hand eingegebener Kurs (Quelle "Manuell") wird nie ueberschrieben;
+   * andere vorhandene Kurse desselben Papiers und Tages werden ersetzt.
+   * @param kurse die Kurse.
+   * @return die Zahl der gespeicherten Kurse.
+   * @throws Exception
+   */
+  public int kurseSpeichern(List<Kurs> kurse) throws Exception
+  {
+    int n = 0;
+    Map<String, java.util.Set<String>> manuell = new HashMap<String, java.util.Set<String>>();
+    for (Kurs k : kurse)
+    {
+      java.util.Set<String> tage = manuell.get(k.getIsin());
+      if (tage == null)
+      {
+        tage = new java.util.HashSet<String>();
+        for (Object[] r : this.sql.abfrage("select tag from hibdepot_kurs where isin = ? and quelle = ?", k.getIsin(), QUELLE_MANUELL))
+          tage.add(text(r[0]));
+        manuell.put(k.getIsin(), tage);
+      }
+      if (tage.contains(new SimpleDateFormat(TAG).format(k.getTag())))
+        continue;
+      kursSpeichern(k);
+      n++;
+    }
+    return n;
+  }
+
+  /**
+   * Merkt sich das Symbol eines Papiers bei einer Kursquelle. Ein frueheres Symbol wird ersetzt.
+   * @param isin die ISIN.
+   * @param quelle die Quelle, z.B. "Yahoo".
+   * @param symbol das Symbol.
+   * @throws Exception
+   */
+  public void symbolSpeichern(String isin, String quelle, String symbol) throws Exception
+  {
+    this.sql.update("delete from hibdepot_symbol where isin = ? and quelle = ?", isin, quelle);
+    this.sql.update("insert into hibdepot_symbol (id,isin,quelle,symbol,erfasst) values (?, ?, ?, ?, ?)",
+        UUID.randomUUID().toString(), isin, quelle, symbol, zeit(new Date()));
+  }
+
+  /**
+   * Entfernt das gemerkte Symbol eines Papiers.
+   * @param isin die ISIN.
+   * @param quelle die Quelle.
+   * @throws Exception
+   */
+  public void symbolLoeschen(String isin, String quelle) throws Exception
+  {
+    this.sql.update("delete from hibdepot_symbol where isin = ? and quelle = ?", isin, quelle);
+  }
+
+  /**
+   * @param quelle die Quelle.
+   * @return die gemerkten Symbole je ISIN.
+   * @throws Exception
+   */
+  public Map<String, String> symbole(String quelle) throws Exception
+  {
+    Map<String, String> map = new HashMap<String, String>();
+    for (Object[] r : this.sql.abfrage("select isin,symbol from hibdepot_symbol where quelle = ?", quelle))
+      map.put(text(r[0]), text(r[1]));
+    return map;
+  }
+
+  /**
+   * Die Papiere, die in gespeicherten Staenden oder importierten Umsaetzen eines Kontos vorkommen.
+   * @param kontoId die ID des Hibiscus-Kontos.
+   * @return je Papier {ISIN, Bezeichnung}, sortiert nach Bezeichnung.
+   * @throws Exception
+   */
+  public List<String[]> papiere(int kontoId) throws Exception
+  {
+    Map<String, String> map = new java.util.TreeMap<String, String>();
+    for (Object[] r : this.sql.abfrage("select p.isin,p.name from hibdepot_position p, hibdepot_stand s "
+        + "where p.stand_id = s.id and s.konto_id = cast(? as int) and p.isin is not null", String.valueOf(kontoId)))
+      map.put(text(r[0]), text(r[1]));
+    for (Object[] r : this.sql.abfrage("select isin,name from hibdepot_umsatz where konto_id = cast(? as int) and isin is not null",
+        String.valueOf(kontoId)))
+    {
+      if (!map.containsKey(text(r[0])) || map.get(text(r[0])) == null)
+        map.put(text(r[0]), text(r[1]));
+    }
+    List<String[]> result = new ArrayList<String[]>();
+    for (Map.Entry<String, String> e : map.entrySet())
+      result.add(new String[] {e.getKey(), e.getValue() != null ? e.getValue() : e.getKey()});
+    java.util.Collections.sort(result, new java.util.Comparator<String[]>()
+    {
+      public int compare(String[] a, String[] b)
+      {
+        return a[1].compareToIgnoreCase(b[1]);
+      }
+    });
+    return result;
+  }
+
+  /**
+   * Der Tag der fruehesten gespeicherten Stands oder Umsatzes eines Kontos.
+   * @param kontoId die ID des Hibiscus-Kontos.
+   * @return der Tag oder null, wenn es nichts gibt.
+   * @throws Exception
+   */
+  public Date fruehesterTag(int kontoId) throws Exception
+  {
+    String min = null;
+    for (Object[] r : this.sql.abfrage("select min(tag) from hibdepot_stand where konto_id = cast(? as int)", String.valueOf(kontoId)))
+    {
+      if (r[0] != null)
+        min = text(r[0]);
+    }
+    for (Object[] r : this.sql.abfrage("select min(tag) from hibdepot_umsatz where konto_id = cast(? as int)", String.valueOf(kontoId)))
+    {
+      if (r[0] != null && (min == null || text(r[0]).compareTo(min) < 0))
+        min = text(r[0]);
+    }
+    return min == null ? null : new SimpleDateFormat(TAG).parse(min);
   }
 
   private static String zeit(Date d)

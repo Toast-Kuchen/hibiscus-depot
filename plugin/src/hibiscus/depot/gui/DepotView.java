@@ -10,16 +10,22 @@ import java.util.Date;
 import java.util.List;
 
 import org.eclipse.swt.SWT;
+import org.eclipse.swt.events.DisposeEvent;
+import org.eclipse.swt.events.DisposeListener;
+import org.eclipse.swt.graphics.FontData;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.widgets.Event;
+import org.eclipse.swt.widgets.Label;
 import org.eclipse.swt.widgets.Listener;
 import org.eclipse.swt.widgets.TabFolder;
+import org.eclipse.swt.widgets.TabItem;
 
 import de.willuhn.datasource.rmi.DBIterator;
 import de.willuhn.jameica.gui.AbstractView;
 import de.willuhn.jameica.gui.Action;
 import de.willuhn.jameica.gui.GUI;
 import de.willuhn.jameica.gui.formatter.Formatter;
+import de.willuhn.jameica.gui.input.CheckboxInput;
 import de.willuhn.jameica.gui.input.LabelInput;
 import de.willuhn.jameica.gui.input.TextAreaInput;
 import de.willuhn.jameica.gui.input.TextInput;
@@ -65,7 +71,12 @@ public class DepotView extends AbstractView
   private TextInput depotnummer = null;
   private TextInput unterkonto = null;
   private LabelInput status = null;
-  private LabelInput summe = null;
+  private Label gesamt = null;
+  private TabFolder folder = null;
+  private TortePart torte = null;
+  private KurseTab kurse = null;
+  private CheckboxInput saldoBox = null;
+  private volatile String saldoInfo = null;
   private TablePart table = null;
   private TablePart staende = null;
   private NachtragTab nachtrag = null;
@@ -116,6 +127,8 @@ public class DepotView extends AbstractView
         ladeGespeichert();
         if (nachtrag != null)
           nachtrag.aktualisiere();
+        if (kurse != null)
+          kurse.aktualisiere();
       }
     });
     c.addLabelPair("Depotkonto", this.konto);
@@ -129,8 +142,15 @@ public class DepotView extends AbstractView
     this.status = new LabelInput("");
     c.addLabelPair("Status", this.status);
 
-    this.summe = new LabelInput("");
-    c.addLabelPair("Summe der Kurswerte", this.summe);
+    this.saldoBox = new CheckboxInput(Einstellungen.saldoSetzen());
+    this.saldoBox.addListener(new Listener()
+    {
+      public void handleEvent(Event event)
+      {
+        Einstellungen.setSaldoSetzen(Boolean.TRUE.equals(saldoBox.getValue()));
+      }
+    });
+    c.addLabelPair("Saldo des Kontos in Hibiscus nach dem Abruf auf den Depotwert setzen", this.saldoBox);
 
     this.diagnose = new TextAreaInput("");
     this.diagnose.setHeight(90);
@@ -154,8 +174,37 @@ public class DepotView extends AbstractView
     buttons.addButton(this.probe);
     c.addButtonArea(buttons);
 
-    TabFolder folder = new TabFolder(getParent(), SWT.NONE);
+    this.gesamt = new Label(getParent(), SWT.NONE);
+    this.gesamt.setLayoutData(new GridData(GridData.FILL_HORIZONTAL));
+    FontData[] fd = this.gesamt.getFont().getFontData();
+    for (FontData f : fd)
+    {
+      f.setHeight(f.getHeight() * 2);
+      f.setStyle(SWT.BOLD);
+    }
+    final org.eclipse.swt.graphics.Font gross = new org.eclipse.swt.graphics.Font(this.gesamt.getDisplay(), fd);
+    this.gesamt.setFont(gross);
+    this.gesamt.addDisposeListener(new DisposeListener()
+    {
+      public void widgetDisposed(DisposeEvent e)
+      {
+        gross.dispose();
+      }
+    });
+    setSumme("");
+
+    final TabFolder folder = new TabFolder(getParent(), SWT.NONE);
+    this.folder = folder;
     folder.setLayoutData(new GridData(GridData.FILL_BOTH));
+    folder.addListener(SWT.Selection, new Listener()
+    {
+      public void handleEvent(Event event)
+      {
+        TabItem[] sel = folder.getSelection();
+        if (sel.length > 0)
+          Tabellen.spaltenAnpassen(sel[0].getControl());
+      }
+    });
 
     TabGroup tabPositionen = new TabGroup(folder, "Positionen", true);
     this.table = new TablePart(new ArrayList<Position>(), null);
@@ -173,6 +222,10 @@ public class DepotView extends AbstractView
     this.table.addColumn("Kurszeit", "kursZeit", new DatumFormatter());
     this.table.addColumn("Kursart", "kursArt");
     tabPositionen.addPart(this.table);
+
+    TabGroup tabVerteilung = new TabGroup(folder, "Verteilung", true);
+    this.torte = new TortePart();
+    tabVerteilung.addPart(this.torte);
 
     TabGroup tabStaende = new TabGroup(folder, "Gespeicherte St\u00e4nde", true);
     this.staende = new TablePart(new ArrayList<StandInfo>(), new Action()
@@ -207,6 +260,21 @@ public class DepotView extends AbstractView
       }
     });
 
+    this.kurse = new KurseTab(folder, this.speicher, new java.util.function.Supplier<Konto>()
+    {
+      public Konto get()
+      {
+        return (Konto) konto.getValue();
+      }
+    }, new Runnable()
+    {
+      public void run()
+      {
+        if (nachtrag != null)
+          nachtrag.aktualisiere();
+      }
+    });
+
     if (!hatDepot)
       setStatus("Kein Konto mit Kontoart Wertpapierdepot gefunden. In Hibiscus unter Konto-Details die Kontoart des Depots setzen.");
     else if (this.speicherFehler != null)
@@ -226,7 +294,7 @@ public class DepotView extends AbstractView
     {
       this.staende.removeAll();
       this.table.removeAll();
-      this.summe.setValue("");
+      setSumme("");
       Konto k = (Konto) this.konto.getValue();
       if (k == null)
         return;
@@ -269,6 +337,8 @@ public class DepotView extends AbstractView
       for (Position p : list)
         this.table.addItem(p);
       zeigeSumme(stand.getSumme(), stand.getWaehrung(), list);
+      this.torte.setze(list);
+      Tabellen.spaltenAnpassen(this.folder);
       DateFormat df = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT, Application.getConfig().getLocale());
       int n = stand.getAnzahl();
       String text;
@@ -291,11 +361,19 @@ public class DepotView extends AbstractView
   private void zeigeSumme(BigDecimal sum, String waehrung, List<Position> list)
   {
     if (sum != null && waehrung != null)
-      this.summe.setValue(ZahlFormatter.zahl(sum, 2) + " " + waehrung);
+      setSumme(ZahlFormatter.zahl(sum, 2) + " " + waehrung);
     else if (list.size() == 0)
-      this.summe.setValue("");
+      setSumme("");
     else
-      this.summe.setValue("keine Summe (Kurswerte fehlen oder die W\u00e4hrungen sind gemischt)");
+      setSumme("keine Summe (Kurswerte fehlen oder die W\u00e4hrungen sind gemischt)");
+  }
+
+  private void setSumme(String text)
+  {
+    if (this.gesamt == null || this.gesamt.isDisposed())
+      return;
+    this.gesamt.setText("Gesamtwert:  " + (text == null || text.length() == 0 ? "noch kein Stand" : text));
+    this.gesamt.getParent().layout();
   }
 
   private static int kontoId(Konto k) throws RemoteException
@@ -399,6 +477,8 @@ public class DepotView extends AbstractView
   public void unbind() throws ApplicationException
   {
     this.closed = true;
+    if (this.kurse != null)
+      this.kurse.schliessen();
   }
 
   /**
@@ -667,6 +747,7 @@ public class DepotView extends AbstractView
   {
     StandInfo gespeichert = null;
     String speicherProblem = null;
+    this.saldoInfo = null;
     if (ergebnis.isOk() && ergebnis.getPositionen().size() > 0)
     {
       if (this.speicher == null || this.speicherFehler != null)
@@ -679,6 +760,7 @@ public class DepotView extends AbstractView
         {
           Date bankZeit = ergebnis.getPositionen().get(0).getStichtag();
           gespeichert = this.speicher.speichern(kontoId, new Date(), bankZeit, "FinTS", ergebnis.getPositionen());
+          this.saldoInfo = setzeSaldo(kontoId, gespeichert);
         }
         catch (Exception e)
         {
@@ -688,6 +770,34 @@ public class DepotView extends AbstractView
       }
     }
     zeigeErgebnis(ergebnis, gespeichert, speicherProblem);
+  }
+
+  /**
+   * Setzt den Saldo des Hibiscus-Kontos auf den Depotwert, wenn das eingestellt ist. Es entsteht keine Buchung; nur
+   * das Feld Saldo des Kontos (und sein Datum) wird geschrieben. Das geschieht nur bei vollstaendiger Summe in Euro.
+   * @return ein Hinweis fuer die Statuszeile oder null, wenn die Einstellung aus ist.
+   */
+  private String setzeSaldo(int kontoId, StandInfo stand)
+  {
+    if (!Einstellungen.saldoSetzen())
+      return null;
+    if (stand.getSumme() == null || !"EUR".equals(stand.getWaehrung()) || stand.getOhneKurs() > 0)
+      return "Saldo nicht gesetzt: Die Summe ist unvollst\u00e4ndig (fehlende Kurse oder gemischte W\u00e4hrungen).";
+    try
+    {
+      Konto k = (Konto) Settings.getDBService().createObject(Konto.class, String.valueOf(kontoId));
+      String kw = k.getWaehrung();
+      if (kw != null && kw.length() > 0 && !"EUR".equalsIgnoreCase(kw))
+        return "Saldo nicht gesetzt: Das Konto f\u00fchrt die W\u00e4hrung " + kw + ".";
+      k.setSaldo(stand.getSumme().doubleValue());
+      k.store();
+      return "Saldo des Kontos auf " + ZahlFormatter.zahl(stand.getSumme(), 2) + " EUR gesetzt.";
+    }
+    catch (Exception e)
+    {
+      Logger.error("hibiscus.depot: unable to set account balance", e);
+      return "Der Saldo konnte nicht gesetzt werden: " + e.getMessage();
+    }
   }
 
   /**
@@ -733,7 +843,10 @@ public class DepotView extends AbstractView
             if (gespeichert != null)
             {
               ladeGespeichert();
-              setStatus("Gespeichert: " + n + " Position(en), Kurs vorhanden bei " + (n - ergebnis.getAnzahlOhneKurs()) + " von " + n + ".");
+              if (kurse != null)
+                kurse.aktualisiere();
+              setStatus("Gespeichert: " + n + " Position(en), Kurs vorhanden bei " + (n - ergebnis.getAnzahlOhneKurs()) + " von " + n + "."
+                  + (saldoInfo != null ? " " + saldoInfo : ""));
               return;
             }
 
@@ -743,6 +856,8 @@ public class DepotView extends AbstractView
             for (Position p : list)
               table.addItem(p);
             zeigeSumme(Auswertung.summe(list), Auswertung.waehrung(list), list);
+            torte.setze(list);
+            Tabellen.spaltenAnpassen(folder);
             setStatus(n + " Position(en) erhalten, aber nicht gespeichert: " + speicherProblem);
           }
           catch (RemoteException re)

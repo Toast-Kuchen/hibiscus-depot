@@ -65,7 +65,17 @@ Eigene Tabellen in der Hibiscus-Datenbank (Martim, 13.12.2026), mit Präfix `hib
 - Anteile werden nicht gespeichert, sondern beim Anzeigen berechnet.
 - `hibdepot_umsatz`: importierte Käufe und Verkäufe aus den Abrechnungen (Bestandsänderung mit Vorzeichen, Kurs, Einheit "%" bei Anleihen, Ordernummer, Schlüssel gegen doppelten Import). Keine Buchungen.
 - `hibdepot_kurs`: je ISIN und Tag ein Kurs mit Quelle (zunächst "Manuell"; später Kursquellen). Er hat bei der Rückrechnung Vorrang vor der Näherung.
+- `hibdepot_symbol`: je ISIN und Kursquelle das Symbol, unter dem die Quelle das Papier führt (aus der Suche oder von Hand).
 - Stände mit Quelle "Nachtrag" sind rückgerechnet. Ein Nachtrag ersetzt nie einen echten Abruf desselben Tages, ein echter Abruf ersetzt einen Nachtrag.
+
+## Saldo des Depotkontos (Martim, 13.12.2026, umgesetzt in 0.9)
+
+Der angezeigte Saldo des Depotkontos in der Hibiscus-Kontenübersicht war veraltet. Das Plugin setzt ihn nach jedem erfolgreichen Abruf auf die Summe des Stands (`Konto.setSaldo`, damit auch das Saldo-Datum). Das Cockpit rechnet seine Monatsendwerte vom aktuellen Kontosaldo rückwärts, deshalb ist der Wert dort wichtig.
+
+- Nur bei vollständiger Summe: alle Positionen mit Kurs, Währung EUR. Sonst bleibt der Saldo unverändert und die Statuszeile sagt warum.
+- Abschaltbar mit dem Kontrollkästchen unter dem Abrufknopf (wird gemerkt).
+- Risiko 1: Die Saldo-Spalte alter, von Hand gebuchter Umsätze auf dem Depotkonto verschiebt sich, weil Hibiscus sie vom aktuellen Saldo rückwärts rechnet.
+- Risiko 2: Ein normaler Hibiscus-Abruf des Kontos kann den Saldo wieder überschreiben. Das Plugin setzt ihn bei jedem eigenen Abruf neu.
 
 ## Verbindung zum Cockpit (offene Entscheidung)
 
@@ -81,7 +91,10 @@ Das Cockpit braucht je Tag einen Depotwert. Möglichkeiten: das Cockpit liest di
 | 2b | Nachtrag: Abrechnungen importieren (xlsx, csv), Bestand rückwärts auf Monatsenden rechnen, Kurse aus Abrechnung als Näherung oder von Hand | **0.8** |
 | 3 | Interactive Brokers: Flex Query, Token lokal, Abruf, Abbildung auf Positionen | vorbereitet (Anleitung) |
 | 4 | Trade Republic: Import oder manuelle Eingabe | offen |
-| 5 | Kursquelle (Yahoo, mit Kurstest) für Monatsenden und aktuelle Kurse, Verlauf je Position, Einbindung ins Cockpit (Zeile Depotwert) | geplant (0.9) |
+| 5a | Gesamtsumme, Tortendiagramm, Saldo des Depotkontos in Hibiscus, Kursquelle Yahoo mit Kurstest (Tageskurse in EUR, Kurs bis 7 Tage vor dem Stichtag) | **0.9** |
+| 5b | Einstandskurs aus dem Depotabruf (falls die Bank ihn liefert), Gewinn/Verlust | geplant (0.10) |
+| 5c | Entwicklung des Gesamtdepots als Liniendiagramm, Kursdiagramm je Position mit Zeitraum, Drill-down | geplant (1.0) |
+| 5d | Einbindung ins Cockpit (Zeile Depotwert) | offen |
 
 ## Nicht-Ziele (vorerst)
 
@@ -90,5 +103,5 @@ Keine Orderausführung, keine Steuerberechnung (Vorabpauschale, Teilfreistellung
 ## Offene Fragen an den Nutzer
 
 1. Wo stehen die heutigen händischen Depotwerte (Buchungen oder Salden auf einem Depotkonto, oder woanders)? Für den Cockpit-Schritt zu klären (der Stichtag ist 1.8.2026).
-2. Yahoo als Kursquelle: Zugriff, Symbolzuordnung und Nutzungsbedingungen am echten Rechner prüfen (Kurstest).
+2. Yahoo als Kursquelle: Zugriff und Symbolzuordnung am echten Rechner prüfen (Kurstest in 0.9). Die Schnittstelle ist inoffiziell und nur für den privaten Gebrauch gedacht.
 3. Plugin-Lizenz: vorläufig "GPL v2" (passt zu Hibiscus und HBCI4Java), noch nicht endgültig festgelegt.

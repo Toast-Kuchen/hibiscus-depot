@@ -263,6 +263,51 @@ public class DepotSpeicherTest
     List<Position> nl = s.positionen(s.staende(30).get(1));
     pruefe("Nachtrag-Positionen geladen", nl.size() == 1 && nl.get(0).getStueck().compareTo(new BigDecimal("80")) == 0);
 
+    // ---- Kursquellen: Handeingaben bleiben, Symbole, Papiere, fruehester Tag
+    SimpleDateFormat dk = new SimpleDateFormat("yyyy-MM-dd");
+    Kurs km = new Kurs();
+    km.setIsin("XX0000000009");
+    km.setTag(dk.parse("2030-05-02"));
+    km.setKurs(new BigDecimal("10.5"));
+    km.setEinheit("EUR");
+    km.setQuelle("Manuell");
+    s.kursSpeichern(km);
+    List<Kurs> neu = new ArrayList<Kurs>();
+    for (String tg : new String[] {"2030-05-01", "2030-05-02", "2030-05-03"})
+    {
+      Kurs y = new Kurs();
+      y.setIsin("XX0000000009");
+      y.setTag(dk.parse(tg));
+      y.setKurs(new BigDecimal("11.25"));
+      y.setEinheit("EUR");
+      y.setQuelle("Yahoo");
+      neu.add(y);
+    }
+    pruefe("zwei von drei Yahoo-Kursen gespeichert", s.kurseSpeichern(neu) == 2);
+    Map<String, Kurs> kurseNachher = s.kurse();
+    Kurs k2 = kurseNachher.get(Rueckrechnung.kursSchluessel("XX0000000009", dk.parse("2030-05-02")));
+    pruefe("Handeingabe nicht ueberschrieben", k2 != null && "Manuell".equals(k2.getQuelle()) && k2.getKurs().compareTo(new BigDecimal("10.5")) == 0);
+    Kurs k3 = kurseNachher.get(Rueckrechnung.kursSchluessel("XX0000000009", dk.parse("2030-05-03")));
+    pruefe("Yahoo-Kurs gespeichert", k3 != null && "Yahoo".equals(k3.getQuelle()) && k3.getKurs().compareTo(new BigDecimal("11.25")) == 0);
+    neu.get(0).setKurs(new BigDecimal("12.0"));
+    s.kurseSpeichern(neu);
+    pruefe("neuer Yahoo-Kurs ersetzt alten Yahoo-Kurs", s.kurse().get(Rueckrechnung.kursSchluessel("XX0000000009", dk.parse("2030-05-01"))).getKurs()
+        .compareTo(new BigDecimal("12.0")) == 0 && s.kurse().size() == kurseNachher.size());
+
+    s.symbolSpeichern("XX0000000009", "Yahoo", "AAA.DE");
+    s.symbolSpeichern("XX0000000009", "Yahoo", "BBB.DE");
+    pruefe("Symbol ersetzt", "BBB.DE".equals(s.symbole("Yahoo").get("XX0000000009")) && s.symbole("Yahoo").size() == 1);
+    pruefe("andere Quelle kennt es nicht", s.symbole("Andere").size() == 0);
+    s.symbolLoeschen("XX0000000009", "Yahoo");
+    pruefe("Symbol geloescht", s.symbole("Yahoo").size() == 0);
+
+    List<String[]> pap = s.papiere(30);
+    pruefe("Papiere des Kontos 30 gefunden", pap.size() >= 1);
+    pruefe("Papiere eines unbekannten Kontos leer", s.papiere(999).size() == 0);
+    Date frueh = s.fruehesterTag(30);
+    pruefe("fruehester Tag vorhanden", frueh != null);
+    pruefe("fruehester Tag eines unbekannten Kontos null", s.fruehesterTag(999) == null);
+
     conn.close();
     if (fehler > 0)
     {

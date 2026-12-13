@@ -21,7 +21,8 @@ import java.util.Map;
  *
  * Regeln:
  * - Ein Stichtag ist nur zulaessig, wenn er nicht vor dem ersten bekannten Umsatz liegt (davor fehlen Umsaetze).
- * - Kurse: ein bekannter Kurs (von Hand erfasst oder aus einer Kursquelle) hat Vorrang. Fehlt er, dient der Kurs
+ * - Kurse: ein bekannter Kurs (von Hand erfasst oder aus einer Kursquelle) vom Stichtag oder, wenn es den nicht gibt,
+ *   der letzte bekannte Kurs bis zu sieben Tage davor (mit Datum gekennzeichnet) hat Vorrang. Fehlt er, dient der Kurs
  *   des zeitlich naechsten Umsatzes desselben Papiers als Naeherung und ist als solche gekennzeichnet.
  *   Gibt es auch den nicht, bleibt die Position ohne Kurs und ohne Wert. Nichts wird still aufgefuellt.
  * - Es werden nur Umsaetze in Euro zur Kursnaeherung benutzt; Fremdwaehrungen werden nicht umgerechnet.
@@ -29,6 +30,9 @@ import java.util.Map;
 public class Rueckrechnung
 {
   private final static BigDecimal NULL = new BigDecimal("0.0005");
+
+  /** So viele Tage vor dem Stichtag wird nach einem gespeicherten Kurs gesucht. */
+  private final static int MAX_TAGE_ZURUECK = 7;
 
   private static String tag(Date d)
   {
@@ -180,13 +184,20 @@ public class Rueckrechnung
     p.setKursZeit(null);
     if (p.getIsin() != null && kurse != null)
     {
-      Kurs k = kurse.get(kursSchluessel(p.getIsin(), stichtag));
-      if (k != null && k.getKurs() != null)
+      // Ein gespeicherter Kurs vom Stichtag selbst, sonst der letzte bekannte Kurs bis zu sieben Tage davor
+      // (Wochenende, Feiertag). Ein aelterer Kurs wird mit seinem Datum gekennzeichnet.
+      LocalDate st = lokal(stichtag);
+      for (int zurueck = 0; zurueck <= MAX_TAGE_ZURUECK; ++zurueck)
       {
+        LocalDate tag = st.minusDays(zurueck);
+        Date tagDatum = Date.from(tag.atStartOfDay(ZoneId.systemDefault()).toInstant());
+        Kurs k = kurse.get(kursSchluessel(p.getIsin(), tagDatum));
+        if (k == null || k.getKurs() == null)
+          continue;
         p.setKurs(k.getKurs());
         p.setKursEinheit(k.getEinheit());
-        p.setKursZeit(stichtag);
-        p.setKursArt(k.getQuelle());
+        p.setKursZeit(tagDatum);
+        p.setKursArt(zurueck == 0 ? k.getQuelle() : k.getQuelle() + " vom " + new SimpleDateFormat("dd.MM.yyyy").format(tagDatum));
         berechneWert(p);
         return;
       }

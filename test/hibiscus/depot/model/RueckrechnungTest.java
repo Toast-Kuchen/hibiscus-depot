@@ -185,6 +185,35 @@ public class RueckrechnungTest
     Rueckrechnung.berechneWert(w);
     pruefe("ohne Kurs kein Wert", w.getWert() == null);
 
+    // ---- Kurs vom Vortag (Wochenende) aus einer Kursquelle, mit Datum gekennzeichnet; zu alte Kurse zaehlen nicht
+    List<Position> ankerE = new ArrayList<Position>();
+    ankerE.add(anker(A, "WKNA", "10"));
+    List<Umsatz> umsE = new ArrayList<Umsatz>();
+    umsE.add(u("2030-10-01", A, "WKNA", "Kauf", "10", "50.0", "EUR"));
+    Map<String, Kurs> ky = new HashMap<String, Kurs>();
+    Kurs y1 = new Kurs();
+    y1.setIsin(A);
+    y1.setTag(t("2030-11-29"));
+    y1.setKurs(d("55.5"));
+    y1.setEinheit("EUR");
+    y1.setQuelle("Yahoo");
+    ky.put(Rueckrechnung.kursSchluessel(A, y1.getTag()), y1);
+    Position sa = finde(Rueckrechnung.berechne(ankerE, ankerTag, umsE, t("2030-11-30"), ky, null), "WKNA");
+    pruefe("Kurs vom Freitag fuer Samstag", sa.getKurs().compareTo(d("55.5")) == 0 && "Yahoo vom 29.11.2030".equals(sa.getKursArt()));
+    pruefe("Kurs vom Freitag: Wert und Datum", sa.getWert().compareTo(d("555.00")) == 0 && F.format(sa.getKursZeit()).equals("2030-11-29"));
+    Position se = finde(Rueckrechnung.berechne(ankerE, ankerTag, umsE, t("2030-11-29"), ky, null), "WKNA");
+    pruefe("Kurs genau am Stichtag ohne Datumszusatz", "Yahoo".equals(se.getKursArt()) && se.getKurs().compareTo(d("55.5")) == 0);
+    Kurs y2 = new Kurs();
+    y2.setIsin(A);
+    y2.setTag(t("2030-11-22"));
+    y2.setKurs(d("54.0"));
+    y2.setEinheit("EUR");
+    y2.setQuelle("Yahoo");
+    Map<String, Kurs> alt = new HashMap<String, Kurs>();
+    alt.put(Rueckrechnung.kursSchluessel(A, y2.getTag()), y2);
+    Position sz = finde(Rueckrechnung.berechne(ankerE, ankerTag, umsE, t("2030-11-30"), alt, null), "WKNA");
+    pruefe("acht Tage alter Kurs zaehlt nicht, es bleibt die Naeherung", sz.getKurs().compareTo(d("50.0")) == 0 && sz.getKursArt().startsWith("N\u00e4herung"));
+
     if (fehler > 0)
     {
       System.out.println(fehler + " Fehler in RueckrechnungTest");

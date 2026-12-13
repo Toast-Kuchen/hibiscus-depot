@@ -1,0 +1,420 @@
+package hibiscus.depot.gui;
+
+import java.text.DateFormat;
+import java.text.NumberFormat;
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Supplier;
+import java.util.regex.Pattern;
+
+import org.eclipse.swt.widgets.TabFolder;
+
+import de.willuhn.jameica.gui.Action;
+import de.willuhn.jameica.gui.GUI;
+import de.willuhn.jameica.gui.input.DateInput;
+import de.willuhn.jameica.gui.input.LabelInput;
+import de.willuhn.jameica.gui.parts.Button;
+import de.willuhn.jameica.gui.parts.ButtonArea;
+import de.willuhn.jameica.gui.parts.TableChangeListener;
+import de.willuhn.jameica.gui.parts.TablePart;
+import de.willuhn.jameica.gui.util.TabGroup;
+import de.willuhn.jameica.hbci.rmi.Konto;
+import de.willuhn.jameica.system.Application;
+import de.willuhn.logging.Logger;
+import de.willuhn.util.ApplicationException;
+import hibiscus.depot.kurse.KursAbruf;
+import hibiscus.depot.kurse.Kursquelle;
+import hibiscus.depot.kurse.YahooQuelle;
+import hibiscus.depot.model.Kurs;
+import hibiscus.depot.store.DepotSpeicher;
+
+/**
+ * Karteikarte "Kurse": holt Tageskurse aus einer zweiten Quelle (Yahoo Finance), speichert sie neben den Staenden
+ * und nutzt sie beim Nachtrag statt der Naeherung aus den Abrechnungen. Der Kurstest prueft je Papier, ob die
+ * Quelle es kennt. Gesendet werden nur ISIN (Symbolsuche) und Symbol mit Zeitraum, nie Bestaende oder Betraege.
+ * Von Hand eingegebene Kurse werden nie ueberschrieben.
+ */
+public class KurseTab
+{
+  private final static Pattern SYMBOL = Pattern.compile("[A-Za-z0-9.^=\\-]{1,24}");
+
+  private final DepotSpeicher speicher;
+  private final Supplier<Konto> kontoQuelle;
+  private final Runnable nachHolen;
+  private final TabFolder folder;
+  private final Kursquelle quelle = new YahooQuelle();
+
+  private DateInput ab = null;
+  private LabelInput status = null;
+  private TablePart table = null;
+  private Button test = null;
+  private Button holen = null;
+  private final List<PapierZeile> zeilen = new ArrayList<PapierZeile>();
+
+  private volatile boolean laeuft = false;
+  private volatile boolean closed = false;
+
+  /**
+   * @param folder die Karteikarten, an die der Reiter gehaengt wird.
+   * @param speicher der Speicher.
+   * @param kontoQuelle liefert das gewaehlte Depotkonto.
+   * @param nachHolen wird nach dem Speichern neuer Kurse aufgerufen.
+   */
+  public KurseTab(TabFolder folder, DepotSpeicher speicher, Supplier<Konto> kontoQuelle, Runnable nachHolen)
+  {
+    this.folder = folder;
+    this.speicher = speicher;
+    this.kontoQuelle = kontoQuelle;
+    this.nachHolen = nachHolen;
+
+    TabGroup tab = new TabGroup(folder, "Kurse", true);
+    tab.addText("Holt Tageskurse von Yahoo Finance als zweite Kursquelle. Das ist keine offizielle Schnittstelle: Sie kann ohne Vorwarnung "
+        + "ausfallen, und Yahoo erlaubt sie nur f\u00fcr den privaten Gebrauch. Gesendet werden nur die ISIN (zur Symbolsuche) und das Symbol mit dem "
+        + "Zeitraum, keine Best\u00e4nde oder Betr\u00e4ge. Ablauf: 1. \"Kurstest\" pr\u00fcft je Papier, ob Yahoo es kennt (nur Euro-Kurse; "
+        + "das Symbol l\u00e4sst sich in der Tabelle \u00e4ndern), 2. \"Kurse holen\" speichert die Tageskurse. Beim Nachtrag haben gespeicherte Kurse "
+        + "Vorrang vor der N\u00e4herung aus den Abrechnungen. Von Hand eingegebene Kurse werden nie \u00fcberschrieben.", true);
+
+    this.ab = new DateInput();
+    tab.addLabelPair("Kurse holen ab (leer: ab erstem Stand oder Umsatz)", this.ab);
+
+    this.status = new LabelInput("");
+    tab.addLabelPair("Status", this.status);
+
+    ButtonArea buttons = new ButtonArea();
+    this.test = new Button("Kurstest", new Action()
+    {
+      public void handleAction(Object context) throws ApplicationException
+      {
+        starte(false);
+      }
+    }, null, false, "view-refresh.png");
+    buttons.addButton(this.test);
+    this.holen = new Button("Kurse holen", new Action()
+    {
+      public void handleAction(Object context) throws ApplicationException
+      {
+        starte(true);
+      }
+    }, null, true, "document-save.png");
+    buttons.addButton(this.holen);
+    tab.addButtonArea(buttons);
+
+    this.table = new TablePart(new ArrayList<PapierZeile>(), null);
+    this.table.setSummary(false);
+    this.table.addColumn("ISIN", "isin");
+    this.table.addColumn("Bezeichnung", "name");
+    this.table.addColumn("Symbol", "symbol", null, true);
+    this.table.addColumn("Letzter gespeicherter Kurs", "letzterKurs");
+    this.table.addColumn("Ergebnis", "ergebnis");
+    this.table.addChangeListener(new TableChangeListener()
+    {
+      public void itemChanged(Object object, String attribute, String newValue) throws ApplicationException
+      {
+        if (object instanceof PapierZeile && "symbol".equals(attribute))
+          symbolGeaendert((PapierZeile) object, newValue);
+      }
+    });
+    tab.addPart(this.table);
+
+    aktualisiere();
+  }
+
+  /**
+   * Beendet die Hintergrundarbeit, wenn die Ansicht geschlossen wird.
+   */
+  public void schliessen()
+  {
+    this.closed = true;
+  }
+
+  /**
+   * Liest die Papiere des gewaehlten Kontos neu, z.B. nach einem Wechsel des Kontos oder einem neuen Abruf.
+   */
+  public void aktualisiere()
+  {
+    if (this.closed || this.laeuft)
+      return;
+    try
+    {
+      this.zeilen.clear();
+      this.table.removeAll();
+      Konto k = this.kontoQuelle.get();
+      if (k == null)
+        return;
+      int id = Integer.parseInt(k.getID());
+      Map<String, String> symbole = this.speicher.symbole(YahooQuelle.NAME);
+      Map<String, Kurs> letzte = letzteKurse(this.speicher.kurse());
+      for (String[] p : this.speicher.papiere(id))
+      {
+        PapierZeile z = new PapierZeile();
+        z.setIsin(p[0]);
+        z.setName(p[1]);
+        z.setSymbol(symbole.get(p[0]));
+        z.setLetzterKurs(beschreibe(letzte.get(p[0])));
+        this.zeilen.add(z);
+        this.table.addItem(z);
+      }
+      Tabellen.spaltenAnpassen(this.folder);
+      setStatus(this.zeilen.size() == 0 ? "Noch keine Papiere. Zuerst einen Abruf speichern oder Abrechnungen importieren."
+          : this.zeilen.size() + " Papier(e).");
+    }
+    catch (Exception e)
+    {
+      Logger.error("hibiscus.depot: unable to read securities", e);
+      setStatus("Die Papiere konnten nicht gelesen werden: " + e.getMessage());
+    }
+  }
+
+  private static Map<String, Kurs> letzteKurse(Map<String, Kurs> alle)
+  {
+    Map<String, Kurs> result = new HashMap<String, Kurs>();
+    for (Kurs k : alle.values())
+    {
+      Kurs alt = result.get(k.getIsin());
+      if (alt == null || alt.getTag().before(k.getTag()))
+        result.put(k.getIsin(), k);
+    }
+    return result;
+  }
+
+  private static String beschreibe(Kurs k)
+  {
+    if (k == null)
+      return "keiner";
+    return zahl(k) + " " + k.getEinheit() + " vom "
+        + DateFormat.getDateInstance(DateFormat.MEDIUM, Application.getConfig().getLocale()).format(k.getTag()) + " (" + k.getQuelle() + ")";
+  }
+
+  private static String zahl(Kurs k)
+  {
+    NumberFormat nf = NumberFormat.getNumberInstance(Application.getConfig().getLocale());
+    nf.setMinimumFractionDigits(2);
+    nf.setMaximumFractionDigits(4);
+    return nf.format(k.getKurs());
+  }
+
+  private void setStatus(String text)
+  {
+    this.status.setValue(text);
+  }
+
+  private void symbolGeaendert(PapierZeile z, String text) throws ApplicationException
+  {
+    try
+    {
+      String t = text == null ? "" : text.trim();
+      if (t.length() == 0)
+      {
+        this.speicher.symbolLoeschen(z.getIsin(), YahooQuelle.NAME);
+        z.setSymbol(null);
+      }
+      else
+      {
+        if (!SYMBOL.matcher(t).matches())
+          throw new ApplicationException("Das Symbol darf nur Buchstaben, Ziffern und . - ^ = enthalten (h\u00f6chstens 24 Zeichen).");
+        this.speicher.symbolSpeichern(z.getIsin(), YahooQuelle.NAME, t);
+        z.setSymbol(t);
+      }
+      z.setErgebnis("Symbol ge\u00e4ndert, bitte neu testen.");
+      this.table.updateItem(z, z);
+    }
+    catch (ApplicationException ae)
+    {
+      throw ae;
+    }
+    catch (Exception e)
+    {
+      Logger.error("hibiscus.depot: unable to save symbol", e);
+      throw new ApplicationException("Das Symbol konnte nicht gespeichert werden: " + e.getMessage());
+    }
+  }
+
+  private void starte(final boolean speichern) throws ApplicationException
+  {
+    if (this.laeuft)
+      throw new ApplicationException("Der Abruf l\u00e4uft noch.");
+    Konto k = this.kontoQuelle.get();
+    if (k == null)
+      throw new ApplicationException("Bitte zuerst ein Depotkonto w\u00e4hlen.");
+    if (this.zeilen.size() == 0)
+      throw new ApplicationException("Es gibt noch keine Papiere. Zuerst einen Abruf speichern oder Abrechnungen importieren.");
+
+    final Date bis = tagBeginn(new Date());
+    final Date von;
+    try
+    {
+      if (speichern)
+      {
+        Date start = (Date) this.ab.getValue();
+        if (start == null)
+          start = this.speicher.fruehesterTag(Integer.parseInt(k.getID()));
+        if (start == null)
+          throw new ApplicationException("Es gibt noch keinen Stand und keinen Umsatz. Trage ein Datum bei \"Kurse holen ab\" ein.");
+        von = tageZurueck(tagBeginn(start), 7);
+      }
+      else
+      {
+        von = tageZurueck(bis, 10);
+      }
+    }
+    catch (ApplicationException ae)
+    {
+      throw ae;
+    }
+    catch (Exception e)
+    {
+      throw new ApplicationException("Der Zeitraum konnte nicht bestimmt werden: " + e.getMessage());
+    }
+
+    final List<PapierZeile> arbeit = new ArrayList<PapierZeile>(this.zeilen);
+    this.laeuft = true;
+    this.test.setEnabled(false);
+    this.holen.setEnabled(false);
+    setStatus((speichern ? "Kurse werden geholt" : "Kurstest l\u00e4uft") + " ...");
+
+    Thread t = new Thread(new Runnable()
+    {
+      public void run()
+      {
+        int ok = 0;
+        int gespeichert = 0;
+        String abbruch = null;
+        try
+        {
+          for (final PapierZeile z : arbeit)
+          {
+            if (closed)
+              return;
+            String ergebnis;
+            try
+            {
+              KursAbruf.Ergebnis erg = KursAbruf.hole(quelle, z.getIsin(), z.getSymbol(), von, bis);
+              if (erg.isOk())
+              {
+                ok++;
+                if (erg.getSymbol() != null && !erg.getSymbol().equals(z.getSymbol()))
+                {
+                  speicher.symbolSpeichern(z.getIsin(), YahooQuelle.NAME, erg.getSymbol());
+                  z.setSymbol(erg.getSymbol());
+                }
+                Kurs l = erg.letzter();
+                String letzter = "letzter Kurs " + zahl(l) + " " + l.getEinheit() + " vom "
+                    + DateFormat.getDateInstance(DateFormat.MEDIUM, Application.getConfig().getLocale()).format(l.getTag());
+                if (speichern)
+                {
+                  int n = speicher.kurseSpeichern(erg.getKurse());
+                  gespeichert += n;
+                  ergebnis = "OK: " + n + " Kurse gespeichert (" + erg.getKurse().size() + " geholt), " + letzter;
+                }
+                else
+                {
+                  ergebnis = "OK: " + letzter;
+                }
+              }
+              else
+              {
+                ergebnis = "Fehler: " + erg.getFehler();
+                if (erg.getFehler() != null && erg.getFehler().indexOf("bremst") >= 0)
+                  abbruch = erg.getFehler();
+              }
+            }
+            catch (Exception e)
+            {
+              Logger.error("hibiscus.depot: price fetch failed", e);
+              ergebnis = "Fehler: " + e.getMessage();
+            }
+            final String text = ergebnis;
+            ui(new Runnable()
+            {
+              public void run()
+              {
+                z.setErgebnis(text);
+                try
+                {
+                  table.updateItem(z, z);
+                }
+                catch (Exception e)
+                {
+                  Logger.warn("hibiscus.depot: unable to update row: " + e.getMessage());
+                }
+              }
+            });
+            if (abbruch != null)
+              break;
+          }
+        }
+        finally
+        {
+          final int anzahlOk = ok;
+          final int anzahlKurse = gespeichert;
+          final String stopp = abbruch;
+          ui(new Runnable()
+          {
+            public void run()
+            {
+              laeuft = false;
+              test.setEnabled(true);
+              holen.setEnabled(true);
+              String s = anzahlOk + " von " + arbeit.size() + " Papieren erfolgreich"
+                  + (speichern ? ", " + anzahlKurse + " Kurse gespeichert" : "") + ".";
+              if (stopp != null)
+                s += " Abgebrochen: " + stopp;
+              if (speichern && anzahlKurse > 0)
+              {
+                aktualisiere();
+                if (nachHolen != null)
+                  nachHolen.run();
+              }
+              setStatus(s);
+              Tabellen.spaltenAnpassen(folder);
+            }
+          });
+        }
+      }
+    }, "hibiscus.depot.kurse");
+    t.setDaemon(true);
+    t.start();
+  }
+
+  private void ui(final Runnable r)
+  {
+    try
+    {
+      GUI.getDisplay().asyncExec(new Runnable()
+      {
+        public void run()
+        {
+          if (!closed)
+            r.run();
+        }
+      });
+    }
+    catch (Throwable ignore)
+    {
+      // Fenster schon weg.
+    }
+  }
+
+  private static Date tagBeginn(Date d)
+  {
+    Calendar c = Calendar.getInstance();
+    c.setTime(d);
+    c.set(Calendar.HOUR_OF_DAY, 0);
+    c.set(Calendar.MINUTE, 0);
+    c.set(Calendar.SECOND, 0);
+    c.set(Calendar.MILLISECOND, 0);
+    return c.getTime();
+  }
+
+  private static Date tageZurueck(Date d, int tage)
+  {
+    Calendar c = Calendar.getInstance();
+    c.setTime(d);
+    c.add(Calendar.DAY_OF_MONTH, -tage);
+    return c.getTime();
+  }
+}

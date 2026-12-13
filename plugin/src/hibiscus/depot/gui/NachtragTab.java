@@ -55,6 +55,7 @@ public class NachtragTab
   private final DepotSpeicher speicher;
   private final Supplier<Konto> kontoQuelle;
   private final Runnable nachSpeichern;
+  private final TabFolder folder;
 
   private LabelInput umsatzInfo = null;
   private DateInput ab = null;
@@ -73,6 +74,7 @@ public class NachtragTab
     this.speicher = speicher;
     this.kontoQuelle = kontoQuelle;
     this.nachSpeichern = nachSpeichern;
+    this.folder = folder;
 
     TabGroup tab = new TabGroup(folder, "Nachtrag", true);
     tab.addText("Rechnet den Bestand aus deinen Abrechnungen r\u00fcckw\u00e4rts auf die Monatsenden, einschlie\u00dflich der inzwischen verkauften Papiere. "
@@ -276,6 +278,7 @@ public class NachtragTab
       this.table.removeAll();
       for (Position p : alle)
         this.table.addItem(p);
+      Tabellen.spaltenAnpassen(this.folder);
 
       if (stichtage == 0)
       {
@@ -283,14 +286,18 @@ public class NachtragTab
         return;
       }
       int naeherung = 0;
+      int quelle = 0;
       for (Position p : alle)
       {
         if (p.getKursArt() != null && p.getKursArt().startsWith("N\u00e4herung"))
           ++naeherung;
+        else if (p.getKurs() != null && p.getKursArt() != null && !p.getKursArt().startsWith("Manuell"))
+          ++quelle;
       }
       StringBuilder sb = new StringBuilder();
       sb.append(stichtage).append(" Stichtage, ").append(alle.size()).append(" Positionen. ");
-      sb.append(Auswertung.ohneKurs(alle)).append(" ohne Kurs, ").append(naeherung).append(" mit Kurs-N\u00e4herung aus der Abrechnung. ");
+      sb.append(Auswertung.ohneKurs(alle)).append(" ohne Kurs, ").append(naeherung).append(" mit Kurs-N\u00e4herung aus der Abrechnung, ")
+          .append(quelle).append(" mit gespeichertem Kurs aus einer Kursquelle. ");
       sb.append("Kurse in der Spalte Kurs bei Bedarf \u00e4ndern, dann speichern. ");
       for (int i = 0; i < hinweise.size() && i < 3; ++i)
         sb.append(hinweise.get(i)).append(" ");
