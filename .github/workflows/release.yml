@@ -43,6 +43,7 @@ jobs:
 
       - name: Tests (erfundene Daten)
         env:
+          JAMEICA_SRC: ${{ runner.temp }}/jameica
           HIBISCUS_SRC: ${{ runner.temp }}/hibiscus
         run: tools/run-tests.sh
 

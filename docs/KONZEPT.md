@@ -49,18 +49,20 @@ Die Quelle jedes gespeicherten Kurses wird mit abgelegt, damit nachvollziehbar b
 
 ## Bestand (Stückzahlen)
 
-- **Phase 1 (Probeabruf):** Bestand wird nur angezeigt.
+- **Phase 1 (Probeabruf):** Bestand wurde nur angezeigt (0.3 bis 0.6).
+- **Seit 0.7:** Der Abruf wird als Stand gespeichert.
 - **Danach:** Bestand wird per Abruf übernommen (comdirect, IBKR); manuelle Eingabe für Quellen ohne Abruf. Änderungen (Kauf, Verkauf, Sparplan) erscheinen durch den nächsten Abruf, nicht durch eigene Buchungen.
 - **Historie:** Die bisherigen händischen Absolutwerte bleiben als Historie bis zu einem Stichtag stehen. Ab dem Stichtag rechnet das Plugin Stückzahl mal Kurs. So muss die Vergangenheit nicht neu erfasst werden.
 
-## Datenhaltung (offene Entscheidung)
+## Datenhaltung (entschieden, umgesetzt in 0.7)
 
-| Variante | Vorteil | Nachteil |
-|---|---|---|
-| Eigene Tabellen (Präfix `depot_`) in der Hibiscus-Datenbank | Ein Backup, pro Jameica-Umgebung automatisch getrennt | Schema-Änderungen brauchen eigene Update-Skripte |
-| Eigene Datei-Datenbank im Plugin-Arbeitsordner | Unabhängig von Hibiscus | Eigenes Backup nötig, Umgebungen getrennt zu halten ist Handarbeit |
+Eigene Tabellen in der Hibiscus-Datenbank (Martim, 13.12.2026), mit Präfix `hibdepot_`. Ein Backup, pro Jameica-Umgebung automatisch getrennt, keine Umsätze.
 
-Tendenz: eigene Tabellen in der Hibiscus-Datenbank (wie es auch der Depot-Viewer macht, aber ohne Umsätze zu schreiben). Gespeichert wird erst nach dem Probeabruf und nach Abstimmung.
+- `hibdepot_stand`: ein Abruf je Konto und Kalendertag (`id`, `konto_id`, `tag`, `abgerufen`, `bank_zeit`, `quelle`, `waehrung`, `summe`, `anzahl`, `ohne_kurs`).
+- `hibdepot_position`: die Positionen eines Stands (`stand_id`, `nr`, `isin`, `wkn`, `name`, `stueck`, `bestandsart`, `kurs`, `kurs_einheit`, `kurs_zeit`, `kurs_art`, `wert`, `waehrung`).
+- Das Anlegen läuft beim Öffnen der Ansicht (`create table if not exists`). Das SQL ist bewusst einfach gehalten (Zahlen als `decimal`, Daten als Text), damit es auf H2, MySQL und PostgreSQL läuft. Getestet sind die H2-Versionen von Jameica 2.12; MySQL und PostgreSQL sind nicht getestet.
+- Ein zweiter Abruf am selben Tag ersetzt den früheren Stand (erst neu schreiben, dann den alten löschen). Ein Abruf ohne Positionen wird nicht gespeichert.
+- Anteile werden nicht gespeichert, sondern beim Anzeigen berechnet.
 
 ## Verbindung zum Cockpit (offene Entscheidung)
 
@@ -71,8 +73,8 @@ Das Cockpit braucht je Tag einen Depotwert. Möglichkeiten: das Cockpit liest di
 | Phase | Inhalt | Stand |
 |---|---|---|
 | 0 | Hülle: Menüpunkt, Platzhalteransicht, Build und Repository | erledigt (0.2) |
-| 1 | **Probeabruf comdirect:** Knopf in der Depot-Ansicht, Bestand per FinTS holen und anzeigen, nichts speichern. Positionsmodell als Grundlage | **0.3** |
-| 2 | Auswertung der Probe: welche Felder liefert comdirect? Danach Speicherung (Positionen, Kurse mit Quelle und Datum), Tabelle mit Stück, Kurs, Wert und Prozentanteil, Kreis- oder Balkendiagramm | geplant |
+| 1 | **Probeabruf comdirect:** Knopf in der Depot-Ansicht, Bestand per FinTS holen und anzeigen, nichts speichern. Positionsmodell als Grundlage | erledigt (0.3 bis 0.6) |
+| 2 | Speicherung (Positionen, Kurse mit Quelle und Datum), Tabelle mit Stück, Kurs, Wert und Prozentanteil mit Balken, Summe, Liste der Stände | **0.7** (Probe in 0.6 erfolgreich) |
 | 3 | Interactive Brokers: Flex Query, Token lokal, Abruf, Abbildung auf Positionen | vorbereitet (Anleitung) |
 | 4 | Trade Republic: Import oder manuelle Eingabe | offen |
 | 5 | Verlauf, Historie bis Stichtag, Kurs-Nachholer (Stooq, Yahoo, EZB), Einbindung ins Cockpit | geplant |
@@ -83,9 +85,7 @@ Keine Orderausführung, keine Steuerberechnung (Vorabpauschale, Teilfreistellung
 
 ## Offene Fragen an den Nutzer
 
-1. Gibt es das comdirect-Depot schon als Konto in Hibiscus (Kontotyp Depot)? Sonst Depotnummer im Probeabruf eintragen.
-2. Wo stehen die heutigen händischen Depotwerte (Buchungen oder Salden auf einem Depotkonto, oder woanders)?
-3. Ab welchem Stichtag soll die Berechnung die händischen Werte ablösen?
-4. Wie viele Wertpapiere sind es ungefähr, und gibt es Sparpläne?
-5. Datenhaltung: Hibiscus-Datenbank (Tendenz) oder eigene Datei?
-6. Plugin-Lizenz: vorläufig "GPL v2" (passt zu Hibiscus und HBCI4Java), noch nicht endgültig festgelegt.
+1. Wo stehen die heutigen händischen Depotwerte (Buchungen oder Salden auf einem Depotkonto, oder woanders)?
+2. Ab welchem Stichtag soll die Berechnung die händischen Werte ablösen (spätestens nötig für die Cockpit-Zeile)?
+3. Wie viele Wertpapiere sind es ungefähr, und gibt es Sparpläne?
+4. Plugin-Lizenz: vorläufig "GPL v2" (passt zu Hibiscus und HBCI4Java), noch nicht endgültig festgelegt.

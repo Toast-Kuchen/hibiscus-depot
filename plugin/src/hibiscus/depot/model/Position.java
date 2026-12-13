@@ -37,6 +37,9 @@ public class Position
   /** Woher die Zeile stammt (z.B. "FinTS"). */
   private String quelle;
 
+  /** Anteil am Gesamtwert in Prozent; wird erst von {@link Auswertung} gesetzt, nicht von der Quelle. */
+  private BigDecimal anteil;
+
   /**
    * @return true, wenn die Quelle einen Kurs geliefert hat.
    */
@@ -183,5 +186,21 @@ public class Position
   public void setQuelle(String quelle)
   {
     this.quelle = quelle;
+  }
+
+  /**
+   * @return Anteil am Gesamtwert in Prozent oder null, wenn er nicht berechnet werden konnte.
+   */
+  public BigDecimal getAnteil()
+  {
+    return this.anteil;
+  }
+
+  /**
+   * @param anteil Anteil am Gesamtwert in Prozent.
+   */
+  public void setAnteil(BigDecimal anteil)
+  {
+    this.anteil = anteil;
   }
 }

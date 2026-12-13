@@ -6,6 +6,8 @@ Schwesterprojekt von [hibiscus-auswertung](https://github.com/Toast-Kuchen/hibis
 
 ## Stand
 
+Version 0.7: **Der Abruf wird jetzt gespeichert.** Der Knopf heißt **Abrufen und speichern**. Er holt den Bestand wie bisher per FinTS und legt ihn als *Stand* in der Hibiscus-Datenbank ab (eigene Tabellen `hibdepot_stand` und `hibdepot_position`, keine Umsätze). Ein zweiter Abruf am selben Tag ersetzt den Stand dieses Tages; ältere Tage bleiben erhalten. Liefert die Bank keine Position, wird nichts gespeichert. Die Ansicht zeigt die **Summe der Kurswerte** (nur bei einheitlicher Währung und vorhandenen Kurswerten), den **Anteil** jeder Position in Prozent mit kleinem Balken und eine zweite Karteikarte **Gespeicherte Stände**; ein Doppelklick dort lädt den Stand in die Positionstabelle. Beim Öffnen wird der neueste gespeicherte Stand gezeigt. Der Abruf läuft nur über den Knopf in dieser Ansicht, nicht über "Alle Konten abrufen". Ein fehlender Kurs wird nicht ersetzt: die Position erscheint ohne Kurswert und zählt in "Ohne Kurs".
+
 Version 0.6: Weicht die Adresse des Hibiscus-Kontos von der ab, unter der die Bank das Depot führt (comdirect: neunstellige Nummer und Unterkonto "Depot", Hibiscus-Konto kürzer und ohne Unterkonto), nimmt der Probeabruf die Angabe aus der Kontenliste der Bank, sofern dort genau ein Eintrag den Depotabruf erlaubt. Die Statuszeile nennt dann die verwendete Adresse (Nummer verdeckt). Neues Feld **Unterkonto** für den Fall, dass man Depotnummer und Unterkonto von Hand setzen will.
 
 Version 0.5: Neuer Knopf **Diagnose**. Er zeigt, welche Konten die Bank an Hibiscus gemeldet hat (Nummer und IBAN verdeckt bis auf führende Nullen und die letzten Stellen, dazu Länge, Unterkonto, Kontoart) und ob der Depotabruf (HKWPD) für das Konto erlaubt ist. Nach einem Fehler steht im Diagnosefeld, für welches Konto abgerufen wurde, und die Antwort der Bank in einer Zeile.
@@ -48,9 +50,9 @@ Wie bei hibiscus-auswertung: Jede Änderung auf `main` baut automatisch eine neu
 Aufbau:
 
 - `plugin/plugin.xml` Plugin-Beschreibung
-- `plugin/src/hibiscus/depot/` Java-Code (nur ASCII, Umlaute als `\uXXXX`), Pakete `model`, `kurse`, `io`, `gui`
+- `plugin/src/hibiscus/depot/` Java-Code (nur ASCII, Umlaute als `\uXXXX`), Pakete `model`, `store`, `kurse`, `io`, `gui`
 - `docs/` Konzept und Vorbereitung Interactive Brokers
-- `test/` Tests der Umwandlungslogik mit erfundenen Daten (`tools/run-tests.sh`)
+- `test/` Tests der Umwandlungslogik, der Auswertung und des Speichers (H2 im Speicher) mit erfundenen Daten (`tools/run-tests.sh`, braucht `JAMEICA_SRC` und `HIBISCUS_SRC`)
 - `tools/` Build- und Hilfsskripte
 
 ## Hinweise

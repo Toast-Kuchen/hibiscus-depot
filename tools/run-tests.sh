@@ -3,21 +3,34 @@
 #
 # Benoetigt:
 #   HIBISCUS_SRC  Ordner mit dem Quellcode von https://github.com/willuhn/hibiscus (fuer die HBCI4Java-Bibliothek)
+#   JAMEICA_SRC   Ordner mit dem Quellcode von https://github.com/willuhn/jameica (fuer die H2-Datenbank im Speichertest)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 : "${HIBISCUS_SRC:?HIBISCUS_SRC fehlt}"
+: "${JAMEICA_SRC:?JAMEICA_SRC fehlt}"
 
 CP="$(find "$HIBISCUS_SRC/lib" -name 'hbci4j-core*.jar' | head -n 1)"
 [ -n "$CP" ] || { echo "hbci4j-core*.jar nicht gefunden"; exit 1; }
 
+H2="$(find "$JAMEICA_SRC/lib" -name 'h2-*.jar' | head -n 1)"
+[ -n "$H2" ] || { echo "h2-*.jar nicht gefunden"; exit 1; }
+
 OUT="$ROOT/build/test-classes"
 rm -rf "$OUT"; mkdir -p "$OUT"
 
-javac -nowarn -encoding ISO-8859-1 --release 11 -cp "$CP" -d "$OUT" \
+javac -nowarn -encoding ISO-8859-1 --release 11 -cp "$CP:$H2" -d "$OUT" \
   "$ROOT/plugin/src/hibiscus/depot/model/Position.java" \
+  "$ROOT/plugin/src/hibiscus/depot/model/Auswertung.java" \
   "$ROOT/plugin/src/hibiscus/depot/io/ProbeErgebnis.java" \
   "$ROOT/plugin/src/hibiscus/depot/io/DepotListMapper.java" \
-  "$ROOT/test/hibiscus/depot/io/DepotListMapperTest.java"
+  "$ROOT/plugin/src/hibiscus/depot/store/SqlZugriff.java" \
+  "$ROOT/plugin/src/hibiscus/depot/store/StandInfo.java" \
+  "$ROOT/plugin/src/hibiscus/depot/store/DepotSpeicher.java" \
+  "$ROOT/test/hibiscus/depot/io/DepotListMapperTest.java" \
+  "$ROOT/test/hibiscus/depot/model/AuswertungTest.java" \
+  "$ROOT/test/hibiscus/depot/store/DepotSpeicherTest.java"
 
-java -cp "$OUT:$CP" hibiscus.depot.io.DepotListMapperTest
+java -cp "$OUT:$CP:$H2" hibiscus.depot.io.DepotListMapperTest
+java -cp "$OUT:$CP:$H2" hibiscus.depot.model.AuswertungTest
+java -cp "$OUT:$CP:$H2" hibiscus.depot.store.DepotSpeicherTest

@@ -9,6 +9,12 @@ import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
 
+import org.eclipse.swt.SWT;
+import org.eclipse.swt.layout.GridData;
+import org.eclipse.swt.widgets.Event;
+import org.eclipse.swt.widgets.Listener;
+import org.eclipse.swt.widgets.TabFolder;
+
 import de.willuhn.datasource.rmi.DBIterator;
 import de.willuhn.jameica.gui.AbstractView;
 import de.willuhn.jameica.gui.Action;
@@ -22,6 +28,7 @@ import de.willuhn.jameica.gui.parts.ButtonArea;
 import de.willuhn.jameica.gui.parts.TablePart;
 import de.willuhn.jameica.gui.util.Container;
 import de.willuhn.jameica.gui.util.SimpleContainer;
+import de.willuhn.jameica.gui.util.TabGroup;
 import de.willuhn.jameica.hbci.Settings;
 import de.willuhn.jameica.hbci.gui.filter.KontoFilter;
 import de.willuhn.jameica.hbci.gui.input.KontoInput;
@@ -42,11 +49,15 @@ import hibiscus.depot.io.DepotAbrufListener;
 import hibiscus.depot.io.DepotSyncJob;
 import hibiscus.depot.io.ProbeErgebnis;
 import hibiscus.depot.io.UpdDiagnose;
+import hibiscus.depot.model.Auswertung;
 import hibiscus.depot.model.Position;
+import hibiscus.depot.store.DepotSpeicher;
+import hibiscus.depot.store.HibiscusSql;
+import hibiscus.depot.store.StandInfo;
 
 /**
- * Depot-Ansicht, vorerst mit dem Probeabruf: holt den Depotbestand per FinTS und zeigt ihn nur an.
- * Es wird nichts gespeichert und es entstehen keine Umsaetze.
+ * Depot-Ansicht: holt den Depotbestand per FinTS, speichert ihn als Stand in der Hibiscus-Datenbank
+ * (eigene Tabellen, keine Umsaetze) und zeigt Summe, Anteile und die gespeicherten Staende.
  */
 public class DepotView extends AbstractView
 {
@@ -54,8 +65,12 @@ public class DepotView extends AbstractView
   private TextInput depotnummer = null;
   private TextInput unterkonto = null;
   private LabelInput status = null;
+  private LabelInput summe = null;
   private TablePart table = null;
+  private TablePart staende = null;
   private Button probe = null;
+  private DepotSpeicher speicher = null;
+  private String speicherFehler = null;
   private TextAreaInput diagnose = null;
   private volatile String abrufInfo = null;
 
@@ -69,18 +84,37 @@ public class DepotView extends AbstractView
   public void bind() throws Exception
   {
     this.closed = false;
-    GUI.getView().setTitle("Depot: Probeabruf");
+    GUI.getView().setTitle("Depot");
+
+    this.speicher = new DepotSpeicher(new HibiscusSql());
+    this.speicherFehler = null;
+    try
+    {
+      this.speicher.anlegen();
+    }
+    catch (Exception e)
+    {
+      Logger.error("hibiscus.depot: unable to prepare tables", e);
+      this.speicherFehler = e.getMessage();
+    }
 
     Container c = new SimpleContainer(getParent());
-    c.addHeadline("Probeabruf per FinTS");
-    c.addText("Holt den Bestand des gew\u00e4hlten Depots \u00fcber den Bankzugang von Hibiscus (gleiche PIN- und TAN-Abfrage wie sonst) "
-        + "und zeigt ihn unten an. Es wird nichts gespeichert und es entstehen keine Ums\u00e4tze. "
-        + "So sehen wir, welche Angaben deine Bank wirklich liefert, vor allem, ob ein Kurs dabei ist.", true);
+    c.addHeadline("Depot");
+    c.addText("Holt den Bestand des gew\u00e4hlten Depots \u00fcber den Bankzugang von Hibiscus (gleiche PIN- und TAN-Abfrage wie sonst), "
+        + "speichert ihn als Stand in der Hibiscus-Datenbank und zeigt Summe und Anteile. Es entstehen keine Ums\u00e4tze. "
+        + "Ein zweiter Abruf am selben Tag ersetzt den Stand dieses Tages.", true);
 
     boolean hatDepot = hatDepotkonto();
     this.konto = new KontoInput(preselect(), hatDepot ? DEPOT_ONLINE : KontoFilter.ONLINE);
     this.konto.setSupportGroups(false);
     this.konto.setRememberSelection("hibiscus.depot.probe");
+    this.konto.addListener(new Listener()
+    {
+      public void handleEvent(Event event)
+      {
+        ladeGespeichert();
+      }
+    });
     c.addLabelPair("Depotkonto", this.konto);
 
     this.depotnummer = new TextInput("");
@@ -92,8 +126,11 @@ public class DepotView extends AbstractView
     this.status = new LabelInput("");
     c.addLabelPair("Status", this.status);
 
+    this.summe = new LabelInput("");
+    c.addLabelPair("Summe der Kurswerte", this.summe);
+
     this.diagnose = new TextAreaInput("");
-    this.diagnose.setHeight(150);
+    this.diagnose.setHeight(90);
     c.addLabelPair("Diagnose", this.diagnose);
 
     ButtonArea buttons = new ButtonArea();
@@ -104,18 +141,20 @@ public class DepotView extends AbstractView
         zeigeDiagnose();
       }
     }, null, false, "dialog-information.png"));
-    this.probe = new Button("Probeabruf", new Action()
+    this.probe = new Button("Abrufen und speichern", new Action()
     {
       public void handleAction(Object context) throws ApplicationException
       {
-        startProbe();
+        startAbruf();
       }
     }, null, true, "view-refresh.png");
     buttons.addButton(this.probe);
     c.addButtonArea(buttons);
 
-    Container r = new SimpleContainer(getParent(), true);
-    r.addHeadline("Ergebnis");
+    TabFolder folder = new TabFolder(getParent(), SWT.NONE);
+    folder.setLayoutData(new GridData(GridData.FILL_BOTH));
+
+    TabGroup tabPositionen = new TabGroup(folder, "Positionen", true);
     this.table = new TablePart(new ArrayList<Position>(), null);
     this.table.setSummary(false);
     this.table.addColumn("ISIN", "isin");
@@ -125,17 +164,110 @@ public class DepotView extends AbstractView
     this.table.addColumn("Art", "bestandsart");
     this.table.addColumn("Kurs", "kurs", new ZahlFormatter(4));
     this.table.addColumn("Einheit", "kursEinheit");
-    this.table.addColumn("Kurszeit", "kursZeit", new DatumFormatter());
-    this.table.addColumn("Kursart", "kursArt");
     this.table.addColumn("Kurswert", "wert", new ZahlFormatter(2));
     this.table.addColumn("W\u00e4hrung", "wertWaehrung");
-    this.table.addColumn("Stichtag", "stichtag", new DatumFormatter());
-    r.addPart(this.table);
+    this.table.addColumn("Anteil", "anteil", new AnteilFormatter());
+    this.table.addColumn("Kurszeit", "kursZeit", new DatumFormatter());
+    this.table.addColumn("Kursart", "kursArt");
+    tabPositionen.addPart(this.table);
 
-    if (hatDepot)
-      setStatus("Noch kein Abruf.");
-    else
+    TabGroup tabStaende = new TabGroup(folder, "Gespeicherte St\u00e4nde", true);
+    this.staende = new TablePart(new ArrayList<StandInfo>(), new Action()
+    {
+      public void handleAction(Object context) throws ApplicationException
+      {
+        if (context instanceof StandInfo)
+          zeigeStand((StandInfo) context);
+      }
+    });
+    this.staende.setSummary(false);
+    this.staende.addColumn("Abgerufen", "abgerufen", new DatumFormatter());
+    this.staende.addColumn("Summe", "summe", new ZahlFormatter(2));
+    this.staende.addColumn("W\u00e4hrung", "waehrung");
+    this.staende.addColumn("Positionen", "anzahl");
+    this.staende.addColumn("Ohne Kurs", "ohneKurs");
+    this.staende.addColumn("Quelle", "quelle");
+    tabStaende.addPart(this.staende);
+
+    if (!hatDepot)
       setStatus("Kein Konto mit Kontoart Wertpapierdepot gefunden. In Hibiscus unter Konto-Details die Kontoart des Depots setzen.");
+    else if (this.speicherFehler != null)
+      setStatus("Der Speicher ist nicht verf\u00fcgbar, Abrufe werden nur angezeigt: " + this.speicherFehler);
+    else
+      ladeGespeichert();
+  }
+
+  /**
+   * Liest die gespeicherten Staende des gewaehlten Kontos und zeigt den neuesten.
+   */
+  private void ladeGespeichert()
+  {
+    if (this.closed || this.speicher == null || this.speicherFehler != null || this.table == null || this.staende == null)
+      return;
+    try
+    {
+      this.staende.removeAll();
+      this.table.removeAll();
+      this.summe.setValue("");
+      Konto k = (Konto) this.konto.getValue();
+      if (k == null)
+        return;
+      List<StandInfo> list = this.speicher.staende(kontoId(k));
+      for (StandInfo s : list)
+        this.staende.addItem(s);
+      if (list.size() == 0)
+      {
+        setStatus("Noch kein Stand gespeichert. Mit \"Abrufen und speichern\" holst du den ersten.");
+        return;
+      }
+      zeigeStand(list.get(0));
+    }
+    catch (Exception e)
+    {
+      Logger.error("hibiscus.depot: unable to load saved states", e);
+      setStatus("Die gespeicherten St\u00e4nde konnten nicht gelesen werden: " + e.getMessage());
+    }
+  }
+
+  /**
+   * Zeigt einen gespeicherten Stand in der Positionstabelle.
+   */
+  private void zeigeStand(StandInfo stand)
+  {
+    try
+    {
+      List<Position> list = this.speicher.positionen(stand);
+      Auswertung.setzeAnteile(list);
+      this.table.removeAll();
+      for (Position p : list)
+        this.table.addItem(p);
+      zeigeSumme(stand.getSumme(), stand.getWaehrung(), list);
+      DateFormat df = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT, Application.getConfig().getLocale());
+      int n = stand.getAnzahl();
+      String text = "Stand vom " + df.format(stand.getAbgerufen()) + ": " + n + " Position(en), Kurs vorhanden bei "
+          + (n - stand.getOhneKurs()) + " von " + n + ". Quelle: " + stand.getQuelle() + ".";
+      setStatus(text);
+    }
+    catch (Exception e)
+    {
+      Logger.error("hibiscus.depot: unable to show saved state", e);
+      setStatus("Der Stand konnte nicht angezeigt werden: " + e.getMessage());
+    }
+  }
+
+  private void zeigeSumme(BigDecimal sum, String waehrung, List<Position> list)
+  {
+    if (sum != null && waehrung != null)
+      this.summe.setValue(ZahlFormatter.zahl(sum, 2) + " " + waehrung);
+    else if (list.size() == 0)
+      this.summe.setValue("");
+    else
+      this.summe.setValue("keine Summe (Kurswerte fehlen oder die W\u00e4hrungen sind gemischt)");
+  }
+
+  private static int kontoId(Konto k) throws RemoteException
+  {
+    return Integer.parseInt(k.getID());
   }
 
   /**
@@ -289,9 +421,9 @@ public class DepotView extends AbstractView
   }
 
   /**
-   * Startet den Probeabruf ueber die Hibiscus-Synchronisierung.
+   * Startet den Abruf ueber die Hibiscus-Synchronisierung. Das Ergebnis wird gespeichert und angezeigt.
    */
-  private void startProbe() throws ApplicationException
+  private void startAbruf() throws ApplicationException
   {
     if (this.running)
       throw new ApplicationException("Der Abruf l\u00e4uft noch.");
@@ -347,7 +479,7 @@ public class DepotView extends AbstractView
       }
       String info = beschreibe(k, nummer, unter) + (hinweis != null ? " " + hinweis : "");
       this.abrufInfo = info;
-      Logger.info("hibiscus.depot: probe for " + info);
+      Logger.info("hibiscus.depot: fetch for " + info);
     }
     catch (RemoteException re)
     {
@@ -364,12 +496,13 @@ public class DepotView extends AbstractView
       job.setContext(SynchronizeJob.CTX_ENTITY, k);
       job.setContext(DepotSyncJob.CTX_DEPOTNUMMER, nummer);
       job.setContext(DepotSyncJob.CTX_UNTERKONTO, unter);
+      final int kontoId = kontoId(k);
       job.setContext(DepotSyncJob.CTX_LISTENER, new DepotAbrufListener()
       {
         public void abrufBeendet(ProbeErgebnis ergebnis)
         {
           resultDelivered = true;
-          zeigeErgebnis(ergebnis);
+          verarbeite(kontoId, ergebnis);
         }
       });
 
@@ -395,9 +528,9 @@ public class DepotView extends AbstractView
     catch (Exception e)
     {
       abgeschlossen();
-      Logger.error("hibiscus.depot: unable to start depot probe", e);
-      Application.getMessagingFactory().sendMessage(new StatusBarMessage("Der Probeabruf konnte nicht gestartet werden.", StatusBarMessage.TYPE_ERROR));
-      setStatus("Der Probeabruf konnte nicht gestartet werden: " + e.getMessage());
+      Logger.error("hibiscus.depot: unable to start depot fetch", e);
+      Application.getMessagingFactory().sendMessage(new StatusBarMessage("Der Depotabruf konnte nicht gestartet werden.", StatusBarMessage.TYPE_ERROR));
+      setStatus("Der Depotabruf konnte nicht gestartet werden: " + e.getMessage());
     }
   }
 
@@ -493,9 +626,41 @@ public class DepotView extends AbstractView
   }
 
   /**
+   * Verarbeitet das Ergebnis eines Abrufs. Wird aus dem Hintergrund aufgerufen. Gespeichert wird auch dann,
+   * wenn das Fenster inzwischen geschlossen wurde. Liefert die Bank keine Position, wird nichts gespeichert,
+   * damit ein guter Stand desselben Tages nicht durch einen leeren ersetzt wird.
+   */
+  private void verarbeite(int kontoId, ProbeErgebnis ergebnis)
+  {
+    StandInfo gespeichert = null;
+    String speicherProblem = null;
+    if (ergebnis.isOk() && ergebnis.getPositionen().size() > 0)
+    {
+      if (this.speicher == null || this.speicherFehler != null)
+      {
+        speicherProblem = "Der Speicher ist nicht verf\u00fcgbar" + (this.speicherFehler != null ? ": " + this.speicherFehler : ".");
+      }
+      else
+      {
+        try
+        {
+          Date bankZeit = ergebnis.getPositionen().get(0).getStichtag();
+          gespeichert = this.speicher.speichern(kontoId, new Date(), bankZeit, "FinTS", ergebnis.getPositionen());
+        }
+        catch (Exception e)
+        {
+          Logger.error("hibiscus.depot: unable to save state", e);
+          speicherProblem = e.getMessage();
+        }
+      }
+    }
+    zeigeErgebnis(ergebnis, gespeichert, speicherProblem);
+  }
+
+  /**
    * Zeigt das Ergebnis an. Wird aus dem Hintergrund aufgerufen.
    */
-  private void zeigeErgebnis(final ProbeErgebnis ergebnis)
+  private void zeigeErgebnis(final ProbeErgebnis ergebnis, final StandInfo gespeichert, final String speicherProblem)
   {
     if (this.closed)
       return;
@@ -509,7 +674,6 @@ public class DepotView extends AbstractView
             return;
           try
           {
-            table.removeAll();
             if (ergebnis.isAbgebrochen())
             {
               setStatus("Abgebrochen.");
@@ -517,21 +681,36 @@ public class DepotView extends AbstractView
             }
             if (!ergebnis.isOk())
             {
+              table.removeAll();
               String fehler = erklaere(ergebnis.getFehler()).replace("\r", " ").replace("\n", " | ");
               setStatus("Fehler: " + fehler);
               diagnose.setValue("Abruf f\u00fcr: " + abrufInfo + "\n\nAntwort der Bank: " + fehler
                   + "\n\nMit dem Knopf Diagnose siehst du, welche Konten die Bank gemeldet hat.");
               return;
             }
-            for (Position p : ergebnis.getPositionen())
-              table.addItem(p);
 
-            int n = ergebnis.getPositionen().size();
-            int ohne = ergebnis.getAnzahlOhneKurs();
-            String s = n + " Position(en) erhalten. Kurs vorhanden bei " + (n - ohne) + " von " + n + ".";
+            List<Position> list = ergebnis.getPositionen();
+            int n = list.size();
             if (n == 0)
-              s = "Die Bank hat keine Positionen geliefert.";
-            setStatus(s);
+            {
+              setStatus("Die Bank hat keine Positionen geliefert. Es wurde nichts gespeichert.");
+              return;
+            }
+
+            if (gespeichert != null)
+            {
+              ladeGespeichert();
+              setStatus("Gespeichert: " + n + " Position(en), Kurs vorhanden bei " + (n - ergebnis.getAnzahlOhneKurs()) + " von " + n + ".");
+              return;
+            }
+
+            // Nicht gespeichert: Ergebnis trotzdem zeigen, damit nichts verloren wirkt.
+            Auswertung.setzeAnteile(list);
+            table.removeAll();
+            for (Position p : list)
+              table.addItem(p);
+            zeigeSumme(Auswertung.summe(list), Auswertung.waehrung(list), list);
+            setStatus(n + " Position(en) erhalten, aber nicht gespeichert: " + speicherProblem);
           }
           catch (RemoteException re)
           {
@@ -563,10 +742,36 @@ public class DepotView extends AbstractView
     {
       if (!(o instanceof BigDecimal))
         return "";
+      return zahl((BigDecimal) o, this.digits);
+    }
+
+    /** Formatiert eine Zahl im Landesformat mit mindestens zwei (hoechstens digits) Nachkommastellen. */
+    static String zahl(BigDecimal b, int digits)
+    {
       NumberFormat nf = NumberFormat.getNumberInstance(Application.getConfig().getLocale());
-      nf.setMinimumFractionDigits(Math.min(2, this.digits));
-      nf.setMaximumFractionDigits(this.digits);
-      return nf.format(o);
+      nf.setMinimumFractionDigits(Math.min(2, digits));
+      nf.setMaximumFractionDigits(digits);
+      return nf.format(b);
+    }
+  }
+
+  /**
+   * Zeigt den Anteil in Prozent mit einem kleinen Balken aus Blockzeichen (ein Block je fuenf Prozent, gerundet).
+   */
+  private static class AnteilFormatter implements Formatter
+  {
+    public String format(Object o)
+    {
+      if (!(o instanceof BigDecimal))
+        return "";
+      BigDecimal p = (BigDecimal) o;
+      int blocks = Math.max(0, Math.min(20, p.divide(new BigDecimal(5), 0, java.math.RoundingMode.HALF_UP).intValue()));
+      StringBuilder sb = new StringBuilder(ZahlFormatter.zahl(p, 2)).append(" %");
+      if (blocks > 0)
+        sb.append("  ");
+      for (int i = 0; i < blocks; ++i)
+        sb.append('\u2588');
+      return sb.toString();
     }
   }
 

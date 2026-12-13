@@ -1,0 +1,201 @@
+package hibiscus.depot.store;
+
+import java.math.BigDecimal;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.ResultSetMetaData;
+import java.sql.Types;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+
+import hibiscus.depot.model.Auswertung;
+import hibiscus.depot.model.Position;
+
+/**
+ * Test des Speichers gegen eine H2-Datenbank im Speicher, mit erfundenen Daten.
+ */
+public class DepotSpeicherTest
+{
+  private static int fehler = 0;
+
+  private static void pruefe(String was, boolean ok)
+  {
+    if (!ok)
+    {
+      ++fehler;
+      System.out.println("FEHLER: " + was);
+    }
+  }
+
+  /** Datenbankzugriff ueber JDBC, wie ihn Hibiscus fuer das Plugin bereitstellt (Texte als Parameter, NULL als Types.NULL). */
+  private static class Jdbc implements SqlZugriff
+  {
+    private final Connection conn;
+
+    Jdbc(Connection conn)
+    {
+      this.conn = conn;
+    }
+
+    public void update(String sql, String... params) throws Exception
+    {
+      PreparedStatement ps = this.conn.prepareStatement(sql);
+      try
+      {
+        setze(ps, params);
+        ps.executeUpdate();
+        this.conn.commit();
+      }
+      finally
+      {
+        ps.close();
+      }
+    }
+
+    public List<Object[]> abfrage(String sql, String... params) throws Exception
+    {
+      PreparedStatement ps = this.conn.prepareStatement(sql);
+      try
+      {
+        setze(ps, params);
+        ResultSet rs = ps.executeQuery();
+        ResultSetMetaData md = rs.getMetaData();
+        List<Object[]> rows = new ArrayList<Object[]>();
+        while (rs.next())
+        {
+          Object[] row = new Object[md.getColumnCount()];
+          for (int i = 0; i < row.length; ++i)
+            row[i] = rs.getObject(i + 1);
+          rows.add(row);
+        }
+        return rows;
+      }
+      finally
+      {
+        ps.close();
+      }
+    }
+
+    private void setze(PreparedStatement ps, String[] params) throws Exception
+    {
+      for (int i = 0; i < params.length; ++i)
+      {
+        if (params[i] == null)
+          ps.setNull(i + 1, Types.NULL);
+        else
+          ps.setObject(i + 1, params[i]);
+      }
+    }
+  }
+
+  private static Position pos(String isin, String name, String stueck, String kurs, String wert, String waehrung, Date kursZeit)
+  {
+    Position p = new Position();
+    p.setIsin(isin);
+    p.setName(name);
+    p.setStueck(new BigDecimal(stueck));
+    p.setBestandsart("St\u00fcck");
+    if (kurs != null)
+    {
+      p.setKurs(new BigDecimal(kurs));
+      p.setKursEinheit("EUR");
+      p.setKursZeit(kursZeit);
+      p.setKursArt("Marktpreis, B\u00f6rse TEST");
+    }
+    if (wert != null)
+      p.setWert(new BigDecimal(wert));
+    p.setWertWaehrung(waehrung);
+    return p;
+  }
+
+  public static void main(String[] args) throws Exception
+  {
+    Class.forName("org.h2.Driver");
+    Connection conn = DriverManager.getConnection("jdbc:h2:mem:depottest;DB_CLOSE_DELAY=-1");
+    conn.setAutoCommit(false);
+    SqlZugriff db = new Jdbc(conn);
+    DepotSpeicher s = new DepotSpeicher(db);
+
+    SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
+    Date tag1 = f.parse("2030-03-04 10:15:00");
+    Date tag1spaet = f.parse("2030-03-04 18:30:00");
+    Date tag2 = f.parse("2030-03-05 09:00:00");
+    Date kursZeit = f.parse("2030-03-01 17:35:00");
+
+    s.anlegen();
+    s.anlegen(); // darf nicht scheitern
+
+    List<Position> list = new ArrayList<Position>();
+    list.add(pos("XX0000000001", "Beispiel Welt ETF", "10.500", "50.2500", "527.625", "EUR", kursZeit));
+    list.add(pos("XX0000000002", "Beispiel Aktie", "1", "75.9", "75.90", "EUR", kursZeit));
+    list.add(pos("XX0000000003", "Beispiel ohne Kurs", "5", null, null, null, null));
+
+    StandInfo st = s.speichern(7, tag1, f.parse("2030-03-04 00:10:00"), "FinTS", list);
+    pruefe("Summe", new BigDecimal("603.525").compareTo(st.getSumme()) == 0);
+    pruefe("Waehrung", "EUR".equals(st.getWaehrung()));
+    pruefe("Anzahl 3", st.getAnzahl() == 3);
+    pruefe("ohne Kurs 1", st.getOhneKurs() == 1);
+
+    List<StandInfo> staende = s.staende(7);
+    pruefe("ein Stand", staende.size() == 1);
+    StandInfo geladen = staende.get(0);
+    pruefe("Tag", "2030-03-04".equals(geladen.getTag()));
+    pruefe("abgerufen", tag1.equals(geladen.getAbgerufen()));
+    pruefe("Quelle", "FinTS".equals(geladen.getQuelle()));
+    pruefe("Summe geladen", new BigDecimal("603.525").compareTo(geladen.getSumme()) == 0);
+
+    List<Position> back = s.positionen(geladen);
+    pruefe("3 Positionen", back.size() == 3);
+    pruefe("Reihenfolge", "XX0000000001".equals(back.get(0).getIsin()) && "XX0000000003".equals(back.get(2).getIsin()));
+    pruefe("Stueck", new BigDecimal("10.5").compareTo(back.get(0).getStueck()) == 0);
+    pruefe("Kurs", new BigDecimal("50.25").compareTo(back.get(0).getKurs()) == 0);
+    pruefe("Kurszeit", kursZeit.equals(back.get(0).getKursZeit()));
+    pruefe("Umlaut Bestandsart", "St\u00fcck".equals(back.get(0).getBestandsart()));
+    pruefe("Kursart", "Marktpreis, B\u00f6rse TEST".equals(back.get(0).getKursArt()));
+    pruefe("ohne Kurs: Kurs leer", back.get(2).getKurs() == null && back.get(2).getWert() == null && back.get(2).getKursZeit() == null);
+    Auswertung.setzeAnteile(back);
+    pruefe("Anteil ETF", new BigDecimal("87.42").compareTo(back.get(0).getAnteil()) == 0);
+    pruefe("Anteil ohne Kurs leer", back.get(2).getAnteil() == null);
+
+    // Zweiter Abruf am selben Tag ersetzt den ersten
+    List<Position> list2 = new ArrayList<Position>();
+    list2.add(pos("XX0000000001", "Beispiel Welt ETF", "10.500", "51.0000", "535.50", "EUR", kursZeit));
+    StandInfo st2 = s.speichern(7, tag1spaet, null, "FinTS", list2);
+    pruefe("Summe 2", new BigDecimal("535.50").compareTo(st2.getSumme()) == 0);
+    staende = s.staende(7);
+    pruefe("weiter ein Stand", staende.size() == 1 && st2.getId().equals(staende.get(0).getId()));
+    pruefe("Bank-Zeit leer erlaubt", staende.get(0).getBankZeit() == null);
+    List<Object[]> alle = db.abfrage("select count(*) from hibdepot_position");
+    pruefe("alte Positionen entfernt", ((Number) alle.get(0)[0]).intValue() == 1);
+
+    // Anderer Tag: zweiter Stand, neuester zuerst
+    s.speichern(7, tag2, null, "FinTS", list2);
+    staende = s.staende(7);
+    pruefe("zwei Staende", staende.size() == 2);
+    pruefe("neuester zuerst", "2030-03-05".equals(staende.get(0).getTag()));
+    pruefe("neuester()", "2030-03-05".equals(s.neuester(7).getTag()));
+
+    // Anderes Konto bleibt unberuehrt
+    pruefe("anderes Konto leer", s.staende(8).size() == 0 && s.neuester(8) == null);
+
+    // Gemischte Waehrungen: keine Summe
+    List<Position> misch = new ArrayList<Position>();
+    misch.add(pos("XX0000000004", "A", "1", "10", "10.00", "EUR", kursZeit));
+    misch.add(pos("XX0000000005", "B", "1", "10", "10.00", "USD", kursZeit));
+    StandInfo sm = s.speichern(9, tag1, null, "FinTS", misch);
+    pruefe("gemischt: keine Summe", sm.getSumme() == null && sm.getWaehrung() == null);
+    pruefe("gemischt geladen: keine Summe", s.staende(9).get(0).getSumme() == null);
+
+    conn.close();
+    if (fehler > 0)
+    {
+      System.out.println(fehler + " Fehler in DepotSpeicherTest");
+      System.exit(1);
+    }
+    System.out.println("DepotSpeicherTest: alles in Ordnung");
+  }
+}
