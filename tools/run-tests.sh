@@ -21,6 +21,9 @@ rm -rf "$OUT"; mkdir -p "$OUT"
 
 javac -nowarn -encoding ISO-8859-1 --release 11 -cp "$CP:$H2" -d "$OUT" \
   "$ROOT/plugin/src/hibiscus/depot/model/Position.java" \
+  "$ROOT/plugin/src/hibiscus/depot/model/Anlageklasse.java" \
+  "$ROOT/plugin/src/hibiscus/depot/model/Klassen.java" \
+  "$ROOT/plugin/src/hibiscus/depot/model/Aufteilung.java" \
   "$ROOT/plugin/src/hibiscus/depot/model/Auswertung.java" \
   "$ROOT/plugin/src/hibiscus/depot/model/Umsatz.java" \
   "$ROOT/plugin/src/hibiscus/depot/model/Kurs.java" \
@@ -71,6 +74,7 @@ javac -nowarn -encoding ISO-8859-1 --release 11 -cp "$CP:$H2" -d "$OUT" \
   "$ROOT/test/hibiscus/depot/io/TradeRepublicLeserTest.java" \
   "$ROOT/test/hibiscus/depot/io/BitpandaLeserTest.java" \
   "$ROOT/test/hibiscus/depot/model/CsvRechnerTest.java" \
+  "$ROOT/test/hibiscus/depot/model/KlassenTest.java" \
   "$ROOT/test/hibiscus/depot/kurse/YahooQuelleTest.java" \
   "$ROOT/test/hibiscus/depot/kurse/KursAbrufTest.java" \
   "$ROOT/test/hibiscus/depot/store/DepotSpeicherTest.java"
@@ -91,3 +95,4 @@ java -cp "$OUT:$CP:$H2" hibiscus.depot.io.FlexAbrufTest
 java -cp "$OUT:$CP:$H2" hibiscus.depot.io.TradeRepublicLeserTest
 java -cp "$OUT:$CP:$H2" hibiscus.depot.io.BitpandaLeserTest
 java -cp "$OUT:$CP:$H2" hibiscus.depot.model.CsvRechnerTest
+java -cp "$OUT:$CP:$H2" hibiscus.depot.model.KlassenTest

@@ -26,19 +26,23 @@ public class Einstellungen
   }
 
   /**
-   * @return true, wenn die Platzhalter-Depots (Interactive Brokers, Trade Republic) schon einmal angelegt wurden. Dann
-   *         legt das Plugin sie nicht von selbst wieder an, auch wenn du sie entfernt hast.
+   * @return bis zu welcher Version die Platzhalter-Depots (1: Interactive Brokers und Trade Republic, 2: dazu Bitpanda) schon
+   *         einmal angelegt wurden. Was bis dahin angelegt war, legt das Plugin nicht von selbst wieder an, auch wenn du es
+   *         entfernt hast. 0: noch nie. Eine Installation, die nur das fruehere Merkmal "angelegt" kennt, zaehlt als Version 1.
    */
-  public static boolean platzhalterAngelegt()
+  public static int platzhalterVersion()
   {
-    return SETTINGS.getBoolean("platzhalter.angelegt", false);
+    int v = SETTINGS.getInt("platzhalter.version", -1);
+    if (v >= 0)
+      return v;
+    return SETTINGS.getBoolean("platzhalter.angelegt", false) ? 1 : 0;
   }
 
   /**
-   * @param ja true, wenn die Platzhalter angelegt wurden.
+   * @param version die Version der angelegten Platzhalter.
    */
-  public static void setPlatzhalterAngelegt(boolean ja)
+  public static void setPlatzhalterVersion(int version)
   {
-    SETTINGS.setAttribute("platzhalter.angelegt", ja);
+    SETTINGS.setAttribute("platzhalter.version", version);
   }
 }

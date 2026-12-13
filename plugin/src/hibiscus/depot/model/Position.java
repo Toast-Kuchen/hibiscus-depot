@@ -46,6 +46,12 @@ public class Position
   private BigDecimal einstandskurs;
   private String einstandEinheit;
 
+  /**
+   * Die Anlageklasse (Name aus {@link Anlageklasse#getName()}): vom Leser oder vom Rechner gesetzt, wenn die Quelle sie nennt; beim
+   * Laden aus dem Speicher die endgueltige Klasse (siehe {@link Klassen}). null heisst: noch nicht bestimmt.
+   */
+  private String klasse;
+
   /** Einstandswert, Gewinn und Gewinn in Prozent; werden erst von {@link Auswertung} berechnet, nicht von der Quelle. */
   private BigDecimal einstandswert;
   private BigDecimal gewinn;
@@ -57,6 +63,17 @@ public class Position
   public boolean hatKurs()
   {
     return this.kurs != null;
+  }
+
+  /** @return der Name der Anlageklasse oder null, wenn sie noch nicht bestimmt ist. */
+  public String getKlasse()
+  {
+    return this.klasse;
+  }
+
+  public void setKlasse(String klasse)
+  {
+    this.klasse = klasse;
   }
 
   public String getIsin()

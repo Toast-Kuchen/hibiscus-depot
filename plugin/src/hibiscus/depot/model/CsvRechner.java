@@ -17,7 +17,8 @@ import java.util.TreeSet;
 
 /**
  * Rechnet aus den Zeilen des CSV-Exports einer Bank (Trade Republic, Bitpanda) Bestand und Bargeld und bewertet sie: je Tag mit
- * einer Zeile ein Stand (Summe aus Papieren und Bargeld), und fuer den neuesten Tag zusaetzlich die Positionen.
+ * einer Zeile ein Stand (Summe aus Papieren und Bargeld) mit seinen Positionen (Papiere und Bargeld), damit sich der Verlauf je Papier
+ * und je Anlageklasse aufteilen laesst.
  *
  * Regeln:
  * - Bestand und Bargeld sind die Summe aller bekannten Zeilen bis zum Tag. Beginnt der Export nicht mit der
@@ -29,6 +30,8 @@ import java.util.TreeSet;
  *   bis zu diesem Tag und (b) dem letzten gespeicherten Kurs (zum Beispiel von Yahoo oder von Hand) bis zu diesem Tag; bei
  *   gleichem Tag gilt der gespeicherte. Die Herkunft und das Datum stehen in der Spalte Kursart. Nichts wird geschaetzt.
  * - Ein frueherer Tag, an dem ein Papier im Bestand keinen Kurs hat oder ein Bestand negativ waere, wird nicht gespeichert.
+ * - Anlageklasse: die Klasse der Bank (asset_class, Asset class); das Bargeld ist Bargeld. Bei Kryptowerten steht das Kuerzel hinter dem
+ *   Namen, zum Beispiel "Bitcoin (BTC)".
  * - Einstandskurs: Einstandswert (Betrag plus Gebuehr der Kaeufe; bei Zeilen mit eigenem Einstandswert, zum Beispiel Belohnungen, dieser
  *   Wert; sonst bei Einlieferungen Menge mal Kurs) durch Bestand, gleitender Durchschnitt; bei einem Verkauf sinkt der Einstandswert im
  *   Verhaeltnis. Nur in Euro.
@@ -51,6 +54,10 @@ public class CsvRechner
     String name;
     BigDecimal preis;
     String preisTag;
+    /** Klasse laut Export der Bank (zum Beispiel STOCK, CRYPTO) oder null. */
+    String klasse;
+    /** Kuerzel eines Kryptowerts (zum Beispiel BTC) oder null. */
+    String kuerzel;
   }
 
   private static class Preis
@@ -77,15 +84,44 @@ public class CsvRechner
     {
       if (b.getStueck() == null)
         continue;
-      String k;
-      if ("CRYPTO".equals(b.getKlasse()) && b.getSymbol() != null)
-        k = b.getSymbol().trim().toUpperCase(java.util.Locale.ROOT);
-      else
-        k = b.getSchluessel() != null ? b.getSchluessel() : b.getSymbol();
+      String k = papierSchluessel(b);
       if (k != null && k.length() > 0)
         m.put(b, k);
     }
     return m;
+  }
+
+  /**
+   * Der Schluessel des Papiers, auf das sich eine Zeile bezieht: bei Kryptowerten das Kuerzel in Grossbuchstaben, sonst die ISIN, sonst das Kuerzel.
+   * @param b die Zeile.
+   * @return der Schluessel oder null.
+   */
+  public static String papierSchluessel(CsvBuchung b)
+  {
+    if ("CRYPTO".equals(b.getKlasse()) && b.getSymbol() != null)
+      return b.getSymbol().trim().toUpperCase(java.util.Locale.ROOT);
+    return b.getSchluessel() != null ? b.getSchluessel() : b.getSymbol();
+  }
+
+  /**
+   * Die Klasse, die der Export der Bank einem Papier gibt.
+   * @param b die Zeile.
+   * @return die Klasse oder null, wenn die Zeile keine nennt oder nicht bekannt ist.
+   */
+  public static Anlageklasse klasseVon(CsvBuchung b)
+  {
+    return Anlageklasse.ausQuelle(b.getKlasse(), null);
+  }
+
+  /** Der Name mit dem Kuerzel dahinter, wenn der Name es noch nicht nennt: "Bitcoin" und BTC ergeben "Bitcoin (BTC)". */
+  private static String mitKuerzel(String name, String kuerzel)
+  {
+    if (name == null || kuerzel == null || kuerzel.length() == 0)
+      return name;
+    String n = name.trim();
+    if (n.equalsIgnoreCase(kuerzel) || n.toUpperCase(java.util.Locale.ROOT).endsWith("(" + kuerzel.toUpperCase(java.util.Locale.ROOT) + ")"))
+      return n;
+    return n + " (" + kuerzel + ")";
   }
 
   /**
@@ -200,6 +236,10 @@ public class CsvRechner
         }
         if (b.getName() != null)
           s.name = b.getName();
+        if (b.getKlasse() != null)
+          s.klasse = b.getKlasse();
+        if ("CRYPTO".equals(b.getKlasse()) && b.getSymbol() != null)
+          s.kuerzel = b.getSymbol().trim().toUpperCase(java.util.Locale.ROOT);
         if (b.getStueck().signum() > 0)
         {
           BigDecimal kosten;
@@ -260,7 +300,10 @@ public class CsvRechner
         Preis p = preis(quelle, e.getKey(), s, tag, gespeichert, anzeige, tagFormat);
         Position pos = new Position();
         pos.setIsin(e.getKey());
-        pos.setName(s.name != null ? s.name : e.getKey());
+        pos.setName(s.name != null ? mitKuerzel(s.name, s.kuerzel) : e.getKey());
+        Anlageklasse klasse = Anlageklasse.ausQuelle(s.klasse, null);
+        if (klasse != null)
+          pos.setKlasse(klasse.getName());
         pos.setStueck(s.menge);
         pos.setBestandsart("St\u00fcck");
         pos.setStichtag(stichtag);
@@ -288,28 +331,28 @@ public class CsvRechner
       }
       BigDecimal geld = bargeld.setScale(2, RoundingMode.HALF_UP);
       summe = summe.add(geld);
+      if (geld.abs().compareTo(CENT) >= 0)
+      {
+        Position r = new Position();
+        r.setName(quelle.getBargeldName());
+        r.setKlasse(Anlageklasse.BARGELD.getName());
+        r.setWert(geld);
+        r.setWertWaehrung("EUR");
+        r.setKursArt("aus den Ums\u00e4tzen gerechnet (" + quelle.getBargeldHerkunft() + ")");
+        r.setStichtag(stichtag);
+        r.setQuelle(QUELLE);
+        positionen.add(r);
+      }
       if (letzter)
       {
-        if (geld.abs().compareTo(CENT) >= 0)
-        {
-          Position r = new Position();
-          r.setName(quelle.getBargeldName());
-          r.setWert(geld);
-          r.setWertWaehrung("EUR");
-          r.setKursArt("aus den Ums\u00e4tzen gerechnet (" + quelle.getBargeldHerkunft() + ")");
-          r.setStichtag(stichtag);
-          r.setQuelle(QUELLE);
-          positionen.add(r);
-        }
         if (geld.signum() < 0)
           bericht.getHinweise().add("Das Bargeld w\u00e4re negativ (" + geld.toPlainString()
               + " EUR). Fehlen Ums\u00e4tze vor dem Beginn der Datei, zum Beispiel Einzahlungen?");
       }
       FlexBericht.Tag t = new FlexBericht.Tag(stichtag, summe, "EUR");
-      if (letzter)
-        t.getPositionen().addAll(positionen);
-      else if (!vollstaendig)
+      if (!letzter && !vollstaendig)
         continue;
+      t.getPositionen().addAll(positionen);
       bericht.getTage().add(t);
     }
 

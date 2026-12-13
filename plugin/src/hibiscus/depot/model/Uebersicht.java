@@ -3,8 +3,6 @@ package hibiscus.depot.model;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.Comparator;
 import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -214,8 +212,7 @@ public class Uebersicht
       for (Position p : ds.getPositionen())
       {
         alle.add(p);
-        String key = p.getIsin() != null && p.getIsin().trim().length() > 0 ? p.getIsin().trim()
-            : (p.getWkn() != null && p.getWkn().trim().length() > 0 ? "WKN " + p.getWkn().trim() : "Name " + p.getName());
+        String key = Klassen.schluessel(p);
         Sammler s = map.get(key);
         if (s == null)
         {
@@ -227,19 +224,8 @@ public class Uebersicht
     }
     for (Sammler s : map.values())
       u.papiere.add(s.ergebnis());
-    Collections.sort(u.papiere, new Comparator<Position>()
-    {
-      public int compare(Position a, Position b)
-      {
-        if (a.getWert() == null && b.getWert() == null)
-          return String.valueOf(a.getName()).compareToIgnoreCase(String.valueOf(b.getName()));
-        if (a.getWert() == null)
-          return 1;
-        if (b.getWert() == null)
-          return -1;
-        return b.getWert().compareTo(a.getWert());
-      }
-    });
+    // Nach Anlageklasse (Bargeld, ETFs, Aktien ...), darin nach Kurswert absteigend.
+    Klassen.sortiere(u.papiere);
     Auswertung.setzeAnteile(u.papiere);
     u.gewinn = Auswertung.gewinnSumme(alle);
     return u;
@@ -267,10 +253,13 @@ public class Uebersicht
         this.pos.setWkn(p.getWkn());
         this.pos.setName(p.getName());
         this.pos.setBestandsart(p.getBestandsart());
+        this.pos.setKlasse(p.getKlasse());
         this.erste = false;
       }
       else
       {
+        if (Klassen.klasseVon(this.pos).istUnbekannt() && !Klassen.klasseVon(p).istUnbekannt())
+          this.pos.setKlasse(p.getKlasse());
         if (this.pos.getWkn() == null)
           this.pos.setWkn(p.getWkn());
         if (this.pos.getBestandsart() != null && p.getBestandsart() != null && !this.pos.getBestandsart().equals(p.getBestandsart()))

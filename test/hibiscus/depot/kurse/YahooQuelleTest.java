@@ -60,6 +60,10 @@ public class YahooQuelleTest
         + "\"indicators\":{\"quote\":[{\"close\":[12.5,10.25,null,11.0,0]}]}}],\"error\":null}}";
     Kursquelle.Verlauf v = YahooQuelle.parseVerlauf(chart);
     pruefe("Symbol und Waehrung", "ABC.DE".equals(v.getSymbol()) && "EUR".equals(v.getWaehrung()));
+    pruefe("ohne instrumentType kein Typ", v.getTyp() == null);
+    String mitTyp = "{\"chart\":{\"result\":[{\"meta\":{\"symbol\":\"ABC.DE\",\"currency\":\"EUR\",\"instrumentType\":\"ETF\",\"gmtoffset\":7200},"
+        + "\"timestamp\":[1904022000],\"indicators\":{\"quote\":[{\"close\":[12.5]}]}}],\"error\":null}}";
+    pruefe("instrumentType wird gelesen", "ETF".equals(YahooQuelle.parseVerlauf(mitTyp).getTyp()));
     pruefe("drei Tage (Null und 0 fehlen)", v.getTage().size() == 3 && v.getKurse().size() == 3);
     pruefe("aufsteigend sortiert", F.format(v.getTage().get(0)).equals("2030-05-01") && F.format(v.getTage().get(1)).equals("2030-05-02")
         && F.format(v.getTage().get(2)).equals("2030-05-03"));

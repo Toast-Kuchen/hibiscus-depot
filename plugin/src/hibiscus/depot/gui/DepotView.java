@@ -66,6 +66,7 @@ import hibiscus.depot.model.Auswertung;
 import hibiscus.depot.model.Betrag;
 import hibiscus.depot.model.Depot;
 import hibiscus.depot.model.Entwicklung;
+import hibiscus.depot.model.Klassen;
 import hibiscus.depot.model.Papier;
 import hibiscus.depot.model.Position;
 import hibiscus.depot.model.CsvQuelle;
@@ -108,6 +109,8 @@ public class DepotView extends AbstractView
   /** Zahl der gespeicherten Staende des gewaehlten Depots nach dem letzten Laden. */
   private int anzahlStaende = 0;
   private EntwicklungListe entwicklung = null;
+  /** Der Stand, dessen Positionen die Tabelle gerade zeigt, oder null. */
+  private StandInfo gezeigterStand = null;
   private VerteilungTab verteilung = null;
   private int verteilungIndex = -1;
   private final Map<Integer, Runnable> hooks = new HashMap<Integer, Runnable>();
@@ -344,6 +347,7 @@ public class DepotView extends AbstractView
       // CSV-Depots (Trade Republic, Bitpanda): Bestand und Bargeld sind aus den Zeilen des Exports gerechnet, alles in Euro.
       this.table.addColumn("ISIN", "isin");
       this.table.addColumn("Bezeichnung", "name");
+      this.table.addColumn("Klasse", "klasse");
       this.table.addColumn("Bestand", "stueck", new ZahlFormatter(6));
       this.table.addColumn("Kurs", "kurs", new ZahlFormatter(4));
       this.table.addColumn("Kurswert", "wert", new ZahlFormatter(2));
@@ -361,6 +365,7 @@ public class DepotView extends AbstractView
     {
       // Interactive Brokers: Kurse in der Handelswaehrung, Werte in Euro umgerechnet; Einstandskurse kennt der Bericht nicht.
       this.table.addColumn("Bezeichnung", "name");
+      this.table.addColumn("Klasse", "klasse");
       this.table.addColumn("Bestand", "stueck", new ZahlFormatter(4));
       this.table.addColumn("Kurs", "kurs", new ZahlFormatter(4));
       this.table.addColumn("Kurs in", "kursEinheit");
@@ -374,6 +379,7 @@ public class DepotView extends AbstractView
       this.table.addColumn("ISIN", "isin");
       this.table.addColumn("WKN", "wkn");
       this.table.addColumn("Bezeichnung", "name");
+      this.table.addColumn("Klasse", "klasse");
       this.table.addColumn("Bestand", "stueck", new ZahlFormatter(4));
       this.table.addColumn("Art", "bestandsart");
       this.table.addColumn("Kurs", "kurs", new ZahlFormatter(4));
@@ -394,6 +400,15 @@ public class DepotView extends AbstractView
 
     TabGroup tabVerteilung = new TabGroup(folder, "Verteilung", true);
     this.verteilung = new VerteilungTab(this.speicher, true);
+    this.verteilung.setKlassenListener(new Runnable()
+    {
+      public void run()
+      {
+        // Die Klasse eines Papiers wurde von Hand geaendert: die Positionen des gezeigten Standes neu laden.
+        if (gezeigterStand != null)
+          zeigeStand(gezeigterStand);
+      }
+    });
     tabVerteilung.addPart(this.verteilung);
     this.verteilungIndex = folder.getItemCount() - 1;
     this.hooks.put(this.verteilungIndex, new Runnable()
@@ -563,7 +578,7 @@ public class DepotView extends AbstractView
 
   /**
    * Baut die Auswahl der Ansicht: "Alle Depots" zuerst, dann die Depots. Gleicht dabei die Depots mit den Depotkonten
-   * von Hibiscus ab und legt beim ersten Mal die Platzhalter fuer Interactive Brokers und Trade Republic an.
+   * von Hibiscus ab und legt beim ersten Mal die Platzhalter fuer Interactive Brokers, Trade Republic und Bitpanda an (neue Platzhalter spaeter einmalig dazu).
    */
   private List<Depot> depotAuswahl()
   {
@@ -575,10 +590,11 @@ public class DepotView extends AbstractView
     {
       this.speicher.depotsAbgleichen(fintsDepots());
       this.speicher.setAusgeblendet(deaktivierteKonten());
-      if (!Einstellungen.platzhalterAngelegt())
+      int platzhalterBisher = Einstellungen.platzhalterVersion();
+      if (platzhalterBisher < DepotSpeicher.PLATZHALTER_VERSION)
       {
-        this.speicher.platzhalterAnlegen();
-        Einstellungen.setPlatzhalterAngelegt(true);
+        this.speicher.platzhalterNachruesten(platzhalterBisher);
+        Einstellungen.setPlatzhalterVersion(DepotSpeicher.PLATZHALTER_VERSION);
       }
       items.addAll(this.speicher.depots());
     }
@@ -850,6 +866,7 @@ public class DepotView extends AbstractView
       setSumme("");
       setGewinnText("");
       this.anzahlStaende = 0;
+      this.gezeigterStand = null;
       this.verteilung.setze(new ArrayList<Position>());
       if (this.aktDepot == null)
         return;
@@ -887,9 +904,12 @@ public class DepotView extends AbstractView
    */
   private void zeigeStand(StandInfo stand)
   {
+    this.gezeigterStand = stand;
     try
     {
       List<Position> list = this.speicher.positionen(stand);
+      // Nach Anlageklasse (Bargeld, ETFs, Aktien ...), darin nach Kurswert
+      Klassen.sortiere(list);
       Auswertung.setzeAnteile(list);
       Auswertung.setzeEinstand(list);
       this.table.removeAll();

@@ -33,6 +33,7 @@ public class KursAbruf
   {
     private final String isin;
     private String symbol;
+    private String typ;
     private String fehler;
     private final List<Kurs> kurse = new ArrayList<Kurs>();
 
@@ -50,6 +51,12 @@ public class KursAbruf
     public String getSymbol()
     {
       return this.symbol;
+    }
+
+    /** @return der Typ des Papiers laut Kursquelle (Yahoo: EQUITY, ETF, CRYPTOCURRENCY ...) oder null, wenn sie keinen nennt. */
+    public String getTyp()
+    {
+      return this.typ;
     }
 
     /** @return die Fehlermeldung oder null, wenn Kurse da sind. */
@@ -164,6 +171,7 @@ public class KursAbruf
           continue;
         }
         erg.symbol = sym;
+        erg.typ = v.getTyp();
         for (int i = 0; i < v.getTage().size(); ++i)
         {
           Kurs k = new Kurs();
@@ -189,6 +197,7 @@ public class KursAbruf
       {
         erg.kurse.addAll(umrechnen(quelle, isin, fremdVerlauf, von, bis));
         erg.symbol = fremdSymbol;
+        erg.typ = fremdVerlauf.getTyp();
         return erg;
       }
       catch (IOException e)

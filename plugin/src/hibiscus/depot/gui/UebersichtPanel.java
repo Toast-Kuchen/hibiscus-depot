@@ -144,6 +144,7 @@ public class UebersichtPanel
     this.papierTabelle.addColumn("ISIN", "isin");
     this.papierTabelle.addColumn("WKN", "wkn");
     this.papierTabelle.addColumn("Bezeichnung", "name");
+    this.papierTabelle.addColumn("Klasse", "klasse");
     this.papierTabelle.addColumn("Bestand", "stueck", new DepotView.ZahlFormatter(4));
     this.papierTabelle.addColumn("Akt. Wert", "wert", new DepotView.ZahlFormatter(2));
     this.papierTabelle.addColumn("Anteil", "anteil", new DepotView.AnteilFormatter());
@@ -152,11 +153,20 @@ public class UebersichtPanel
     this.papierTabelle.addColumn("G/V in %", "gewinnProzent", new DepotView.ProzentFormatter());
     this.papierTabelle.addColumn("Depots", "depot");
     this.papierTabelle.addColumn("Kursart", "kursArt");
-    tabPapiere.addText("Papiere, die in mehreren Depots liegen, stehen einmal mit der Summe. Doppelklick zeigt den Kursverlauf des Papiers.", true);
+    tabPapiere.addText("Die Papiere sind nach Anlageklasse sortiert (Bargeld, ETFs/Fonds, Aktien, Anleihen, Krypto ...). Papiere, die in mehreren Depots liegen, stehen einmal mit der Summe. "
+        + "Doppelklick zeigt den Kursverlauf des Papiers.", true);
     tabPapiere.addPart(this.papierTabelle);
 
     TabGroup tabVerteilung = new TabGroup(this.folder, "Verteilung", true);
     this.verteilung = new VerteilungTab(speicher);
+    this.verteilung.setKlassenListener(new Runnable()
+    {
+      public void run()
+      {
+        // Die Klasse eines Papiers wurde von Hand geaendert: alles neu lesen.
+        aktualisiere();
+      }
+    });
     this.verteilung.setzeGesamtverlauf("Gesamtdepot \u2013 alle Depots (Euro)", new VerteilungTab.Gesamtverlauf()
     {
       public List<Entwicklung> liefere() throws Exception

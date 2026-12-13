@@ -86,6 +86,7 @@ public interface Kursquelle
   {
     private String symbol;
     private String waehrung;
+    private String typ;
     private final List<Date> tage = new ArrayList<Date>();
     private final List<BigDecimal> kurse = new ArrayList<BigDecimal>();
 
@@ -107,6 +108,17 @@ public interface Kursquelle
     public void setWaehrung(String waehrung)
     {
       this.waehrung = waehrung;
+    }
+
+    /** @return der Typ des Papiers laut Quelle (Yahoo: instrumentType, zum Beispiel EQUITY, ETF) oder null. */
+    public String getTyp()
+    {
+      return this.typ;
+    }
+
+    public void setTyp(String typ)
+    {
+      this.typ = typ;
     }
 
     public List<Date> getTage()

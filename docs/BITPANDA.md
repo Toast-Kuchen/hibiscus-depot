@@ -6,7 +6,7 @@ Stand: 13.12.2026, gebaut in Version 0.19. Das Depot „Bitpanda“ wird aus dem
 
 1. Bei Bitpanda den Handelsverlauf als CSV exportieren (Transaktionen/Verlauf, Format CSV).
 2. Im Plugin das Depot „Bitpanda“ wählen, Reiter *Import*, **CSV importieren …**, Datei wählen.
-3. Das Plugin rechnet aus den Zeilen Bestand und Guthaben und speichert je Tag mit Buchungen einen Stand, für den neuesten dazu die Positionen. Derselbe oder ein überlappender Export lässt sich beliebig oft importieren; Zeilen mit bekannter Transaktionskennung werden nicht doppelt gespeichert.
+3. Das Plugin rechnet aus den Zeilen Bestand und Guthaben und speichert je Tag mit Buchungen einen Stand samt Positionen (seit 0.20 für jeden Tag, bisher nur für den neuesten). Derselbe oder ein überlappender Export lässt sich beliebig oft importieren; Zeilen mit bekannter Transaktionskennung werden nicht doppelt gespeichert.
 
 ## Das Dateiformat
 
@@ -34,7 +34,7 @@ b-0002,2030-01-05T10:05:00Z,buy,incoming,60.00,EUR,0.6,AAA,100,EUR,Cryptocurrenc
 | `transfer` (auch Staking) | ändert den Bestand nicht; wird nur gezählt und gemeldet |
 | alles andere | wird nicht gewertet und mit Art und Anzahl gemeldet |
 
-Kryptowerte sind **Papiere wie alle anderen**: Bestand, Kurs, Wert, Einstandskurs und Anteil an der Verteilung.
+Kryptowerte sind **Papiere wie alle anderen**: Bestand, Kurs, Wert, Einstandskurs und Anteil an der Verteilung. Sie stehen in der Klasse *Krypto* (aus der Spalte `Asset class`) und tragen ihr Kürzel im Namen, zum Beispiel „Bitcoin (BTC)“.
 
 ## Annahmen, die du kennen solltest
 

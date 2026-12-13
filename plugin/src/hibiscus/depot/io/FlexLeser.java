@@ -25,6 +25,7 @@ import org.w3c.dom.Element;
 import org.w3c.dom.NodeList;
 import org.xml.sax.InputSource;
 
+import hibiscus.depot.model.Anlageklasse;
 import hibiscus.depot.model.FlexBericht;
 import hibiscus.depot.model.Position;
 
@@ -200,6 +201,7 @@ public class FlexLeser
         {
           Position r = new Position();
           r.setName(REST_NAME);
+          r.setKlasse(Anlageklasse.BARGELD.getName());
           r.setWert(rest);
           r.setWertWaehrung(basis);
           r.setKursArt("Rest aus dem Nettoverm\u00f6gen (Bargeld, Zinsen, Abgrenzungen)");
@@ -256,6 +258,10 @@ public class FlexLeser
       p.setIsin(isin.toUpperCase());
     p.setStueck(stueck);
     p.setBestandsart("St\u00fcck");
+    // Die Anlageklasse nur, wenn der Bericht sie nennt (die Attribute muessen in der Flex-Query angekreuzt sein).
+    Anlageklasse klasse = Anlageklasse.ausQuelle(attr(e, "assetCategory"), attr(e, "subCategory"));
+    if (klasse != null)
+      p.setKlasse(klasse.getName());
     String mark = attr(e, "markPrice");
     if (mark != null)
     {

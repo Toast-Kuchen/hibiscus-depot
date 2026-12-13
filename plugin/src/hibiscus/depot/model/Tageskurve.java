@@ -29,6 +29,7 @@ public class Tageskurve
   public static class Ergebnis
   {
     private final List<Punkt> punkte = new ArrayList<Punkt>();
+    private final Aufteilung aufteilung = new Aufteilung();
     private int tage = 0;
     private int tageOhneKurs = 0;
     private int tageNegativ = 0;
@@ -37,6 +38,12 @@ public class Tageskurve
     public List<Punkt> getPunkte()
     {
       return this.punkte;
+    }
+
+    /** @return die Aufteilung der berechneten Tage auf die Papiere (Wert je Papier und Klasse). */
+    public Aufteilung getAufteilung()
+    {
+      return this.aufteilung;
     }
 
     /** @return wie viele Tage geprueft wurden. */
@@ -97,6 +104,10 @@ public class Tageskurve
     if (von != null && lokal(von).isAfter(start))
       start = lokal(von);
     LocalDate ende = lokal(ankerTag);
+    // Die Klasse eines Papiers ist die, die der Anker (der letzte echte Abruf) kennt.
+    Map<String, Anlageklasse> klassen = new java.util.HashMap<String, Anlageklasse>();
+    for (Position a : anker)
+      klassen.put(Klassen.schluessel(a), Klassen.klasseVon(a));
     for (LocalDate tag = start; !tag.isAfter(ende); tag = tag.plusDays(1))
     {
       e.tage++;
@@ -127,6 +138,13 @@ public class Tageskurve
         continue;
       }
       e.punkte.add(new Punkt(datum(tag), summe));
+      e.aufteilung.leererTag(datum(tag));
+      for (Position p : pos)
+      {
+        String k = Klassen.schluessel(p);
+        Anlageklasse kl = klassen.get(k);
+        e.aufteilung.add(datum(tag), k, kl != null ? kl : Anlageklasse.UNBEKANNT, p.getWert());
+      }
     }
     return e;
   }

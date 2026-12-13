@@ -111,7 +111,13 @@ public class CsvRechnerTest
       FlexBericht.Tag t = tagVon(r, tage[i]);
       pruefe("Tag " + tage[i] + " vorhanden mit Summe " + summen[i] + ", ist " + (t == null ? "fehlt" : t.getNettovermoegen()), t != null && gleich(summen[i], t.getNettovermoegen()));
       pruefe("Waehrung EUR am " + tage[i], t != null && "EUR".equals(t.getWaehrung()));
-      pruefe("nur der neueste Tag hat Positionen: " + tage[i], t != null && (i == tage.length - 1) == (t.getPositionen().size() > 0));
+      BigDecimal posSumme = BigDecimal.ZERO;
+      if (t != null)
+      {
+        for (Position pp : t.getPositionen())
+          posSumme = posSumme.add(pp.getWert());
+      }
+      pruefe("jeder Tag hat Positionen, ihre Summe ist die Summe des Standes: " + tage[i], t != null && t.getPositionen().size() > 0 && posSumme.compareTo(t.getNettovermoegen()) == 0);
     }
     pruefe("keine Hinweise: " + r.getHinweise(), r.getHinweise().size() == 0);
 
@@ -124,7 +130,15 @@ public class CsvRechnerTest
     Position coin = position(neu, "AAA");
     pruefe("Krypto unter dem Code der Bank: Bestand 0.6, Kurs 120, Wert 72", coin != null && gleich("0.6", coin.getStueck()) && gleich("120.00", coin.getKurs()) && gleich("72.00", coin.getWert()));
     pruefe("Krypto: Einstandskurs 103.333333 (62 durch 0.6)", coin != null && gleich("103.333333", coin.getEinstandskurs()));
-    pruefe("Krypto: Name aus dem Export", coin != null && "Beispielcoin".equals(coin.getName()));
+    pruefe("Krypto: Name aus dem Export mit Kuerzel", coin != null && "Beispielcoin (AAA)".equals(coin.getName()));
+    pruefe("Krypto: Klasse Krypto", coin != null && Anlageklasse.KRYPTO.getName().equals(coin.getKlasse()));
+    FlexBericht.Tag frueh = tagVon(r, "2030-01-02");
+    pruefe("erster Tag: nur das Bargeld, Klasse Bargeld", frueh != null && frueh.getPositionen().size() == 1 && frueh.getPositionen().get(0).getIsin() == null
+        && Anlageklasse.BARGELD.getName().equals(frueh.getPositionen().get(0).getKlasse()));
+    FlexBericht.Tag mitte = tagVon(r, "2030-01-11");
+    Position coinMitte = position(mitte, "AAA");
+    pruefe("fruehe Tage kennen die Muenze mit Namen und Klasse", coinMitte != null && "Beispielcoin (AAA)".equals(coinMitte.getName())
+        && Anlageklasse.KRYPTO.getName().equals(coinMitte.getKlasse()));
     Position geld = bargeld(neu);
     pruefe("Bargeld 854.00 ohne ISIN", geld != null && gleich("854.00", geld.getWert()) && geld.getIsin() == null && "EUR".equals(geld.getWertWaehrung()));
     pruefe("Bargeld hat keinen Einstandskurs", geld != null && geld.getEinstandskurs() == null && geld.getStueck() == null);

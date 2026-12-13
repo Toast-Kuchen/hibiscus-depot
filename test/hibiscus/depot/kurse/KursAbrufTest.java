@@ -113,6 +113,25 @@ public class KursAbrufTest
         && "Test".equals(k0.getQuelle()) && k0.getKurs().compareTo(new BigDecimal("8.0")) == 0);
     pruefe("letzter Kurs ist der juengste", F.format(e.letzter().getTag()).equals("2030-05-03") && e.letzter().getKurs().compareTo(new BigDecimal("8.25")) == 0);
     pruefe("beide Symbole wurden abgefragt", q.abgefragt.size() == 2 && "AAA".equals(q.abgefragt.get(0)));
+    pruefe("ohne Typ der Quelle bleibt der Typ leer", e.getTyp() == null);
+    Attrappe qt = new Attrappe();
+    List<Kursquelle.Treffer> trt = new ArrayList<Kursquelle.Treffer>();
+    trt.add(new Kursquelle.Treffer("TTT.DE", "Xetra", "Beispiel"));
+    qt.treffer.put(ISIN, trt);
+    Kursquelle.Verlauf vt = verlauf("TTT.DE", "EUR", "2030-05-01", "8.0", "2030-05-02", "8.5");
+    vt.setTyp("EQUITY");
+    qt.verlaeufe.put("TTT.DE", vt);
+    pruefe("Typ der Quelle (EQUITY) kommt im Ergebnis an", "EQUITY".equals(KursAbruf.hole(qt, ISIN, null, von, bis).getTyp()));
+    Attrappe qf = new Attrappe();
+    List<Kursquelle.Treffer> trf = new ArrayList<Kursquelle.Treffer>();
+    trf.add(new Kursquelle.Treffer("FFF", "US", "Beispiel"));
+    qf.treffer.put(ISIN, trf);
+    Kursquelle.Verlauf vf = verlauf("FFF", "USD", "2030-05-01", "9.0");
+    vf.setTyp("CRYPTOCURRENCY");
+    qf.verlaeufe.put("FFF", vf);
+    qf.verlaeufe.put("EURUSD=X", verlauf("EURUSD=X", "USD", "2030-04-30", "2.0", "2030-05-01", "2.0", "2030-05-02", "2.0", "2030-05-03", "2.0"));
+    KursAbruf.Ergebnis ef = KursAbruf.hole(qf, ISIN, null, von, bis);
+    pruefe("Typ kommt auch bei umgerechneten Kursen an", ef.isOk() && "CRYPTOCURRENCY".equals(ef.getTyp()));
 
     // 2) nur Fremdwaehrung
     Attrappe q2 = new Attrappe();

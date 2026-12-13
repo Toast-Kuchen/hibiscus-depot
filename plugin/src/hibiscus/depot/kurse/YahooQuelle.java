@@ -201,6 +201,7 @@ public class YahooQuelle implements Kursquelle
     Verlauf v = new Verlauf();
     v.setSymbol(Json.text(Json.pfad(res, "meta", "symbol")));
     v.setWaehrung(Json.text(Json.pfad(res, "meta", "currency")));
+    v.setTyp(Json.text(Json.pfad(res, "meta", "instrumentType")));
     BigDecimal offset = Json.zahl(Json.pfad(res, "meta", "gmtoffset"));
     long gmt = offset != null ? offset.longValue() : 0L;
 

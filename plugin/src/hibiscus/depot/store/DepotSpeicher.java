@@ -10,11 +10,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import hibiscus.depot.model.Anlageklasse;
+import hibiscus.depot.model.Aufteilung;
 import hibiscus.depot.model.Auswertung;
 import hibiscus.depot.model.Depot;
 import hibiscus.depot.model.DepotStand;
 import hibiscus.depot.model.Entwicklung;
 import hibiscus.depot.model.FlexBericht;
+import hibiscus.depot.model.Klassen;
 import hibiscus.depot.model.Kurs;
 import hibiscus.depot.model.Papier;
 import hibiscus.depot.model.Position;
@@ -111,6 +114,7 @@ public class DepotSpeicher
         + "waehrung varchar(3), "
         + "einstand decimal(24,6), "
         + "einstand_einheit varchar(10), "
+        + "klasse varchar(30), "
         + "primary key (id))");
 
     // Tabellen aus fruehen Versionen haben die Spalten fuer den Einstandskurs noch nicht.
@@ -122,6 +126,15 @@ public class DepotSpeicher
     {
       this.sql.update("alter table hibdepot_position add column einstand decimal(24,6)");
       this.sql.update("alter table hibdepot_position add column einstand_einheit varchar(10)");
+    }
+    // Die Anlageklasse (Version 0.20) steht erst in neueren Tabellen.
+    try
+    {
+      this.sql.abfrage("select klasse from hibdepot_position where 1 = 0");
+    }
+    catch (Exception e)
+    {
+      this.sql.update("alter table hibdepot_position add column klasse varchar(30)");
     }
 
     this.sql.update("create table if not exists hibdepot_depot ("
@@ -168,6 +181,15 @@ public class DepotSpeicher
         + "erfasst varchar(19), "
         + "primary key (id))");
 
+    // Die Anlageklasse eines Papiers, vom Benutzer gewaehlt ("Manuell") oder von Yahoo gemeldet ("Yahoo"); je Papier und Quelle eine Zeile.
+    this.sql.update("create table if not exists hibdepot_klasse ("
+        + "id varchar(36) not null, "
+        + "schluessel varchar(255) not null, "
+        + "klasse varchar(30) not null, "
+        + "quelle varchar(10) not null, "
+        + "erfasst varchar(19), "
+        + "primary key (id))");
+
     // Die Zeilen der CSV-Exporte von Trade Republic und Bitpanda (nur, was fuer Bestand und Bargeld gebraucht wird; keine Namen oder IBAN von Gegenparteien).
     this.sql.update("create table if not exists hibdepot_csv_buchung ("
         + "id varchar(36) not null, "
@@ -195,6 +217,7 @@ public class DepotSpeicher
     index("hibdepot_stand_konto_tag", "hibdepot_stand", "konto_id, tag");
     index("hibdepot_position_stand", "hibdepot_position", "stand_id");
     index("hibdepot_csv_buchung_konto", "hibdepot_csv_buchung", "konto_id, transaktion");
+    index("hibdepot_klasse_schluessel", "hibdepot_klasse", "schluessel");
 
     // Trade Republic war bis Version 0.16 ein Platzhalter mit der Quelle "Manuell"; seit 0.19 wird es aus einer CSV-Datei befuellt.
     this.sql.update("update hibdepot_depot set quelle = ? where id = cast(? as int) and quelle = ?",
@@ -462,7 +485,7 @@ public class DepotSpeicher
   }
 
   /**
-   * Speichert die berechneten Tage eines CSV-Depots (Trade Republic, Bitpanda) als Staende der Quelle "CSV" (nur der neueste mit Positionen) und
+   * Speichert die berechneten Tage eines CSV-Depots (Trade Republic, Bitpanda) als Staende der Quelle "CSV" (jeder mit seinen Positionen) und
    * entfernt Staende der Quelle "CSV", die nach der neuen Rechnung nicht mehr vorkommen. Ein Stand von Hand oder ein Nachtrag
    * an einem anderen Tag bleibt. Ein Stand am selben Tag wird ersetzt.
    * @param depotId die Nummer des Depots.
@@ -560,12 +583,12 @@ public class DepotSpeicher
     for (Position p : positionen)
     {
       this.sql.update("insert into hibdepot_position (id,stand_id,nr,isin,wkn,name,stueck,bestandsart,kurs,kurs_einheit,kurs_zeit,kurs_art,wert,waehrung,"
-          + "einstand,einstand_einheit) "
+          + "einstand,einstand_einheit,klasse) "
           + "values (?, ?, cast(? as int), ?, ?, ?, cast(? as decimal(24,6)), ?, cast(? as decimal(24,6)), ?, ?, ?, cast(? as decimal(24,6)), ?, "
-          + "cast(? as decimal(24,6)), ?)",
+          + "cast(? as decimal(24,6)), ?, ?)",
           UUID.randomUUID().toString(), id, String.valueOf(nr++), p.getIsin(), p.getWkn(), p.getName(),
           zahl(p.getStueck()), p.getBestandsart(), zahl(p.getKurs()), p.getKursEinheit(), zeit(p.getKursZeit()),
-          p.getKursArt(), zahl(p.getWert()), p.getWertWaehrung(), zahl(p.getEinstandskurs()), p.getEinstandEinheit());
+          p.getKursArt(), zahl(p.getWert()), p.getWertWaehrung(), zahl(p.getEinstandskurs()), p.getEinstandEinheit(), p.getKlasse());
     }
 
     // Erst jetzt die frueheren Staende desselben Tages entfernen.
@@ -662,7 +685,7 @@ public class DepotSpeicher
   public List<Position> positionen(StandInfo stand) throws Exception
   {
     List<Object[]> rows = this.sql.abfrage("select isin,wkn,name,stueck,bestandsart,kurs,kurs_einheit,kurs_zeit,kurs_art,wert,waehrung,"
-        + "einstand,einstand_einheit from hibdepot_position where stand_id = ? order by nr", stand.getId());
+        + "einstand,einstand_einheit,klasse from hibdepot_position where stand_id = ? order by nr", stand.getId());
     List<Position> result = new ArrayList<Position>();
     for (Object[] r : rows)
     {
@@ -680,11 +703,118 @@ public class DepotSpeicher
       p.setWertWaehrung(text(r[10]));
       p.setEinstandskurs(zahl(r[11]));
       p.setEinstandEinheit(text(r[12]));
+      p.setKlasse(text(r[13]));
       p.setStichtag(stand.getBankZeit());
       p.setQuelle(stand.getQuelle());
       result.add(p);
     }
+    Klassen.setze(result, klassen());
     return result;
+  }
+
+  // ---------------------------------------------------------------- Anlageklassen
+
+  /** Quelle einer Zuordnung, die der Benutzer gewaehlt hat. */
+  public final static String KLASSE_MANUELL = "Manuell";
+  /** Quelle einer Zuordnung, die Yahoo gemeldet hat. */
+  public final static String KLASSE_YAHOO = "Yahoo";
+
+  /**
+   * Die gespeicherten Zuordnungen der Papiere zu Anlageklassen, je Schluessel des Papiers (siehe {@link Klassen#schluessel(Position)}):
+   * die Zuordnungen von Hand, die von Yahoo gemeldeten, und die Klassen, die die Zeilen der CSV-Exporte (Trade Republic, Bitpanda) nennen,
+   * damit auch Staende, die vor Version 0.20 gespeichert wurden, ihre Klasse haben. Von Hand gewaehlt gilt vor allem anderen, die Zeilen der
+   * Exporte gelten vor Yahoo.
+   * @return die Zuordnungen.
+   * @throws Exception
+   */
+  public Map<String, Klassen.Zuordnung> klassen() throws Exception
+  {
+    Map<String, Klassen.Zuordnung> map = new HashMap<String, Klassen.Zuordnung>();
+    for (Object[] r : this.sql.abfrage("select schluessel,klasse,quelle from hibdepot_klasse where quelle = ?", KLASSE_YAHOO))
+    {
+      Anlageklasse k = Anlageklasse.ausName(text(r[1]));
+      if (k != null)
+        map.put(text(r[0]), new Klassen.Zuordnung(k, false));
+    }
+    for (Object[] r : this.sql.abfrage("select distinct klasse,symbol,schluessel from hibdepot_csv_buchung where klasse is not null and stueck is not null"))
+    {
+      CsvBuchung b = new CsvBuchung();
+      b.setKlasse(text(r[0]));
+      b.setSymbol(text(r[1]));
+      b.setSchluessel(text(r[2]));
+      Anlageklasse k = CsvRechner.klasseVon(b);
+      String key = CsvRechner.papierSchluessel(b);
+      if (k != null && key != null && key.length() > 0)
+        map.put(key, new Klassen.Zuordnung(k, false));
+    }
+    for (Object[] r : this.sql.abfrage("select schluessel,klasse,quelle from hibdepot_klasse where quelle = ?", KLASSE_MANUELL))
+    {
+      Anlageklasse k = Anlageklasse.ausName(text(r[1]));
+      if (k != null)
+        map.put(text(r[0]), new Klassen.Zuordnung(k, true));
+    }
+    return map;
+  }
+
+  /**
+   * Merkt sich, dass der Benutzer ein Papier einer Klasse zugeordnet hat. Das gilt vor jeder anderen Quelle.
+   * @param schluessel der Schluessel des Papiers.
+   * @param klasse die Klasse; null hebt die Zuordnung von Hand auf, dann gilt wieder die automatische.
+   * @throws Exception
+   */
+  public void klasseManuellSpeichern(String schluessel, Anlageklasse klasse) throws Exception
+  {
+    this.sql.update("delete from hibdepot_klasse where schluessel = ? and quelle = ?", schluessel, KLASSE_MANUELL);
+    if (klasse != null)
+      this.sql.update("insert into hibdepot_klasse (id,schluessel,klasse,quelle,erfasst) values (?, ?, ?, ?, ?)",
+          UUID.randomUUID().toString(), schluessel, klasse.getName(), KLASSE_MANUELL, zeit(new Date()));
+  }
+
+  /**
+   * Merkt sich die Klasse, die Yahoo zu einem Papier meldet. Eine Zuordnung von Hand bleibt davon unberuehrt.
+   * @param schluessel der Schluessel des Papiers.
+   * @param klasse die Klasse.
+   * @throws Exception
+   */
+  public void klasseAutomatischSpeichern(String schluessel, Anlageklasse klasse) throws Exception
+  {
+    if (klasse == null)
+      return;
+    this.sql.update("delete from hibdepot_klasse where schluessel = ? and quelle = ?", schluessel, KLASSE_YAHOO);
+    this.sql.update("insert into hibdepot_klasse (id,schluessel,klasse,quelle,erfasst) values (?, ?, ?, ?, ?)",
+        UUID.randomUUID().toString(), schluessel, klasse.getName(), KLASSE_YAHOO, zeit(new Date()));
+  }
+
+  /**
+   * Wie sich der Wert des Depots an jedem gespeicherten Stand mit Positionen auf die Papiere verteilt (nur Werte in Euro).
+   * @param depotId die Nummer des Depots.
+   * @return die Aufteilung, nie null.
+   * @throws Exception
+   */
+  public Aufteilung aufteilung(int depotId) throws Exception
+  {
+    Aufteilung a = new Aufteilung();
+    Map<String, Klassen.Zuordnung> klassen = klassen();
+    SimpleDateFormat f = new SimpleDateFormat(TAG);
+    for (Object[] r : this.sql.abfrage("select s.tag,p.isin,p.wkn,p.name,p.wert,p.waehrung,p.klasse,p.kurs_einheit,p.bestandsart "
+        + "from hibdepot_position p, hibdepot_stand s where p.stand_id = s.id and s.konto_id = cast(? as int)", String.valueOf(depotId)))
+    {
+      Date tag = f.parse(text(r[0]));
+      if (!a.hat(tag))
+        a.leererTag(tag);
+      Position p = new Position();
+      p.setIsin(text(r[1]));
+      p.setWkn(text(r[2]));
+      p.setName(text(r[3]));
+      p.setWert(zahl(r[4]));
+      p.setWertWaehrung(text(r[5]));
+      p.setKlasse(text(r[6]));
+      p.setKursEinheit(text(r[7]));
+      p.setBestandsart(text(r[8]));
+      if (p.getWert() != null && "EUR".equals(p.getWertWaehrung()))
+        a.add(tag, Klassen.schluessel(p), Klassen.bestimme(p, klassen), p.getWert());
+    }
+    return a;
   }
 
   /**
@@ -1043,15 +1173,33 @@ public class DepotSpeicher
     }
   }
 
+  /** Die aktuelle Version der Platzhalter: 1 = Interactive Brokers und Trade Republic, 2 = dazu Bitpanda. */
+  public final static int PLATZHALTER_VERSION = 2;
+
   /**
    * Legt die Platzhalter fuer Interactive Brokers, Trade Republic und Bitpanda an, soweit sie fehlen.
    * @throws Exception
    */
   public void platzhalterAnlegen() throws Exception
   {
-    depotAnlegen(new Depot(Depot.ID_IBKR, "Interactive Brokers", "Interactive Brokers", Depot.QUELLE_FLEX, "EUR"));
-    depotAnlegen(new Depot(Depot.ID_TRADE_REPUBLIC, "Trade Republic", "Trade Republic", Depot.QUELLE_CSV, "EUR"));
-    depotAnlegen(new Depot(Depot.ID_BITPANDA, "Bitpanda", "Bitpanda", Depot.QUELLE_CSV, "EUR"));
+    platzhalterNachruesten(0);
+  }
+
+  /**
+   * Legt die Platzhalter an, die seit der Version {@code bisher} dazugekommen sind. Was bis dahin schon einmal angelegt war,
+   * kommt nicht wieder, auch wenn es entfernt wurde.
+   * @param bisher die Version der Platzhalter, die schon angelegt wurden (0: noch keine).
+   * @throws Exception
+   */
+  public void platzhalterNachruesten(int bisher) throws Exception
+  {
+    if (bisher < 1)
+    {
+      depotAnlegen(new Depot(Depot.ID_IBKR, "Interactive Brokers", "Interactive Brokers", Depot.QUELLE_FLEX, "EUR"));
+      depotAnlegen(new Depot(Depot.ID_TRADE_REPUBLIC, "Trade Republic", "Trade Republic", Depot.QUELLE_CSV, "EUR"));
+    }
+    if (bisher < 2)
+      depotAnlegen(new Depot(Depot.ID_BITPANDA, "Bitpanda", "Bitpanda", Depot.QUELLE_CSV, "EUR"));
   }
 
   /**
@@ -1113,7 +1261,7 @@ public class DepotSpeicher
    */
   public Entwicklung entwicklung(int depotId) throws Exception
   {
-    return Entwicklung.aus(tageskurve(depotId), Verlauf.staende(verlauf(depotId)));
+    return Entwicklung.aus(tageskurve(depotId), Verlauf.staende(verlauf(depotId)), aufteilung(depotId));
   }
 
   /**

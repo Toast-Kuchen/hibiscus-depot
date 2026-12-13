@@ -12,7 +12,11 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 
+import hibiscus.depot.model.Anlageklasse;
 import hibiscus.depot.model.Auswertung;
+import hibiscus.depot.model.Aufteilung;
+import hibiscus.depot.model.Entwicklung;
+import hibiscus.depot.model.Klassen;
 import hibiscus.depot.model.Depot;
 import hibiscus.depot.model.DepotStand;
 import hibiscus.depot.model.FlexBericht;
@@ -468,6 +472,20 @@ public class DepotSpeicherTest
     List<DepotStand> akt = sd.aktuelleStaende();
     pruefe("aktuelle Staende: je Depot einer", akt.size() == 5);
 
+    // Platzhalter nachruesten: eine Installation, die Interactive Brokers und Trade Republic schon kennt (Version 1), bekommt genau
+    // einmal Bitpanda dazu; was jemand entfernt hat, kommt nicht wieder
+    DepotSpeicher spl = new DepotSpeicher(new Jdbc(DriverManager.getConnection("jdbc:h2:mem:platznach;DB_CLOSE_DELAY=-1")));
+    spl.anlegen();
+    spl.platzhalterNachruesten(1);
+    pruefe("Nachruesten ab Version 1 legt nur Bitpanda an", spl.depots().size() == 1 && spl.depots().get(0).getId() == Depot.ID_BITPANDA
+        && "Bitpanda".equals(spl.depots().get(0).getName()) && spl.depots().get(0).isCsv());
+    spl.platzhalterNachruesten(DepotSpeicher.PLATZHALTER_VERSION);
+    pruefe("Nachruesten in der aktuellen Version legt nichts mehr an", spl.depots().size() == 1);
+    DepotSpeicher spn = new DepotSpeicher(new Jdbc(DriverManager.getConnection("jdbc:h2:mem:platzneu;DB_CLOSE_DELAY=-1")));
+    spn.anlegen();
+    spn.platzhalterNachruesten(0);
+    pruefe("Nachruesten ab 0 legt alle drei an", spn.depots().size() == 3);
+
     // deaktivierte Hibiscus-Konten: ihr Depot fehlt in Liste und Staenden, die Daten bleiben
     List<Integer> weg = new ArrayList<Integer>();
     weg.add(Integer.valueOf(11));
@@ -751,13 +769,90 @@ public class DepotSpeicherTest
         bargeldDa = true;
     }
     pruefe("TR: Bargeldzeile ohne ISIN gespeichert", bargeldDa);
-    pruefe("TR: fruehere Staende haben nur die Summe", sf.staende(Depot.ID_TRADE_REPUBLIC).get(1).getAnzahl() == 0
-        && new BigDecimal("1076.00").compareTo(sf.staende(Depot.ID_TRADE_REPUBLIC).get(1).getSumme()) == 0);
+    StandInfo trFrueher = sf.staende(Depot.ID_TRADE_REPUBLIC).get(1);
+    List<Position> trFruehPos = sf.positionen(trFrueher);
+    BigDecimal trFruehSumme = Auswertung.summe(trFruehPos);
+    pruefe("TR: auch fruehere Staende haben ihre Positionen (3, mit Bargeld), Summe stimmt", trFrueher.getAnzahl() == 3 && trFruehPos.size() == 3
+        && new BigDecimal("1076.00").compareTo(trFrueher.getSumme()) == 0 && trFruehSumme != null && trFruehSumme.compareTo(trFrueher.getSumme()) == 0);
+    boolean kryptoName = false;
+    boolean kryptoKlasse = false;
+    boolean bargeldKlasse = false;
+    for (Position pp : sf.positionen(trNeu))
+    {
+      if ("AAA".equals(pp.getIsin()))
+      {
+        kryptoName = "Beispielcoin (AAA)".equals(pp.getName());
+        kryptoKlasse = Anlageklasse.KRYPTO.getName().equals(pp.getKlasse());
+      }
+      if (pp.getIsin() == null)
+        bargeldKlasse = Anlageklasse.BARGELD.getName().equals(pp.getKlasse());
+    }
+    pruefe("TR: Name der Muenze mit Kuerzel, Klasse Krypto aus dem Export", kryptoName && kryptoKlasse);
+    pruefe("TR: Bargeldzeile hat die Klasse Bargeld", bargeldKlasse);
     pruefe("TR: Kuerzel des Kryptowerts als Yahoo-Symbol vorbelegt", "AAA-EUR".equals(sf.symbole("Yahoo").get("AAA")));
     sf.symbolSpeichern("AAA", "Yahoo", "AAA2-EUR");
     sf.csvNeuBewerten(Depot.ID_TRADE_REPUBLIC, f.parse("2030-02-01 13:00:00"));
     pruefe("TR: ein gewaehltes Symbol wird nicht ueberschrieben", "AAA2-EUR".equals(sf.symbole("Yahoo").get("AAA")));
     pruefe("TR: zweite Neubewertung am selben Tag ersetzt, nichts doppelt", sf.staende(Depot.ID_TRADE_REPUBLIC).size() == 8);
+
+    // Anlageklassen: aus dem Export, von Yahoo, von Hand
+    Map<String, Klassen.Zuordnung> kl0 = sf.klassen();
+    pruefe("Klassen: aus den Zeilen des Exports (Krypto), nicht von Hand", kl0.get("AAA") != null && kl0.get("AAA").getKlasse() == Anlageklasse.KRYPTO
+        && !kl0.get("AAA").istManuell());
+    sf.klasseAutomatischSpeichern("DE0000000042", Anlageklasse.AKTIE);
+    sf.klasseAutomatischSpeichern("DE0000000042", Anlageklasse.ETF);
+    pruefe("Klassen: Yahoo-Klasse gespeichert, die zweite ersetzt die erste", sf.klassen().get("DE0000000042").getKlasse() == Anlageklasse.ETF
+        && !sf.klassen().get("DE0000000042").istManuell()
+        && ((Number) jf.abfrage("select count(*) from hibdepot_klasse where schluessel = ?", "DE0000000042").get(0)[0]).intValue() == 1);
+    sf.klasseAutomatischSpeichern("DE0000000043", null);
+    pruefe("Klassen: eine leere Klasse wird nicht gespeichert", sf.klassen().get("DE0000000043") == null);
+    sf.klasseManuellSpeichern("AAA", Anlageklasse.ETF);
+    pruefe("Klassen: von Hand gewaehlt gilt vor dem Export", sf.klassen().get("AAA").istManuell() && sf.klassen().get("AAA").getKlasse() == Anlageklasse.ETF);
+    StandInfo trK = sf.neuesterAbruf(Depot.ID_TRADE_REPUBLIC);
+    String aaaKlasse = null;
+    for (Position pp : sf.positionen(trK))
+    {
+      if ("AAA".equals(pp.getIsin()))
+        aaaKlasse = pp.getKlasse();
+    }
+    pruefe("Klassen: die geladene Position hat die Klasse von Hand", Anlageklasse.ETF.getName().equals(aaaKlasse));
+    sf.klasseAutomatischSpeichern("AAA", Anlageklasse.AKTIE);
+    pruefe("Klassen: eine neue Klasse von Yahoo ueberschreibt die von Hand nicht", sf.klassen().get("AAA").getKlasse() == Anlageklasse.ETF && sf.klassen().get("AAA").istManuell());
+    Aufteilung trAuf = sf.aufteilung(Depot.ID_TRADE_REPUBLIC);
+    boolean aufKlasse = false;
+    for (Aufteilung.Teil tt : trAuf.teile(new SimpleDateFormat("yyyy-MM-dd").parse("2030-02-01")))
+    {
+      if ("AAA".equals(tt.getSchluessel()))
+        aufKlasse = tt.getKlasse() == Anlageklasse.ETF && new BigDecimal("72.00").compareTo(tt.getWert()) == 0;
+    }
+    pruefe("Aufteilung: AAA am neuesten Tag mit der Klasse von Hand und dem Wert 72", aufKlasse);
+    pruefe("Aufteilung: jeder gespeicherte Tag hat seine Aufteilung, ihre Summe ist die Summe des Standes", trAuf.anzahlTage() == 8 && Auswertung.summe(sf.positionen(trK)) != null
+        && Auswertung.summe(sf.positionen(trK)).compareTo(trAuf.summe(new SimpleDateFormat("yyyy-MM-dd").parse("2030-02-01"), null)) == 0);
+    boolean alleTageGleich = true;
+    for (StandInfo si : sf.staende(Depot.ID_TRADE_REPUBLIC))
+      alleTageGleich &= trAuf.summe(new SimpleDateFormat("yyyy-MM-dd").parse(si.getTag()), null).compareTo(si.getSumme()) == 0;
+    pruefe("Aufteilung: an jedem Tag Summe der Teile gleich Summe des Standes", alleTageGleich);
+    Entwicklung trEnt = sf.entwicklung(Depot.ID_TRADE_REPUBLIC);
+    Entwicklung.Gefiltert trAlle = trEnt.gefiltert(new java.util.function.Predicate<Aufteilung.Teil>()
+    {
+      public boolean test(Aufteilung.Teil x)
+      {
+        return true;
+      }
+    });
+    pruefe("Entwicklung: ohne Auswahl dieselben Punkte wie der Gesamtverlauf", trAlle.getOhneAufteilung() == 0 && trAlle.getPunkte().size() == trEnt.getPunkte().size());
+    Entwicklung.Gefiltert trOhneKrypto = trEnt.gefiltert(new java.util.function.Predicate<Aufteilung.Teil>()
+    {
+      public boolean test(Aufteilung.Teil x)
+      {
+        return !"AAA".equals(x.getSchluessel());
+      }
+    });
+    pruefe("Entwicklung: ohne AAA bleibt am neuesten Tag das Papier B (4) und das Bargeld", trOhneKrypto.getPunkte().size() == trEnt.getPunkte().size()
+        && trOhneKrypto.getPunkte().get(trOhneKrypto.getPunkte().size() - 1).getWert().compareTo(trEnt.getPunkte().get(trEnt.getPunkte().size() - 1).getWert()) < 0);
+    sf.klasseManuellSpeichern("AAA", null);
+    pruefe("Klassen: Zuordnung von Hand aufgehoben, es gilt wieder Krypto aus dem Export", sf.klassen().get("AAA").getKlasse() == Anlageklasse.KRYPTO
+        && !sf.klassen().get("AAA").istManuell());
 
     // Ein Tag spaeter: der Stand von gestern ist kein Zeilen-Tag und verschwindet, einer von Hand an anderem Tag bleibt
     sf.speichernHand(Depot.ID_TRADE_REPUBLIC, f.parse("2029-12-31 00:00:00"), new BigDecimal("500"));

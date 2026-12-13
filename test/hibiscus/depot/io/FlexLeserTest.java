@@ -95,6 +95,16 @@ public class FlexLeserTest
         && d("90").compareTo(p1.getEinstandskurs()) == 0 && "EUR".equals(p1.getEinstandEinheit()) && "St\u00fcck".equals(p1.getBestandsart()));
     pruefe("Quelle und Stichtag", "Flex".equals(p1.getQuelle()) && F.format(p1.getStichtag()).equals("20300305"));
 
+    pruefe("Klasse aus assetCategory: STK = Aktien, OPT = Optionen, Restzeile = Bargeld", "Aktien".equals(p1.getKlasse()) && "Aktien".equals(t2.getPositionen().get(1).getKlasse())
+        && "Optionen".equals(t2.getPositionen().get(2).getKlasse()) && "Bargeld".equals(t2.getPositionen().get(3).getKlasse()));
+    String ohneAttr = bericht(statement("U0000000", navs, pos("STK", "ZZA", "BEISPIEL", "XX0000000001", "EUR", "1", "20300305", "10", "100", "1000", "90", "1", "SUMMARY")
+        .replace(" assetCategory=\"STK\"", "")));
+    Position pOhne = FlexLeser.lies(ohneAttr).neuester().getPositionen().get(0);
+    pruefe("ohne assetCategory im Bericht bleibt die Klasse leer (nichts geraten)", pOhne.getKlasse() == null);
+    String mitSub = bericht(statement("U0000000", navs, pos("STK", "ZZA", "BEISPIEL", "XX0000000001", "EUR", "1", "20300305", "10", "100", "1000", "90", "1", "SUMMARY")
+        .replace(" assetCategory=\"STK\"", " assetCategory=\"STK\" subCategory=\"ETF\"")));
+    pruefe("subCategory ETF macht aus STK ETFs/Fonds", "ETFs/Fonds".equals(FlexLeser.lies(mitSub).neuester().getPositionen().get(0).getKlasse()));
+
     Position p2 = t2.getPositionen().get(1);
     pruefe("USD-Position in Euro umgerechnet (5000 mal 0,8)", d("4000").compareTo(p2.getWert()) == 0 && "EUR".equals(p2.getWertWaehrung()));
     pruefe("Kurs bleibt in USD", d("100").compareTo(p2.getKurs()) == 0 && "USD".equals(p2.getKursEinheit()));

@@ -29,6 +29,7 @@ import de.willuhn.util.ApplicationException;
 import hibiscus.depot.kurse.KursAbruf;
 import hibiscus.depot.kurse.Kursquelle;
 import hibiscus.depot.kurse.YahooQuelle;
+import hibiscus.depot.model.Anlageklasse;
 import hibiscus.depot.model.Kurs;
 import hibiscus.depot.model.Papier;
 import hibiscus.depot.store.DepotSpeicher;
@@ -392,6 +393,10 @@ public class KurseTab
                   speicher.symbolSpeichern(z.getIsin(), YahooQuelle.NAME, erg.getSymbol());
                   z.setSymbol(erg.getSymbol());
                 }
+                // Die Klasse, die Yahoo zum Symbol meldet, merken (eine Zuordnung von Hand bleibt unberuehrt).
+                Anlageklasse yk = Anlageklasse.ausYahoo(erg.getTyp());
+                if (yk != null && z.getIsin() != null && !z.getIsin().startsWith("~"))
+                  speicher.klasseAutomatischSpeichern(z.getIsin(), yk);
                 Kurs l = erg.letzter();
                 String letzter = "letzter Kurs " + zahl(l) + " " + l.getEinheit() + " vom "
                     + DateFormat.getDateInstance(DateFormat.MEDIUM, Application.getConfig().getLocale()).format(l.getTag());
