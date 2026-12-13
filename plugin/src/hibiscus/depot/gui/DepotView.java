@@ -15,6 +15,7 @@ import de.willuhn.jameica.gui.Action;
 import de.willuhn.jameica.gui.GUI;
 import de.willuhn.jameica.gui.formatter.Formatter;
 import de.willuhn.jameica.gui.input.LabelInput;
+import de.willuhn.jameica.gui.input.TextAreaInput;
 import de.willuhn.jameica.gui.input.TextInput;
 import de.willuhn.jameica.gui.parts.Button;
 import de.willuhn.jameica.gui.parts.ButtonArea;
@@ -40,6 +41,7 @@ import de.willuhn.util.ProgressMonitor;
 import hibiscus.depot.io.DepotAbrufListener;
 import hibiscus.depot.io.DepotSyncJob;
 import hibiscus.depot.io.ProbeErgebnis;
+import hibiscus.depot.io.UpdDiagnose;
 import hibiscus.depot.model.Position;
 
 /**
@@ -53,6 +55,8 @@ public class DepotView extends AbstractView
   private LabelInput status = null;
   private TablePart table = null;
   private Button probe = null;
+  private TextAreaInput diagnose = null;
+  private volatile String abrufInfo = null;
 
   private volatile boolean closed = false;
   private volatile boolean running = false;
@@ -84,7 +88,18 @@ public class DepotView extends AbstractView
     this.status = new LabelInput("");
     c.addLabelPair("Status", this.status);
 
+    this.diagnose = new TextAreaInput("");
+    this.diagnose.setHeight(150);
+    c.addLabelPair("Diagnose", this.diagnose);
+
     ButtonArea buttons = new ButtonArea();
+    buttons.addButton(new Button("Diagnose", new Action()
+    {
+      public void handleAction(Object context) throws ApplicationException
+      {
+        zeigeDiagnose();
+      }
+    }, null, false, "dialog-information.png"));
     this.probe = new Button("Probeabruf", new Action()
     {
       public void handleAction(Object context) throws ApplicationException
@@ -236,6 +251,27 @@ public class DepotView extends AbstractView
   }
 
   /**
+   * Zeigt die Kontenliste, die die Bank an Hibiscus gemeldet hat.
+   */
+  private void zeigeDiagnose() throws ApplicationException
+  {
+    Konto k = (Konto) this.konto.getValue();
+    if (k == null)
+      throw new ApplicationException("Bitte w\u00e4hle ein Depotkonto aus.");
+    try
+    {
+      String nummer = (String) this.depotnummer.getValue();
+      String text = "Gew\u00e4hlt: " + beschreibe(k, nummer) + "\n\n" + UpdDiagnose.lese(k);
+      this.diagnose.setValue(text);
+    }
+    catch (RemoteException re)
+    {
+      Logger.error("hibiscus.depot: diagnose failed", re);
+      throw new ApplicationException("Die Diagnose konnte nicht erstellt werden: " + re.getMessage());
+    }
+  }
+
+  /**
    * Startet den Probeabruf ueber die Hibiscus-Synchronisierung.
    */
   private void startProbe() throws ApplicationException
@@ -259,6 +295,7 @@ public class DepotView extends AbstractView
             + "W\u00e4hle das Depotkonto oder trage die Depotnummer ein.");
       }
       String info = beschreibe(k, nummer);
+      this.abrufInfo = info;
       Logger.info("hibiscus.depot: probe for " + info);
     }
     catch (RemoteException re)
@@ -427,7 +464,10 @@ public class DepotView extends AbstractView
             }
             if (!ergebnis.isOk())
             {
-              setStatus("Fehler: " + erklaere(ergebnis.getFehler()));
+              String fehler = erklaere(ergebnis.getFehler()).replace("\r", " ").replace("\n", " | ");
+              setStatus("Fehler: " + fehler);
+              diagnose.setValue("Abruf f\u00fcr: " + abrufInfo + "\n\nAntwort der Bank: " + fehler
+                  + "\n\nMit dem Knopf Diagnose siehst du, welche Konten die Bank gemeldet hat.");
               return;
             }
             for (Position p : ergebnis.getPositionen())

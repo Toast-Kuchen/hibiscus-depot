@@ -6,6 +6,8 @@ Schwesterprojekt von [hibiscus-auswertung](https://github.com/Toast-Kuchen/hibis
 
 ## Stand
 
+Version 0.5: Neuer Knopf **Diagnose**. Er zeigt, welche Konten die Bank an Hibiscus gemeldet hat (Nummer und IBAN verdeckt bis auf führende Nullen und die letzten Stellen, dazu Länge, Unterkonto, Kontoart) und ob der Depotabruf (HKWPD) für das Konto erlaubt ist. Nach einem Fehler steht im Diagnosefeld, für welches Konto abgerufen wurde, und die Antwort der Bank in einer Zeile.
+
 Version 0.4: Das Auswahlfeld zeigt nur Konten mit Kontoart Wertpapierdepot oder Fonds-Depot (wie der Depot-Viewer); fehlt so ein Konto, steht ein Hinweis da. Beim Start zeigt die Statuszeile, für welches Konto abgerufen wird (Art, Nummer verdeckt bis auf die letzten drei Stellen, Unterkonto). Ein als Giro- oder Sparkonto eingetragenes Konto wird nicht abgerufen, außer die Depotnummer ist eingetragen. Bei Bankmeldungen wie 9380 steht ein Hinweis dabei.
 
 Version 0.3: **Probeabruf für comdirect.** Der Eintrag **Depot** im Navigationsbaum zeigt jetzt Auswahl des Depotkontos, einen Knopf **Probeabruf** und darunter die Ergebnistabelle. Der Abruf holt den Depotbestand per FinTS über den Bankzugang von Hibiscus (gleiche PIN- und TAN-Abfrage wie sonst) und zeigt ihn nur an. **Es wird nichts gespeichert, es entstehen keine Umsätze.** So sehen wir, welche Angaben die Bank liefert, vor allem, ob ein Kurs dabei ist.
