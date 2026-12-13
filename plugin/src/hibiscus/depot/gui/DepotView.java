@@ -68,6 +68,7 @@ import hibiscus.depot.model.Depot;
 import hibiscus.depot.model.Entwicklung;
 import hibiscus.depot.model.Papier;
 import hibiscus.depot.model.Position;
+import hibiscus.depot.model.CsvQuelle;
 import hibiscus.depot.store.DepotSpeicher;
 import hibiscus.depot.store.HibiscusSql;
 import hibiscus.depot.store.StandInfo;
@@ -87,9 +88,25 @@ public class DepotView extends AbstractView
   private UebersichtPanel uebersicht = null;
   private PlatzhalterPanel platzhalter = null;
   private FlexPanel flex = null;
+  private CsvPanel csv = null;
+  /** Die Arten der Depotseite; sie haben je andere Reiter. */
+  private enum Seite
+  {
+    /** Bankabruf: Positionen, Verteilung, Gespeicherte Staende, Nachtrag, Kurse, Import. */
+    BANK,
+    /** Interactive Brokers: Positionen, Verteilung, Gespeicherte Staende, Zugang. */
+    FLEX,
+    /** CSV-Datei der Bank (Trade Republic): Positionen, Verteilung, Gespeicherte Staende, Kurse, Import. */
+    CSV
+  }
+
+  /** Die Art, fuer die die Depotseite gerade aufgebaut ist. */
+  private Seite seite = Seite.BANK;
   /** true, solange die Depotseite fuer das Depot bei Interactive Brokers aufgebaut ist (andere Reiter als beim Bankabruf). */
   private boolean seiteFlex = false;
   private int zugangIndex = -1;
+  /** Zahl der gespeicherten Staende des gewaehlten Depots nach dem letzten Laden. */
+  private int anzahlStaende = 0;
   private EntwicklungListe entwicklung = null;
   private VerteilungTab verteilung = null;
   private int verteilungIndex = -1;
@@ -207,6 +224,34 @@ public class DepotView extends AbstractView
       }
     });
 
+    this.csv = new CsvPanel(this.speicherFehler == null ? this.speicher : null, new FlexPanel.Anzeige()
+    {
+      public void status(String text)
+      {
+        if (!closed && seite == Seite.CSV)
+          setStatus(text);
+      }
+
+      public void laeuft(boolean an)
+      {
+        try
+        {
+          if (!closed && seite == Seite.CSV && probe != null)
+            probe.setEnabled(!an && speicherFehler == null);
+        }
+        catch (Throwable ignore)
+        {
+          // Seite ist schon weg.
+        }
+      }
+
+      public void neuLaden()
+      {
+        if (!closed && seite == Seite.CSV && aktDepot != null && aktDepot.isCsv())
+          ladeGespeichert();
+      }
+    });
+
     this.panelDepot = new Composite(getParent(), SWT.NONE);
     GridLayout gl = new GridLayout(1, false);
     gl.marginWidth = 0;
@@ -214,7 +259,7 @@ public class DepotView extends AbstractView
     this.panelDepot.setLayout(gl);
     this.panelDepot.setLayoutData(new GridData(GridData.FILL_BOTH));
 
-    baueDepotSeite(false);
+    baueDepotSeite(Seite.BANK);
 
     waehleDepot(ALLE);
   }
@@ -222,11 +267,13 @@ public class DepotView extends AbstractView
   /**
    * Baut den Inhalt der Depotseite auf und ersetzt dabei den bisherigen. Die Seite hat je nach Depot andere Reiter: beim
    * Bankabruf Positionen, Verteilung, Gespeicherte Staende, Nachtrag, Kurse und Import; bei Interactive Brokers Positionen,
-   * Verteilung, Gespeicherte Staende und Zugang.
-   * @param flexSeite true fuer das Depot bei Interactive Brokers.
+   * Verteilung, Gespeicherte Staende und Zugang; bei Trade Republic Positionen, Verteilung, Gespeicherte Staende, Kurse und Import.
+   * @param art die Art der Seite.
    */
-  private void baueDepotSeite(boolean flexSeite)
+  private void baueDepotSeite(Seite art)
   {
+    final boolean flexSeite = art == Seite.FLEX;
+    final boolean csvSeite = art == Seite.CSV;
     for (Control c : this.panelDepot.getChildren())
       c.dispose();
     this.hooks.clear();
@@ -239,20 +286,23 @@ public class DepotView extends AbstractView
     this.saldoBox = null;
     this.diagnose = null;
     this.zugangIndex = -1;
+    this.seite = art;
     this.seiteFlex = flexSeite;
 
     Container top = new SimpleContainer(this.panelDepot);
     ButtonArea buttons = new ButtonArea();
-    this.probe = new Button("Abrufen und speichern", new Action()
+    this.probe = new Button(csvSeite ? "CSV importieren ..." : "Abrufen und speichern", new Action()
     {
       public void handleAction(Object context) throws ApplicationException
       {
-        if (seiteFlex)
+        if (seite == Seite.CSV)
+          csv.importieren();
+        else if (seite == Seite.FLEX)
           flex.abrufen(null, null);
         else
           startAbruf();
       }
-    }, null, true, "view-refresh.png");
+    }, null, true, csvSeite ? "document-open.png" : "view-refresh.png");
     buttons.addButton(this.probe);
     top.addButtonArea(buttons);
 
@@ -289,7 +339,25 @@ public class DepotView extends AbstractView
       }
     });
     this.table.setSummary(false);
-    if (flexSeite)
+    if (csvSeite)
+    {
+      // CSV-Depots (Trade Republic, Bitpanda): Bestand und Bargeld sind aus den Zeilen des Exports gerechnet, alles in Euro.
+      this.table.addColumn("ISIN", "isin");
+      this.table.addColumn("Bezeichnung", "name");
+      this.table.addColumn("Bestand", "stueck", new ZahlFormatter(6));
+      this.table.addColumn("Kurs", "kurs", new ZahlFormatter(4));
+      this.table.addColumn("Kurswert", "wert", new ZahlFormatter(2));
+      this.table.addColumn("Einstandskurs", "einstandskurs", new ZahlFormatter(4));
+      this.table.addColumn("Einstandswert", "einstandswert", new ZahlFormatter(2));
+      this.table.addColumn("Gewinn/Verlust", "gewinn", new ZahlFormatter(2));
+      this.table.addColumn("G/V in %", "gewinnProzent", new ProzentFormatter());
+      this.table.addColumn("Anteil", "anteil", new AnteilFormatter());
+      this.table.addColumn("Kurszeit", "kursZeit", new DatumFormatter());
+      this.table.addColumn("Hinweis", "kursArt");
+      tabPositionen.addText("Bestand und Bargeld sind aus den importierten Zeilen gerechnet, Werte in Euro. Der Einstandskurs ist der Durchschnitt der K\u00e4ufe samt Geb\u00fchren. "
+          + "Die Spalte Hinweis sagt, woher der Kurs kommt. Doppelklick auf eine Position zeigt ihren Kursverlauf.", true);
+    }
+    else if (flexSeite)
     {
       // Interactive Brokers: Kurse in der Handelswaehrung, Werte in Euro umgerechnet; Einstandskurse kennt der Bericht nicht.
       this.table.addColumn("Bezeichnung", "name");
@@ -393,6 +461,35 @@ public class DepotView extends AbstractView
       tabZugang.addPart(this.flex);
       this.zugangIndex = folder.getItemCount() - 1;
     }
+    else if (csvSeite)
+    {
+      this.kurse = new KurseTab(folder, this.speicher, new java.util.function.Supplier<Integer>()
+      {
+        public Integer get()
+        {
+          return aktDepot != null ? Integer.valueOf(aktDepot.getId()) : null;
+        }
+      }, new Runnable()
+      {
+        public void run()
+        {
+          // Neue Kurse: den Bestand damit neu bewerten.
+          try
+          {
+            if (csv != null && !csv.laeuft())
+              csv.neuBewerten();
+          }
+          catch (ApplicationException e)
+          {
+            setStatus(e.getMessage());
+          }
+        }
+      });
+
+      TabGroup tabImport = new TabGroup(folder, "Import", true);
+      tabImport.addPart(this.csv);
+      this.zugangIndex = folder.getItemCount() - 1;
+    }
     else
     {
       this.nachtrag = new NachtragTab(folder, this.speicher, new java.util.function.Supplier<Konto>()
@@ -415,7 +512,7 @@ public class DepotView extends AbstractView
         {
           try
           {
-            return aktKonto != null ? Integer.valueOf(Integer.parseInt(aktKonto.getID())) : null;
+            return aktKonto != null ? Integer.valueOf(kontoId(aktKonto)) : null;
           }
           catch (Exception e)
           {
@@ -613,8 +710,8 @@ public class DepotView extends AbstractView
       this.verteilung.zuruecksetzen();
     if (d.isFinTS())
     {
-      if (this.seiteFlex)
-        baueDepotSeite(false);
+      if (this.seite != Seite.BANK)
+        baueDepotSeite(Seite.BANK);
       this.aktKonto = findeKonto(d.getId());
       zeigePanel(this.panelDepot);
       if (this.probe != null)
@@ -635,8 +732,8 @@ public class DepotView extends AbstractView
     {
       try
       {
-        if (!this.seiteFlex)
-          baueDepotSeite(true);
+        if (this.seite != Seite.FLEX)
+          baueDepotSeite(Seite.FLEX);
         zeigePanel(this.panelDepot);
         this.flex.setze(d);
         if (this.probe != null)
@@ -654,6 +751,30 @@ public class DepotView extends AbstractView
       catch (RuntimeException e)
       {
         Logger.error("hibiscus.depot: unable to show Flex page", e);
+        setStatus(d.getName() + ": Die Seite konnte nicht aufgebaut werden: " + e.getMessage());
+      }
+      return;
+    }
+    if (d.isCsv())
+    {
+      try
+      {
+        if (this.seite != Seite.CSV)
+          baueDepotSeite(Seite.CSV);
+        zeigePanel(this.panelDepot);
+        this.csv.setze(d);
+        if (this.probe != null)
+          this.probe.setEnabled(this.speicherFehler == null && !this.csv.laeuft());
+        ladeGespeichert();
+        boolean leer = this.anzahlStaende == 0;
+        if (this.folder != null && !this.folder.isDisposed())
+          this.folder.setSelection(leer && this.zugangIndex >= 0 ? this.zugangIndex : 0);
+        if (this.speicherFehler != null)
+          setStatus("Der Speicher ist nicht verf\u00fcgbar, ein Import wird nicht gespeichert: " + this.speicherFehler);
+      }
+      catch (Exception e)
+      {
+        Logger.error("hibiscus.depot: unable to show CSV page", e);
         setStatus(d.getName() + ": Die Seite konnte nicht aufgebaut werden: " + e.getMessage());
       }
       return;
@@ -728,16 +849,19 @@ public class DepotView extends AbstractView
       this.table.removeAll();
       setSumme("");
       setGewinnText("");
+      this.anzahlStaende = 0;
       this.verteilung.setze(new ArrayList<Position>());
       if (this.aktDepot == null)
         return;
       List<StandInfo> list = this.speicher.staende(this.aktDepot.getId());
+      this.anzahlStaende = list.size();
       for (StandInfo s : list)
         this.staende.addItem(s);
       aktualisiereEntwicklung();
       if (list.size() == 0)
       {
-        setStatus("Noch kein Stand gespeichert. Mit \"Abrufen und speichern\" holst du den ersten.");
+        setStatus(this.seite == Seite.CSV ? "Noch nichts importiert. Mit \"CSV importieren ...\" liest du die Datei von " + csvName() + " ein."
+            : "Noch kein Stand gespeichert. Mit \"Abrufen und speichern\" holst du den ersten.");
         return;
       }
       StandInfo zeige = list.get(0);
@@ -774,6 +898,8 @@ public class DepotView extends AbstractView
       zeigeSumme(stand.getSumme(), stand.getWaehrung(), list);
       if (this.seiteFlex)
         setGewinnText("");
+      else if (this.seite == Seite.CSV)
+        zeigeGewinn(ohneBargeld(list));
       else
         zeigeGewinn(list);
       this.verteilung.setze(list);
@@ -797,6 +923,15 @@ public class DepotView extends AbstractView
             + (echt == 1 ? " Position" : " Positionen") + (rest > 0 ? " plus Restzeile" : "")
             + (echt == 0 && rest == 0 ? " (nur das Nettoverm\u00f6gen ist gespeichert)" : "")
             + ". Werte in Fremdw\u00e4hrung sind mit dem Kurs von IBKR zum Berichtstag in Euro umgerechnet.";
+      }
+      else if (this.seite == Seite.CSV)
+      {
+        int papiere = ohneBargeld(list).size();
+        text = "Stand zum " + new TagTextFormatter().format(stand.getTag()) + ", berechnet am " + df.format(stand.getAbgerufen()) + ": " + papiere
+            + (papiere == 1 ? " Position" : " Positionen") + (papiere < list.size() ? " plus Bargeld" : "")
+            + (papiere == 0 && list.size() == 0 ? " (nur die Summe ist gespeichert, ohne Positionen)" : "")
+            + (stand.getOhneKurs() > 0 ? ", " + stand.getOhneKurs() + " ohne Kurs" : "")
+            + ". Bestand und Bargeld sind aus den importierten Zeilen gerechnet, Kurse siehe Spalte Hinweis.";
       }
       else if (DepotSpeicher.QUELLE_NACHTRAG.equals(stand.getQuelle()))
         text = "Nachtrag zum " + new TagTextFormatter().format(stand.getTag()) + " (berechnet am " + df.format(stand.getAbgerufen()) + "): "
@@ -883,6 +1018,25 @@ public class DepotView extends AbstractView
       Logger.error("hibiscus.depot: unable to delete state", e);
       throw new ApplicationException("Der Stand konnte nicht gel\u00f6scht werden: " + e.getMessage());
     }
+  }
+
+  /** Die Positionen ohne die Zeile fuer das Bargeld (Verrechnungskonto, Guthaben); sie hat keine ISIN. */
+  private static List<Position> ohneBargeld(List<Position> list)
+  {
+    List<Position> result = new ArrayList<Position>();
+    for (Position p : list)
+    {
+      if (!CsvQuelle.istBargeld(p.getName()))
+        result.add(p);
+    }
+    return result;
+  }
+
+  /** @return der Name der Bank des gewaehlten CSV-Depots, sonst "der Bank". */
+  private String csvName()
+  {
+    CsvQuelle q = this.aktDepot != null ? CsvQuelle.fuer(this.aktDepot.getId()) : null;
+    return q != null ? q.getName() : "der Bank";
   }
 
   private void zeigeSumme(BigDecimal sum, String waehrung, List<Position> list)

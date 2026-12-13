@@ -19,7 +19,12 @@ import hibiscus.depot.model.FlexBericht;
 import hibiscus.depot.model.Kurs;
 import hibiscus.depot.model.Papier;
 import hibiscus.depot.model.Position;
+import hibiscus.depot.io.BitpandaLeser;
+import hibiscus.depot.io.BitpandaLeserTest;
+import hibiscus.depot.io.TradeRepublicLeser;
+import hibiscus.depot.io.TradeRepublicLeserTest;
 import hibiscus.depot.model.Rueckrechnung;
+import hibiscus.depot.model.CsvBuchung;
 import hibiscus.depot.model.Uebersicht;
 import hibiscus.depot.model.Umsatz;
 import java.util.Map;
@@ -457,11 +462,11 @@ public class DepotSpeicherTest
     sd.platzhalterAnlegen();
     sd.platzhalterAnlegen();
     List<Depot> alleD = sd.depots();
-    pruefe("zwei Platzhalter, nichts doppelt", alleD.size() == 4);
-    pruefe("FinTS-Depots zuerst, dann Platzhalter", alleD.get(0).isFinTS() && alleD.get(1).isFinTS() && !alleD.get(2).isFinTS() && !alleD.get(3).isFinTS());
-    pruefe("Platzhalter mit festen Nummern", alleD.get(2).getId() < 0 && alleD.get(3).getId() < 0);
+    pruefe("drei Platzhalter, nichts doppelt", alleD.size() == 5);
+    pruefe("FinTS-Depots zuerst, dann Platzhalter", alleD.get(0).isFinTS() && alleD.get(1).isFinTS() && !alleD.get(2).isFinTS() && !alleD.get(3).isFinTS() && !alleD.get(4).isFinTS());
+    pruefe("Platzhalter mit festen Nummern", alleD.get(2).getId() < 0 && alleD.get(3).getId() < 0 && alleD.get(4).getId() < 0);
     List<DepotStand> akt = sd.aktuelleStaende();
-    pruefe("aktuelle Staende: je Depot einer", akt.size() == 4);
+    pruefe("aktuelle Staende: je Depot einer", akt.size() == 5);
 
     // deaktivierte Hibiscus-Konten: ihr Depot fehlt in Liste und Staenden, die Daten bleiben
     List<Integer> weg = new ArrayList<Integer>();
@@ -479,13 +484,13 @@ public class DepotSpeicherTest
       if (ds.getDepot().getId() == 11)
         fehltAusStaenden = false;
     }
-    pruefe("ausgeblendetes Depot fehlt in der Liste", fehltAusListe && sd.depots().size() == 3);
-    pruefe("ausgeblendetes Depot fehlt bei den aktuellen Staenden", fehltAusStaenden && sd.aktuelleStaende().size() == 3);
+    pruefe("ausgeblendetes Depot fehlt in der Liste", fehltAusListe && sd.depots().size() == 4);
+    pruefe("ausgeblendetes Depot fehlt bei den aktuellen Staenden", fehltAusStaenden && sd.aktuelleStaende().size() == 4);
     pruefe("Daten des ausgeblendeten Depots bleiben", sd.verlauf(11).size() >= 1);
     sd.depotsAbgleichen(konten);
-    pruefe("Abgleich legt nichts doppelt an", sd.depots().size() == 3);
+    pruefe("Abgleich legt nichts doppelt an", sd.depots().size() == 4);
     sd.setAusgeblendet(null);
-    pruefe("ohne Ausblenden ist das Depot wieder da", sd.depots().size() == 4 && sd.aktuelleStaende().size() == 4);
+    pruefe("ohne Ausblenden ist das Depot wieder da", sd.depots().size() == 5 && sd.aktuelleStaende().size() == 5);
     DepotStand dz = null;
     for (DepotStand ds : akt)
     {
@@ -510,9 +515,9 @@ public class DepotSpeicherTest
     {
       verweigert = true;
     }
-    pruefe("Depot mit Staenden wird nicht entfernt", verweigert && sd.depots().size() == 4);
+    pruefe("Depot mit Staenden wird nicht entfernt", verweigert && sd.depots().size() == 5);
     sd.depotLoeschen(Depot.ID_IBKR);
-    pruefe("leerer Platzhalter wird entfernt", sd.depots().size() == 3);
+    pruefe("leerer Platzhalter wird entfernt", sd.depots().size() == 4);
 
     List<Position> eta2 = new ArrayList<Position>();
     eta2.add(pos("XX0000000081", "Beispiel Fonds", "2", "12", "24.00", "EUR", kursZeit));
@@ -565,7 +570,8 @@ public class DepotSpeicherTest
     pruefe("fruehester Tag eines unbekannten Kontos null", s.fruehesterTag(999) == null);
 
     // Flex-Bericht von Interactive Brokers: je Berichtstag ein Stand, Stichtag ist der Berichtstag
-    DepotSpeicher sf = new DepotSpeicher(new Jdbc(DriverManager.getConnection("jdbc:h2:mem:flexliste;DB_CLOSE_DELAY=-1")));
+    Jdbc jf = new Jdbc(DriverManager.getConnection("jdbc:h2:mem:flexliste;DB_CLOSE_DELAY=-1"));
+    DepotSpeicher sf = new DepotSpeicher(jf);
     sf.anlegen();
     sf.platzhalterAnlegen();
     Date bt1 = f.parse("2030-03-04 00:00:00");
@@ -690,6 +696,176 @@ public class DepotSpeicherTest
     Map<String, Kurs> gk2 = sk.kurse();
     pruefe("Flex-Kurs ueberschreibt keinen Kurs von Hand", new BigDecimal("77").compareTo(gk2.get(Rueckrechnung.kursSchluessel("XX0000000021", kt1)).getKurs()) == 0
         && gk2.size() == 4);
+    // Trade Republic: Transaktions-Export (CSV) -> Zeilen -> Bestand und Bargeld -> Staende
+    Depot trd = null;
+    for (Depot dd : sf.depots())
+    {
+      if (dd.getId() == Depot.ID_TRADE_REPUBLIC)
+        trd = dd;
+    }
+    pruefe("TR: Depot bekommt die Quelle CSV", trd != null && trd.isCsv() && !trd.isFinTS() && !trd.isFlex() && "CSV".equals(trd.getQuelle()));
+
+    DepotSpeicher alt16 = new DepotSpeicher(new Jdbc(DriverManager.getConnection("jdbc:h2:mem:trmigration;DB_CLOSE_DELAY=-1")));
+    alt16.anlegen();
+    alt16.depotAnlegen(new Depot(Depot.ID_TRADE_REPUBLIC, "Trade Republic", "Trade Republic", Depot.QUELLE_MANUELL, "EUR"));
+    alt16.depotAnlegen(new Depot(-77, "Anderes Depot", "Andere Bank", Depot.QUELLE_MANUELL, "EUR"));
+    alt16.anlegen();
+    boolean umgestellt = false;
+    boolean anderesBlieb = false;
+    for (Depot dd : alt16.depots())
+    {
+      if (dd.getId() == Depot.ID_TRADE_REPUBLIC)
+        umgestellt = dd.isCsv();
+      if (dd.getId() == -77)
+        anderesBlieb = Depot.QUELLE_MANUELL.equals(dd.getQuelle());
+    }
+    pruefe("TR: alter Platzhalter (Manuell) wird auf CSV umgestellt, ein anderer bleibt", umgestellt && anderesBlieb);
+
+    List<CsvBuchung> trb = TradeRepublicLeser.lies(TradeRepublicLeserTest.beispiel()).buchungen;
+    pruefe("TR: erster Import speichert 7 Zeilen", sf.csvBuchungenSpeichern(Depot.ID_TRADE_REPUBLIC, trb) == 7);
+    pruefe("TR: derselbe Import noch einmal speichert nichts", sf.csvBuchungenSpeichern(Depot.ID_TRADE_REPUBLIC, trb) == 0);
+    List<CsvBuchung> gespeichert = sf.csvBuchungen(Depot.ID_TRADE_REPUBLIC);
+    pruefe("TR: 7 Zeilen gespeichert, nach Tag sortiert", gespeichert.size() == 7 && "t-0001".equals(gespeichert.get(0).getTransaktion())
+        && "t-0007".equals(gespeichert.get(6).getTransaktion()));
+    CsvBuchung g3 = gespeichert.get(2);
+    pruefe("TR: Zeile kommt unveraendert zurueck", "t-0003".equals(g3.getTransaktion()) && "BUY".equals(g3.getArt()) && "CRYPTO".equals(g3.getKlasse())
+        && "AAA".equals(g3.getSymbol()) && "XF000AAA0010".equals(g3.getSchluessel()) && new BigDecimal("0.5").compareTo(g3.getStueck()) == 0
+        && new BigDecimal("100").compareTo(g3.getKurs()) == 0 && new BigDecimal("-50").compareTo(g3.getBetrag()) == 0 && "Beispielcoin".equals(g3.getName())
+        && "2030-01-04".equals(new SimpleDateFormat("yyyy-MM-dd").format(g3.getTag())));
+    pruefe("TR: Zeile ohne Bestand hat keine Stueckzahl und keinen Namen", gespeichert.get(0).getStueck() == null && gespeichert.get(0).getName() == null
+        && gespeichert.get(0).getKurs() == null && new BigDecimal("1000").compareTo(gespeichert.get(0).geldwirkung()) == 0);
+    pruefe("TR: Name der Gegenpartei steht nirgends in der Tabelle", ((Number) jf.abfrage("select count(*) from hibdepot_csv_buchung where name like ? "
+        + "or symbol like ? or transaktion like ? or art like ? or kategorie like ?", "%Mustermann%", "%Mustermann%", "%Mustermann%", "%Mustermann%",
+        "%Mustermann%").get(0)[0]).intValue() == 0);
+    pruefe("TR: Zeilen eines anderen Depots werden nicht gemischt", sf.csvBuchungen(Depot.ID_IBKR).size() == 0);
+
+    DepotSpeicher.CsvLauf lauf = sf.csvNeuBewerten(Depot.ID_TRADE_REPUBLIC, f.parse("2030-02-01 12:00:00"));
+    pruefe("TR: Neubewertung: 7 Zeilen, 8 Staende", lauf.buchungen == 7 && lauf.staende.size() == 8 && sf.staende(Depot.ID_TRADE_REPUBLIC).size() == 8);
+    StandInfo trNeu = sf.neuesterAbruf(Depot.ID_TRADE_REPUBLIC);
+    pruefe("TR: neuester Stand ist heute, Quelle CSV, 3 Positionen, Summe 1076", trNeu != null && "2030-02-01".equals(trNeu.getTag()) && "CSV".equals(trNeu.getQuelle())
+        && trNeu.getAnzahl() == 3 && new BigDecimal("1076.00").compareTo(trNeu.getSumme()) == 0 && trNeu.getOhneKurs() == 0 && "EUR".equals(trNeu.getWaehrung()));
+    boolean bargeldDa = false;
+    for (Position pp : sf.positionen(trNeu))
+    {
+      if (pp.getIsin() == null && new BigDecimal("854.00").compareTo(pp.getWert()) == 0)
+        bargeldDa = true;
+    }
+    pruefe("TR: Bargeldzeile ohne ISIN gespeichert", bargeldDa);
+    pruefe("TR: fruehere Staende haben nur die Summe", sf.staende(Depot.ID_TRADE_REPUBLIC).get(1).getAnzahl() == 0
+        && new BigDecimal("1076.00").compareTo(sf.staende(Depot.ID_TRADE_REPUBLIC).get(1).getSumme()) == 0);
+    pruefe("TR: Kuerzel des Kryptowerts als Yahoo-Symbol vorbelegt", "AAA-EUR".equals(sf.symbole("Yahoo").get("AAA")));
+    sf.symbolSpeichern("AAA", "Yahoo", "AAA2-EUR");
+    sf.csvNeuBewerten(Depot.ID_TRADE_REPUBLIC, f.parse("2030-02-01 13:00:00"));
+    pruefe("TR: ein gewaehltes Symbol wird nicht ueberschrieben", "AAA2-EUR".equals(sf.symbole("Yahoo").get("AAA")));
+    pruefe("TR: zweite Neubewertung am selben Tag ersetzt, nichts doppelt", sf.staende(Depot.ID_TRADE_REPUBLIC).size() == 8);
+
+    // Ein Tag spaeter: der Stand von gestern ist kein Zeilen-Tag und verschwindet, einer von Hand an anderem Tag bleibt
+    sf.speichernHand(Depot.ID_TRADE_REPUBLIC, f.parse("2029-12-31 00:00:00"), new BigDecimal("500"));
+    List<StandInfo> spaeter = sf.csvNeuBewerten(Depot.ID_TRADE_REPUBLIC, f.parse("2030-02-02 09:00:00")).staende;
+    List<String> trTage = new ArrayList<String>();
+    for (StandInfo si : sf.staende(Depot.ID_TRADE_REPUBLIC))
+      trTage.add(si.getTag() + ":" + si.getQuelle());
+    pruefe("TR: heutiger Stand wandert, der von gestern geht, Hand bleibt: " + trTage, spaeter.size() == 8 && sf.staende(Depot.ID_TRADE_REPUBLIC).size() == 9
+        && trTage.contains("2030-02-02:CSV") && !trTage.contains("2030-02-01:CSV") && trTage.contains("2029-12-31:Hand"));
+
+    // Gespeicherter Kurs: neu bewerten gibt den neuen Wert; ueberlappender Import ergaenzt nur
+    Kurs yk = new Kurs();
+    yk.setIsin("XX0000000001");
+    yk.setTag(f.parse("2030-01-31 00:00:00"));
+    yk.setKurs(new BigDecimal("30.00"));
+    yk.setEinheit("EUR");
+    yk.setQuelle("Yahoo");
+    List<Kurs> yl = new ArrayList<Kurs>();
+    yl.add(yk);
+    sf.kurseSpeichern(yl);
+    sf.csvNeuBewerten(Depot.ID_TRADE_REPUBLIC, f.parse("2030-02-02 10:00:00"));
+    pruefe("TR: mit gespeichertem Kurs 30 ist die Summe 1106", new BigDecimal("1106.00").compareTo(sf.neuesterAbruf(Depot.ID_TRADE_REPUBLIC).getSumme()) == 0);
+
+    List<CsvBuchung> ueberlappend = new ArrayList<CsvBuchung>(trb.subList(4, 7));
+    CsvBuchung neueZeile = new CsvBuchung();
+    neueZeile.setTransaktion("t-0008");
+    neueZeile.setTag(f.parse("2030-02-02 00:00:00"));
+    neueZeile.setZeit("2030-02-02T08:00:00.000Z");
+    neueZeile.setArt("TRANSFER_INBOUND");
+    neueZeile.setBetrag(new BigDecimal("100.00"));
+    ueberlappend.add(neueZeile);
+    pruefe("TR: ueberlappender Import speichert nur die neue Zeile", sf.csvBuchungenSpeichern(Depot.ID_TRADE_REPUBLIC, ueberlappend) == 1
+        && sf.csvBuchungen(Depot.ID_TRADE_REPUBLIC).size() == 8);
+    sf.csvNeuBewerten(Depot.ID_TRADE_REPUBLIC, f.parse("2030-02-02 11:00:00"));
+    pruefe("TR: mit der neuen Einzahlung 1206", new BigDecimal("1206.00").compareTo(sf.neuesterAbruf(Depot.ID_TRADE_REPUBLIC).getSumme()) == 0);
+
+    DepotStand trDs = null;
+    for (DepotStand ds : sf.aktuelleStaende())
+    {
+      if (ds.getDepot().getId() == Depot.ID_TRADE_REPUBLIC)
+        trDs = ds;
+    }
+    pruefe("TR: aktueller Stand fuer die Uebersicht ist der neueste", trDs != null && new BigDecimal("1206.00").compareTo(trDs.getSumme()) == 0 && trDs.getPositionen().size() == 3);
+    Uebersicht ut = Uebersicht.berechne(sf.aktuelleStaende(), new Date());
+    boolean trZaehlt = false;
+    for (Uebersicht.Zeile zz : ut.getZeilen())
+    {
+      if (zz.getDepot().getId() == Depot.ID_TRADE_REPUBLIC && zz.isInSumme() && new BigDecimal("1206.00").compareTo(zz.getWert()) == 0)
+        trZaehlt = true;
+    }
+    pruefe("TR: Depot zaehlt in der Uebersicht mit", trZaehlt);
+    pruefe("TR: Papiere fuer den Kursabruf: Aktie und Krypto, ohne Bargeld", sf.papiere(Depot.ID_TRADE_REPUBLIC).size() == 2);
+    // Bitpanda: dieselbe Rechnung, anderes Depot; dieselbe Muenze wie bei Trade Republic laeuft in der Uebersicht zusammen
+    Depot bpd = null;
+    for (Depot dd : sf.depots())
+    {
+      if (dd.getId() == Depot.ID_BITPANDA)
+        bpd = dd;
+    }
+    pruefe("Bitpanda: Depot bekommt die Quelle CSV", bpd != null && bpd.isCsv() && "Bitpanda".equals(bpd.getName()));
+    List<CsvBuchung> bpb = BitpandaLeser.lies(BitpandaLeserTest.beispiel()).buchungen;
+    pruefe("Bitpanda: erster Import speichert 5 Zeilen", sf.csvBuchungenSpeichern(Depot.ID_BITPANDA, bpb) == 5);
+    pruefe("Bitpanda: derselbe Import noch einmal speichert nichts", sf.csvBuchungenSpeichern(Depot.ID_BITPANDA, bpb) == 0);
+    pruefe("Bitpanda: Zeilen der Depots werden nicht gemischt", sf.csvBuchungen(Depot.ID_BITPANDA).size() == 5 && sf.csvBuchungen(Depot.ID_TRADE_REPUBLIC).size() == 8);
+    CsvBuchung rwg = null;
+    for (CsvBuchung x : sf.csvBuchungen(Depot.ID_BITPANDA))
+    {
+      if ("b-0005".equals(x.getTransaktion()))
+        rwg = x;
+    }
+    pruefe("Bitpanda: Einstand der Belohnung wird gespeichert und gelesen", rwg != null && new BigDecimal("0.30").compareTo(rwg.getEinstand()) == 0 && rwg.getKurs() == null);
+    DepotSpeicher.CsvLauf bl = sf.csvNeuBewerten(Depot.ID_BITPANDA, f.parse("2030-03-01 12:00:00"));
+    pruefe("Bitpanda: 5 Zeilen, 4 Staende", bl.buchungen == 5 && bl.staende.size() == 4);
+    StandInfo bn = sf.neuesterAbruf(Depot.ID_BITPANDA);
+    pruefe("Bitpanda: neuester Stand 150.30 mit 3 Positionen (AAA, BBB, Guthaben)", bn != null && new BigDecimal("150.30").compareTo(bn.getSumme()) == 0 && bn.getAnzahl() == 3);
+    pruefe("Bitpanda: Papiere fuer den Kursabruf: AAA und BBB", sf.papiere(Depot.ID_BITPANDA).size() == 2);
+    pruefe("Bitpanda: Yahoo-Symbole fuer die Muenzen vorbelegt", "BBB-EUR".equals(sf.symbole("Yahoo").get("BBB")) && "AAA2-EUR".equals(sf.symbole("Yahoo").get("AAA")));
+    BigDecimal trAaa = null;
+    for (DepotStand ds : sf.aktuelleStaende())
+    {
+      if (ds.getDepot().getId() != Depot.ID_TRADE_REPUBLIC)
+        continue;
+      for (Position pp : ds.getPositionen())
+      {
+        if ("AAA".equals(pp.getIsin()))
+          trAaa = pp.getStueck();
+      }
+    }
+    boolean beide = false;
+    for (Position pp : Uebersicht.berechne(sf.aktuelleStaende(), new Date()).getPapiere())
+    {
+      if ("AAA".equals(pp.getIsin()) && String.valueOf(pp.getDepot()).contains("Bitpanda") && String.valueOf(pp.getDepot()).contains("Trade Republic")
+          && trAaa != null && trAaa.add(new BigDecimal("0.603")).compareTo(pp.getStueck()) == 0)
+        beide = true;
+    }
+    pruefe("Uebersicht: AAA aus Trade Republic und Bitpanda (0.603) ist ein Papier mit der Summe der Stuecke", beide && trAaa != null && trAaa.signum() > 0);
+
+    DepotSpeicher sleer = new DepotSpeicher(new Jdbc(DriverManager.getConnection("jdbc:h2:mem:trleer;DB_CLOSE_DELAY=-1")));
+    sleer.anlegen();
+    sleer.platzhalterAnlegen();
+    boolean hinweisCsv = false;
+    for (Uebersicht.Zeile zz : Uebersicht.berechne(sleer.aktuelleStaende(), new Date()).getZeilen())
+    {
+      if (zz.getDepot().getId() == Depot.ID_TRADE_REPUBLIC && !zz.isInSumme() && String.valueOf(zz.getHinweis()).contains("CSV"))
+        hinweisCsv = true;
+    }
+    pruefe("TR: ohne Import steht in der Uebersicht, dass noch keine CSV-Datei importiert ist", hinweisCsv);
+    pruefe("TR: ohne Import gibt es keine Staende", sleer.staende(Depot.ID_TRADE_REPUBLIC).size() == 0 && sleer.csvNeuBewerten(Depot.ID_TRADE_REPUBLIC, new Date()).staende.size() == 0);
 
     conn.close();
     if (fehler > 0)

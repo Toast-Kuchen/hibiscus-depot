@@ -21,8 +21,12 @@ import hibiscus.depot.model.Position;
 import hibiscus.depot.model.Rueckrechnung;
 import hibiscus.depot.model.StandPunkt;
 import hibiscus.depot.model.Tageskurve;
+import hibiscus.depot.model.CsvQuelle;
+import hibiscus.depot.model.CsvRechner;
+import hibiscus.depot.model.CsvBuchung;
 import hibiscus.depot.model.Umsatz;
 import hibiscus.depot.model.Verlauf;
+import hibiscus.depot.kurse.YahooQuelle;
 
 /**
  * Speichert Staende (Abrufe) eines Depots in zwei eigenen Tabellen. Ein Stand besteht aus Kopfdaten
@@ -164,11 +168,37 @@ public class DepotSpeicher
         + "erfasst varchar(19), "
         + "primary key (id))");
 
+    // Die Zeilen der CSV-Exporte von Trade Republic und Bitpanda (nur, was fuer Bestand und Bargeld gebraucht wird; keine Namen oder IBAN von Gegenparteien).
+    this.sql.update("create table if not exists hibdepot_csv_buchung ("
+        + "id varchar(36) not null, "
+        + "konto_id int not null, "
+        + "transaktion varchar(200) not null, "
+        + "tag varchar(10) not null, "
+        + "zeit varchar(30), "
+        + "kategorie varchar(20), "
+        + "art varchar(40), "
+        + "klasse varchar(20), "
+        + "name varchar(255), "
+        + "symbol varchar(60), "
+        + "schluessel varchar(12), "
+        + "stueck decimal(28,10), "
+        + "kurs decimal(28,10), "
+        + "einstand decimal(24,6), "
+        + "betrag decimal(24,6), "
+        + "gebuehr decimal(24,6), "
+        + "steuer decimal(24,6), "
+        + "primary key (id))");
+
     // Ohne Indizes sucht jede Abfrage die ganze Tabelle durch; das Speichern vieler Kurse und die Tageskurve werden dann sehr langsam.
     index("hibdepot_kurs_isin_tag", "hibdepot_kurs", "isin, tag");
     index("hibdepot_umsatz_konto", "hibdepot_umsatz", "konto_id");
     index("hibdepot_stand_konto_tag", "hibdepot_stand", "konto_id, tag");
     index("hibdepot_position_stand", "hibdepot_position", "stand_id");
+    index("hibdepot_csv_buchung_konto", "hibdepot_csv_buchung", "konto_id, transaktion");
+
+    // Trade Republic war bis Version 0.16 ein Platzhalter mit der Quelle "Manuell"; seit 0.19 wird es aus einer CSV-Datei befuellt.
+    this.sql.update("update hibdepot_depot set quelle = ? where id = cast(? as int) and quelle = ?",
+        Depot.QUELLE_CSV, String.valueOf(Depot.ID_TRADE_REPUBLIC), Depot.QUELLE_MANUELL);
   }
 
   /**
@@ -367,6 +397,147 @@ public class DepotSpeicher
     {
       // Die Kurse sind eine Zugabe; der Stand ist schon gespeichert.
     }
+  }
+
+  /**
+   * Speichert Zeilen aus dem CSV-Export einer Bank (Trade Republic, Bitpanda). Eine Zeile, deren Transaktionskennung schon gespeichert ist, wird
+   * uebersprungen, so dass dieselbe oder eine ueberlappende Datei mehrfach importiert werden kann.
+   * @param depotId die Nummer des Depots.
+   * @param buchungen die Zeilen.
+   * @return die Zahl der neu gespeicherten Zeilen.
+   * @throws Exception
+   */
+  public int csvBuchungenSpeichern(int depotId, List<CsvBuchung> buchungen) throws Exception
+  {
+    java.util.Set<String> bekannt = new java.util.HashSet<String>();
+    for (Object[] r : this.sql.abfrage("select transaktion from hibdepot_csv_buchung where konto_id = cast(? as int)", String.valueOf(depotId)))
+      bekannt.add(text(r[0]));
+    int neu = 0;
+    for (CsvBuchung b : buchungen)
+    {
+      if (!bekannt.add(b.getTransaktion()))
+        continue;
+      this.sql.update("insert into hibdepot_csv_buchung (id,konto_id,transaktion,tag,zeit,kategorie,art,klasse,name,symbol,schluessel,stueck,kurs,einstand,betrag,gebuehr,steuer) "
+          + "values (?, cast(? as int), ?, ?, ?, ?, ?, ?, ?, ?, ?, cast(? as decimal(28,10)), cast(? as decimal(28,10)), cast(? as decimal(24,6)), "
+          + "cast(? as decimal(24,6)), cast(? as decimal(24,6)), cast(? as decimal(24,6)))",
+          UUID.randomUUID().toString(), String.valueOf(depotId), b.getTransaktion(), new SimpleDateFormat(TAG).format(b.getTag()), b.getZeit(),
+          b.getKategorie(), b.getArt(), b.getKlasse(), b.getName(), b.getSymbol(), b.getSchluessel(), zahl(b.getStueck()), zahl(b.getKurs()),
+          zahl(b.getEinstand()), zahl(b.getBetrag()), zahl(b.getGebuehr()), zahl(b.getSteuer()));
+      ++neu;
+    }
+    return neu;
+  }
+
+  /**
+   * @param depotId die Nummer des Depots.
+   * @return alle gespeicherten Zeilen des Exports dieses Depots, nach Tag und Zeit aufsteigend.
+   * @throws Exception
+   */
+  public List<CsvBuchung> csvBuchungen(int depotId) throws Exception
+  {
+    List<Object[]> rows = this.sql.abfrage("select transaktion,tag,zeit,kategorie,art,klasse,name,symbol,schluessel,stueck,kurs,einstand,betrag,gebuehr,steuer "
+        + "from hibdepot_csv_buchung where konto_id = cast(? as int) order by tag, zeit, transaktion", String.valueOf(depotId));
+    List<CsvBuchung> result = new ArrayList<CsvBuchung>();
+    for (Object[] r : rows)
+    {
+      CsvBuchung b = new CsvBuchung();
+      b.setTransaktion(text(r[0]));
+      b.setTag(new SimpleDateFormat(TAG).parse(text(r[1])));
+      b.setZeit(text(r[2]));
+      b.setKategorie(text(r[3]));
+      b.setArt(text(r[4]));
+      b.setKlasse(text(r[5]));
+      b.setName(text(r[6]));
+      b.setSymbol(text(r[7]));
+      b.setSchluessel(text(r[8]));
+      b.setStueck(zahl(r[9]));
+      b.setKurs(zahl(r[10]));
+      b.setEinstand(zahl(r[11]));
+      b.setBetrag(zahl(r[12]));
+      b.setGebuehr(zahl(r[13]));
+      b.setSteuer(zahl(r[14]));
+      result.add(b);
+    }
+    return result;
+  }
+
+  /**
+   * Speichert die berechneten Tage eines CSV-Depots (Trade Republic, Bitpanda) als Staende der Quelle "CSV" (nur der neueste mit Positionen) und
+   * entfernt Staende der Quelle "CSV", die nach der neuen Rechnung nicht mehr vorkommen. Ein Stand von Hand oder ein Nachtrag
+   * an einem anderen Tag bleibt. Ein Stand am selben Tag wird ersetzt.
+   * @param depotId die Nummer des Depots.
+   * @param abgerufen Zeitpunkt der Berechnung.
+   * @param bericht die berechneten Tage.
+   * @return die Kopfdaten der geschriebenen Staende, der aelteste Tag zuerst.
+   * @throws Exception
+   */
+  public List<StandInfo> speichernCsv(int depotId, Date abgerufen, FlexBericht bericht) throws Exception
+  {
+    List<StandInfo> result = new ArrayList<StandInfo>();
+    java.util.Set<String> neu = new java.util.HashSet<String>();
+    for (FlexBericht.Tag t : bericht.getTage())
+    {
+      String tag = new SimpleDateFormat(TAG).format(t.getTag());
+      neu.add(tag);
+      result.add(schreibeStand(depotId, tag, abgerufen, t.getTag(), Depot.QUELLE_CSV, t.getPositionen(), t.getNettovermoegen(), t.getWaehrung()));
+    }
+    for (StandInfo s : staende(depotId))
+    {
+      if (Depot.QUELLE_CSV.equals(s.getQuelle()) && !neu.contains(s.getTag()))
+      {
+        this.sql.update("delete from hibdepot_position where stand_id = ?", s.getId());
+        this.sql.update("delete from hibdepot_stand where id = ?", s.getId());
+      }
+    }
+    return result;
+  }
+
+  /** Das Ergebnis von {@link DepotSpeicher#csvNeuBewerten(int, Date)}. */
+  public static class CsvLauf
+  {
+    /** Was berechnet wurde, mit den Hinweisen der Rechnung. */
+    public final FlexBericht bericht;
+    /** Die geschriebenen Staende. */
+    public final List<StandInfo> staende;
+    /** Zahl der gespeicherten Zeilen des Exports, die in die Rechnung eingingen. */
+    public final int buchungen;
+
+    CsvLauf(FlexBericht bericht, List<StandInfo> staende, int buchungen)
+    {
+      this.bericht = bericht;
+      this.staende = staende;
+      this.buchungen = buchungen;
+    }
+  }
+
+  /**
+   * Rechnet ein CSV-Depot (Trade Republic, Bitpanda) aus allen gespeicherten Zeilen neu, bewertet es mit den neuesten bekannten Kursen und speichert die
+   * Staende (siehe {@link CsvRechner}). Merkt sich ausserdem fuer Kryptowerte das Symbol "KUERZEL-EUR" fuer den Kursabruf,
+   * wenn noch keines gespeichert ist.
+   * @param depotId die Nummer des Depots.
+   * @param jetzt der Zeitpunkt der Berechnung; sein Tag ist der Tag des neuesten Standes.
+   * @return das Ergebnis.
+   * @throws Exception wenn das Depot nicht aus einer CSV-Datei befuellt wird oder der Speicher einen Fehler meldet.
+   */
+  public CsvLauf csvNeuBewerten(int depotId, Date jetzt) throws Exception
+  {
+    CsvQuelle quelle = CsvQuelle.fuer(depotId);
+    if (quelle == null)
+      throw new IllegalArgumentException("Dieses Depot wird nicht aus einer CSV-Datei bef\u00fcllt.");
+    List<CsvBuchung> alle = csvBuchungen(depotId);
+    Map<String, String> krypto = CsvRechner.kryptoKuerzel(alle);
+    if (krypto.size() > 0)
+    {
+      Map<String, String> vorhanden = symbole(YahooQuelle.NAME);
+      for (Map.Entry<String, String> e : krypto.entrySet())
+      {
+        if (!vorhanden.containsKey(e.getKey()))
+          symbolSpeichern(e.getKey(), YahooQuelle.NAME, e.getValue() + "-EUR");
+      }
+    }
+    FlexBericht bericht = CsvRechner.berechne(quelle, alle, kurse(), jetzt);
+    List<StandInfo> staende = speichernCsv(depotId, jetzt, bericht);
+    return new CsvLauf(bericht, staende, alle.size());
   }
 
   private StandInfo schreibeStand(int kontoId, String tag, Date abgerufen, Date bankZeit, String quelle, List<Position> positionen) throws Exception
@@ -873,13 +1044,14 @@ public class DepotSpeicher
   }
 
   /**
-   * Legt die Platzhalter fuer Interactive Brokers und Trade Republic an, soweit sie fehlen.
+   * Legt die Platzhalter fuer Interactive Brokers, Trade Republic und Bitpanda an, soweit sie fehlen.
    * @throws Exception
    */
   public void platzhalterAnlegen() throws Exception
   {
     depotAnlegen(new Depot(Depot.ID_IBKR, "Interactive Brokers", "Interactive Brokers", Depot.QUELLE_FLEX, "EUR"));
-    depotAnlegen(new Depot(Depot.ID_TRADE_REPUBLIC, "Trade Republic", "Trade Republic", Depot.QUELLE_MANUELL, "EUR"));
+    depotAnlegen(new Depot(Depot.ID_TRADE_REPUBLIC, "Trade Republic", "Trade Republic", Depot.QUELLE_CSV, "EUR"));
+    depotAnlegen(new Depot(Depot.ID_BITPANDA, "Bitpanda", "Bitpanda", Depot.QUELLE_CSV, "EUR"));
   }
 
   /**

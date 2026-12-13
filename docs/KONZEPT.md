@@ -34,7 +34,7 @@ Jede Quelle liefert Positionen, möglichst samt Kurs. Reihenfolge:
 
 1. **comdirect per FinTS-Depotabfrage** (Geschäftsvorfall "WPDepotList", Depotaufstellung). Die Antwort enthält je Position ISIN, WKN, Name, Stückzahl und optional Kurs, Kurszeit, Kursart und Kurswert. Je Bank unterschiedlich gefüllt; ob comdirect den Kurs mitschickt, zeigt der Probeabruf.
 2. **Interactive Brokers per Flex Web Service**, Einzelheiten in [IBKR-FLEX.md](IBKR-FLEX.md). Liefert Bestand, Marktpreis und Positionswert.
-3. **Trade Republic:** Import (CSV) oder manuelle Eingabe, solange es keine offizielle Schnittstelle gibt.
+3. **Trade Republic:** Import des Transaktions-Exports (CSV), solange es keine offizielle Schnittstelle gibt; Einzelheiten in [TRADE-REPUBLIC.md](TRADE-REPUBLIC.md). Bestand und Bargeld werden aus den Zeilen gerechnet.
 4. **Kurs-Nachholer, falls eine Quelle keinen Kurs liefert:** Stooq (CSV-Download, kostenlos), Yahoo Finance (inoffiziell, kann ausfallen, nur für den persönlichen Gebrauch), EZB-Referenzkurse für Wechselkurse. Symbole aus der ISIN über OpenFIGI (kostenlos, ohne Schlüssel mit niedriger Abrufrate), gespeichert und von Hand korrigierbar.
 5. **CSV-Import oder manuelle Eingabe** als Rückfall.
 
@@ -90,7 +90,8 @@ Das Cockpit braucht je Tag einen Depotwert. Möglichkeiten: das Cockpit liest di
 | 2 | Speicherung (Positionen, Kurse mit Quelle und Datum), Tabelle mit Stück, Kurs, Wert und Prozentanteil mit Balken, Summe, Liste der Stände | **0.7** (Probe in 0.6 erfolgreich) |
 | 2b | Nachtrag: Abrechnungen importieren (xlsx, csv), Bestand rückwärts auf Monatsenden rechnen, Kurse aus Abrechnung als Näherung oder von Hand | **0.8** |
 | 3 | Interactive Brokers: Flex Query, Token lokal, Abruf, Abbildung auf Positionen | **0.14** (Nettovermögen und offene Positionen; Anleitung in IBKR-FLEX.md) |
-| 4 | Trade Republic: Import oder manuelle Eingabe | offen |
+| 4 | Trade Republic: Import des Transaktions-Exports (CSV), Bestand und Bargeld aus den Zeilen gerechnet | **0.19** (Verkäufe und seltene Zeilenarten nicht an echten Daten geprüft; siehe TRADE-REPUBLIC.md) |
+| 4b | Bitpanda: Import des Handelsverlaufs (CSV) auf demselben Unterbau; Kryptowerte wie Wertpapiere, Schlüssel ist das Kürzel | **0.19** (Verkäufe, Auszahlungen und Krypto-Ein-/Auszahlungen nicht an echten Daten geprüft; siehe BITPANDA.md) |
 | 5a | Gesamtsumme, Tortendiagramm, Saldo des Depotkontos in Hibiscus, Kursquelle Yahoo mit Kurstest (Tageskurse in EUR, Kurs bis 7 Tage vor dem Stichtag) | **0.9** |
 | 5b | Einstandskurs aus dem Depotabruf (falls die Bank ihn liefert), Gewinn/Verlust | geplant (0.10) |
 | 5c | Entwicklung des Gesamtdepots als Liniendiagramm, Kursdiagramm je Position mit Zeitraum, Drill-down | geplant (1.0) |

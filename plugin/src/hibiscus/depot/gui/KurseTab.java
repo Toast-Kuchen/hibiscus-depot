@@ -45,7 +45,7 @@ public class KurseTab
   private final static Pattern WKN = Pattern.compile("[A-Za-z0-9]{6}");
 
   private final DepotSpeicher speicher;
-  private final Supplier<Integer> kontoQuelle;
+  private final Supplier<Integer> depotQuelle;
   private final Runnable nachHolen;
   private final TabFolder folder;
   private final Kursquelle quelle = new YahooQuelle();
@@ -68,14 +68,14 @@ public class KurseTab
   /**
    * @param folder die Karteikarten, an die der Reiter gehaengt wird.
    * @param speicher der Speicher.
-   * @param kontoQuelle liefert die Nummer des gewaehlten Depots (Hibiscus-Konto oder Interactive Brokers) oder null, wenn keins gewaehlt ist.
+   * @param depotQuelle liefert die Nummer des gewaehlten Depots (bei Bankdepots die ID des Hibiscus-Kontos), oder null, wenn keines gewaehlt ist.
    * @param nachHolen wird nach dem Speichern neuer Kurse aufgerufen.
    */
-  public KurseTab(TabFolder folder, DepotSpeicher speicher, Supplier<Integer> kontoQuelle, Runnable nachHolen)
+  public KurseTab(TabFolder folder, DepotSpeicher speicher, Supplier<Integer> depotQuelle, Runnable nachHolen)
   {
     this.folder = folder;
     this.speicher = speicher;
-    this.kontoQuelle = kontoQuelle;
+    this.depotQuelle = depotQuelle;
     this.nachHolen = nachHolen;
 
     TabGroup tab = new TabGroup(folder, "Kurse", true);
@@ -159,7 +159,7 @@ public class KurseTab
     {
       this.zeilen.clear();
       this.table.removeAll();
-      Integer gewaehlt = this.kontoQuelle.get();
+      Integer gewaehlt = this.depotQuelle.get();
       if (gewaehlt == null)
         return;
       int id = gewaehlt.intValue();
@@ -307,9 +307,9 @@ public class KurseTab
   {
     if (this.laeuft)
       throw new ApplicationException("Der Abruf l\u00e4uft noch.");
-    final Integer gewaehlt = this.kontoQuelle.get();
+    final Integer gewaehlt = this.depotQuelle.get();
     if (gewaehlt == null)
-      throw new ApplicationException("Bitte zuerst ein Depotkonto w\u00e4hlen.");
+      throw new ApplicationException("Bitte zuerst ein Depot w\u00e4hlen.");
     if (this.zeilen.size() == 0)
       throw new ApplicationException("Es gibt noch keine Papiere. Zuerst einen Abruf speichern oder Abrechnungen importieren.");
 

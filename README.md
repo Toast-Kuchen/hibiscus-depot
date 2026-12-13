@@ -6,6 +6,8 @@ Schwesterprojekt von [hibiscus-auswertung](https://github.com/Toast-Kuchen/hibis
 
 ## Stand
 
+Version 0.19: **Trade Republic und Bitpanda per CSV-Import.** Das Depot „Trade Republic“ hat jetzt dieselben Reiter wie die anderen Depots (*Positionen*, *Verteilung*, *Gespeicherte Stände*, *Kurse*) und dazu *Import*. Du exportierst deine Transaktionen als CSV-Datei bei Trade Republic und wählst sie mit **CSV importieren …**. Das Plugin rechnet daraus Bestand und Bargeld und speichert je Tag mit Buchungen einen Stand, für den neuesten dazu die Positionen. Derselbe oder ein überlappender Export lässt sich beliebig oft importieren. Kurse stammen aus den Kauf- und Einlieferungszeilen oder, neuer, aus dem Reiter *Kurse* (Yahoo; für Kryptowerte legt das Plugin `KÜRZEL-EUR` an). Gespeichert wird nur, was Bestand und Bargeld brauchen, keine Namen oder IBAN von Gegenparteien. Was nicht an echten Daten geprüft ist (Verkäufe und seltene Zeilenarten) und die Grenzen: [docs/TRADE-REPUBLIC.md](docs/TRADE-REPUBLIC.md). Genauso gibt es das Depot „Bitpanda“ (Handelsverlauf als CSV, Gebühr im Kaufbetrag enthalten, Belohnungen mit ihrem Wert beim Zufluss als Einstand, Umbuchungen ins Staking ohne Wirkung): [docs/BITPANDA.md](docs/BITPANDA.md). **Kryptowerte sind Papiere wie alle anderen**; ihr Schlüssel ist das Kürzel, dieselbe Münze bei beiden Banken erscheint in „Alle Depots“ als ein Papier.
+
 Version 0.18: **Kurse in Dollar werden umgerechnet.** Im Reiter *Kurse* holt das Plugin jetzt auch Papiere, die Yahoo nur in einer Fremdwährung führt (zum Beispiel US-Aktien und ETFs in Dollar): Der Kurs wird mit dem Wechselkurs von Yahoo desselben Tages (Symbol `EURUSD=X` und so weiter) in Euro umgerechnet und mit der Quelle „Yahoo (USD umgerechnet)“ gespeichert. Gibt es einen Kurs in Euro, hat er Vorrang. Fehlt der Wechselkurs für einen Tag, gilt der letzte davor (höchstens sieben Tage alt). Pence (GBp) werden nicht umgerechnet. Das gilt für alle Depots mit dem Reiter *Kurse*.
 
 Version 0.17: **Kursverlauf auch bei Interactive Brokers.** Bei jedem Abruf merkt sich das Plugin die Kurse der IBKR-Positionen (in Euro umgerechnet, auch für Optionen und Papiere in Fremdwährung) und baut daraus den Kursverlauf unten in der Verteilung auf; der Verlauf wächst mit jedem Abruf. Dazu gibt es auch bei Interactive Brokers den Reiter *Kurse*, um Euro-Kurse von Yahoo nachzuholen (Papiere ohne Euro-Notierung und Optionen gibt es dort nicht, sie füllen sich nur durch die Abrufe). Die Spalte *Kurswert* heißt jetzt *Akt. Wert*.
@@ -40,7 +42,7 @@ Version 0.3: **Probeabruf für comdirect.** Der Eintrag **Depot** im Navigations
 
 Gebrauch: Plugin aktualisieren (Jameica, Plugin-Fenster, Reiter "Updates", Rückfrage zum fehlenden Herausgeber-Zertifikat bestätigen, Neustart), **Depot** öffnen, Depotkonto wählen, **Probeabruf**. Das Depot muss in Hibiscus als Konto mit Kontoart Wertpapierdepot oder Fonds-Depot eingetragen sein (Konto-Details, Eigenschaften). Gibt es das nicht, ein beliebiges Online-Konto der Bank wählen und die Depotnummer eintragen. Fortschritt und Meldungen der Bank stehen in der Statuszeile unten.
 
-Konzept, Phasen und offene Fragen: [docs/KONZEPT.md](docs/KONZEPT.md). Interactive Brokers (Einrichtung und Regeln): [docs/IBKR-FLEX.md](docs/IBKR-FLEX.md).
+Konzept, Phasen und offene Fragen: [docs/KONZEPT.md](docs/KONZEPT.md). Interactive Brokers (Einrichtung und Regeln): [docs/IBKR-FLEX.md](docs/IBKR-FLEX.md). Trade Republic (CSV-Import): [docs/TRADE-REPUBLIC.md](docs/TRADE-REPUBLIC.md).
 
 ## Grundregel
 

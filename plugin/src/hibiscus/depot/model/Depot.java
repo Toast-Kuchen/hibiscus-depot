@@ -13,11 +13,15 @@ public class Depot
   public final static String QUELLE_FLEX = "Flex";
   /** Eingabe von Hand oder aus einer Datei, noch nicht eingerichtet. */
   public final static String QUELLE_MANUELL = "Manuell";
+  /** Import einer CSV-Datei der Bank (Trade Republic, Bitpanda): Bestand und Bargeld werden aus den Umsaetzen gerechnet. */
+  public final static String QUELLE_CSV = "CSV";
 
   /** Feste Nummer des Platzhalters fuer Interactive Brokers. */
   public final static int ID_IBKR = -1;
   /** Feste Nummer des Platzhalters fuer Trade Republic. */
   public final static int ID_TRADE_REPUBLIC = -2;
+  /** Feste Nummer des Depots fuer Bitpanda. */
+  public final static int ID_BITPANDA = -3;
 
   private int id;
   private String name;
@@ -71,7 +75,7 @@ public class Depot
     this.bank = bank;
   }
 
-  /** @return die Quelle der Daten: {@link #QUELLE_FINTS}, {@link #QUELLE_FLEX} oder {@link #QUELLE_MANUELL}. */
+  /** @return die Quelle der Daten: {@link #QUELLE_FINTS}, {@link #QUELLE_FLEX}, {@link #QUELLE_CSV} oder {@link #QUELLE_MANUELL}. */
   public String getQuelle()
   {
     return this.quelle;
@@ -103,6 +107,12 @@ public class Depot
   public boolean isFlex()
   {
     return QUELLE_FLEX.equals(this.quelle);
+  }
+
+  /** @return true, wenn das Depot aus einer CSV-Datei der Bank befuellt wird (Trade Republic). */
+  public boolean isCsv()
+  {
+    return QUELLE_CSV.equals(this.quelle);
   }
 
   /**

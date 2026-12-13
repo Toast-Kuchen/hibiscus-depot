@@ -140,7 +140,7 @@ public class Uebersicht
       // Ein Stand zaehlt auch ohne Positionen, wenn er eine Summe hat (Flex-Bericht nur mit Nettovermoegen).
       if (ds.getAbgerufen() == null || (ds.getPositionen().size() == 0 && ds.getSumme() == null))
       {
-        teile.add(d.isFinTS() || d.isFlex() ? "noch kein Abruf gespeichert" : "Quelle noch nicht eingerichtet");
+        teile.add(d.isFinTS() || d.isFlex() ? "noch kein Abruf gespeichert" : (d.isCsv() ? "noch keine CSV-Datei importiert" : "Quelle noch nicht eingerichtet"));
       }
       else if (ds.getSumme() == null || ds.getWaehrung() == null)
       {
