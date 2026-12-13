@@ -23,6 +23,8 @@ public class Position
   private BigDecimal kurs;
   private String kursEinheit;
   private Date kursZeit;
+  /** Kurs je Stueck in Euro, wenn die Quelle ihn in Euro umgerechnet liefert (Interactive Brokers); wird nicht gespeichert. */
+  private BigDecimal kursEuro;
   /** Herkunft des Kurses laut Quelle, z.B. "Marktpreis, B\u00f6rse XETR". */
   private String kursArt;
 
@@ -155,6 +157,17 @@ public class Position
   public void setWert(BigDecimal wert)
   {
     this.wert = wert;
+  }
+
+  /** @return der Kurs je Stueck in Euro oder null; nur aus einem frischen Bericht, nicht aus der Datenbank. */
+  public BigDecimal getKursEuro()
+  {
+    return this.kursEuro;
+  }
+
+  public void setKursEuro(BigDecimal kursEuro)
+  {
+    this.kursEuro = kursEuro;
   }
 
   public String getWertWaehrung()

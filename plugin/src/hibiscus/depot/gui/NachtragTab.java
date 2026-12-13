@@ -122,7 +122,7 @@ public class NachtragTab
     this.table.addColumn("Bestand", "stueck", new ZahlFormatter(4));
     this.table.addColumn("Kurs", "kurs", new ZahlFormatter(4), true);
     this.table.addColumn("Einheit", "kursEinheit");
-    this.table.addColumn("Kurswert", "wert", new ZahlFormatter(2));
+    this.table.addColumn("Wert", "wert", new ZahlFormatter(2));
     this.table.addColumn("Kursart", "kursArt");
     this.table.addChangeListener(new TableChangeListener()
     {

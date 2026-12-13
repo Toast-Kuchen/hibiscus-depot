@@ -23,7 +23,6 @@ import de.willuhn.jameica.gui.parts.ButtonArea;
 import de.willuhn.jameica.gui.parts.TableChangeListener;
 import de.willuhn.jameica.gui.parts.TablePart;
 import de.willuhn.jameica.gui.util.TabGroup;
-import de.willuhn.jameica.hbci.rmi.Konto;
 import de.willuhn.jameica.system.Application;
 import de.willuhn.logging.Logger;
 import de.willuhn.util.ApplicationException;
@@ -46,7 +45,7 @@ public class KurseTab
   private final static Pattern WKN = Pattern.compile("[A-Za-z0-9]{6}");
 
   private final DepotSpeicher speicher;
-  private final Supplier<Konto> kontoQuelle;
+  private final Supplier<Integer> kontoQuelle;
   private final Runnable nachHolen;
   private final TabFolder folder;
   private final Kursquelle quelle = new YahooQuelle();
@@ -69,10 +68,10 @@ public class KurseTab
   /**
    * @param folder die Karteikarten, an die der Reiter gehaengt wird.
    * @param speicher der Speicher.
-   * @param kontoQuelle liefert das gewaehlte Depotkonto.
+   * @param kontoQuelle liefert die Nummer des gewaehlten Depots (Hibiscus-Konto oder Interactive Brokers) oder null, wenn keins gewaehlt ist.
    * @param nachHolen wird nach dem Speichern neuer Kurse aufgerufen.
    */
-  public KurseTab(TabFolder folder, DepotSpeicher speicher, Supplier<Konto> kontoQuelle, Runnable nachHolen)
+  public KurseTab(TabFolder folder, DepotSpeicher speicher, Supplier<Integer> kontoQuelle, Runnable nachHolen)
   {
     this.folder = folder;
     this.speicher = speicher;
@@ -159,10 +158,10 @@ public class KurseTab
     {
       this.zeilen.clear();
       this.table.removeAll();
-      Konto k = this.kontoQuelle.get();
-      if (k == null)
+      Integer gewaehlt = this.kontoQuelle.get();
+      if (gewaehlt == null)
         return;
-      int id = Integer.parseInt(k.getID());
+      int id = gewaehlt.intValue();
       Map<String, String> symbole = this.speicher.symbole(YahooQuelle.NAME);
       Map<String, Kurs> letzte = letzteKurse(this.speicher.kurse());
       DateFormat df = DateFormat.getDateInstance(DateFormat.MEDIUM, Application.getConfig().getLocale());
@@ -307,8 +306,8 @@ public class KurseTab
   {
     if (this.laeuft)
       throw new ApplicationException("Der Abruf l\u00e4uft noch.");
-    Konto k = this.kontoQuelle.get();
-    if (k == null)
+    final Integer gewaehlt = this.kontoQuelle.get();
+    if (gewaehlt == null)
       throw new ApplicationException("Bitte zuerst ein Depotkonto w\u00e4hlen.");
     if (this.zeilen.size() == 0)
       throw new ApplicationException("Es gibt noch keine Papiere. Zuerst einen Abruf speichern oder Abrechnungen importieren.");
@@ -321,7 +320,7 @@ public class KurseTab
       {
         Date start = (Date) this.ab.getValue();
         if (start == null)
-          start = this.speicher.fruehesterTag(Integer.parseInt(k.getID()));
+          start = this.speicher.fruehesterTag(gewaehlt.intValue());
         if (start == null)
           throw new ApplicationException("Es gibt noch keinen Stand und keinen Umsatz. Trage ein Datum bei \"Kurse holen ab\" ein.");
         von = tageZurueck(tagBeginn(start), 7);

@@ -54,6 +54,8 @@ public class DepotSpeicher
 
   /** Quelle der von Hand eingegebenen Kurse; sie werden von Kursquellen nie ueberschrieben. */
   public final static String QUELLE_MANUELL = "Manuell";
+  /** Quelle der Kurse, die aus einem Flex-Bericht von Interactive Brokers stammen (in Euro umgerechnet). */
+  public final static String QUELLE_IBKR_KURS = "Interactive Brokers";
   /** Kennung in {@code hibdepot_symbol} fuer eine von Hand eingetragene WKN (kein Kursquellen-Symbol). */
   public final static String QUELLE_WKN = "WKN";
 
@@ -319,8 +321,52 @@ public class DepotSpeicher
           continue;
       }
       result.add(schreibeStand(depotId, tag, abgerufen, t.getTag(), Depot.QUELLE_FLEX, t.getPositionen(), t.getNettovermoegen(), t.getWaehrung()));
+      kurseAusFlex(t.getTag(), t.getPositionen());
     }
     return result;
+  }
+
+  /**
+   * Merkt sich die Kurse der Positionen eines Flex-Berichts (in Euro je Stueck), damit der Kursverlauf der Papiere mit jedem Abruf
+   * waechst. Gespeichert wird nur, wenn der Bericht in Euro rechnet; ein schon vorhandener Kurs einer anderen Quelle (Yahoo, von
+   * Hand) bleibt unberuehrt. Ein Fehler hier laesst den gespeicherten Stand nicht scheitern.
+   */
+  private void kurseAusFlex(Date tag, List<Position> positionen)
+  {
+    try
+    {
+      List<Kurs> kurse = new ArrayList<Kurs>();
+      for (Position p : positionen)
+      {
+        if (p.getKursEuro() == null || p.getKursEuro().signum() <= 0 || !"EUR".equals(p.getWertWaehrung()))
+          continue;
+        String schluessel = Kurs.schluessel(p.getIsin(), p.getName());
+        if (schluessel == null)
+          continue;
+        Kurs k = new Kurs();
+        k.setIsin(schluessel);
+        k.setTag(tag);
+        k.setKurs(p.getKursEuro());
+        k.setEinheit("EUR");
+        k.setQuelle(QUELLE_IBKR_KURS);
+        kurse.add(k);
+      }
+      for (Kurs k : kurse)
+      {
+        boolean fremd = false;
+        for (Object[] r : this.sql.abfrage("select quelle from hibdepot_kurs where isin = ? and tag = ?", k.getIsin(), new SimpleDateFormat(TAG).format(k.getTag())))
+        {
+          if (!QUELLE_IBKR_KURS.equals(text(r[0])))
+            fremd = true;
+        }
+        if (!fremd)
+          kursSpeichern(k);
+      }
+    }
+    catch (Exception e)
+    {
+      // Die Kurse sind eine Zugabe; der Stand ist schon gespeichert.
+    }
   }
 
   private StandInfo schreibeStand(int kontoId, String tag, Date abgerufen, Date bankZeit, String quelle, List<Position> positionen) throws Exception

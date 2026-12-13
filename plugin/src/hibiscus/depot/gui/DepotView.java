@@ -199,7 +199,11 @@ public class DepotView extends AbstractView
       public void neuLaden()
       {
         if (!closed && seiteFlex && aktDepot != null && aktDepot.isFlex())
+        {
           ladeGespeichert();
+          if (kurse != null)
+            kurse.aktualisiere();
+        }
       }
     });
 
@@ -227,6 +231,8 @@ public class DepotView extends AbstractView
       c.dispose();
     this.hooks.clear();
     this.nachtrag = null;
+    if (this.kurse != null)
+      this.kurse.schliessen();
     this.kurse = null;
     this.depotnummer = null;
     this.unterkonto = null;
@@ -290,7 +296,7 @@ public class DepotView extends AbstractView
       this.table.addColumn("Bestand", "stueck", new ZahlFormatter(4));
       this.table.addColumn("Kurs", "kurs", new ZahlFormatter(4));
       this.table.addColumn("Kurs in", "kursEinheit");
-      this.table.addColumn("Kurswert (Euro)", "wert", new ZahlFormatter(2));
+      this.table.addColumn("Akt. Wert (Euro)", "wert", new ZahlFormatter(2));
       this.table.addColumn("Anteil", "anteil", new AnteilFormatter());
       this.table.addColumn("Hinweis", "kursArt");
       tabPositionen.addText("Die Werte in Fremdw\u00e4hrung hat IBKR zum Berichtstag in Euro umgerechnet. Verkaufte Optionen (Short-Positionen) haben einen negativen Wert.", true);
@@ -304,7 +310,7 @@ public class DepotView extends AbstractView
       this.table.addColumn("Art", "bestandsart");
       this.table.addColumn("Kurs", "kurs", new ZahlFormatter(4));
       this.table.addColumn("Einheit", "kursEinheit");
-      this.table.addColumn("Kurswert", "wert", new ZahlFormatter(2));
+      this.table.addColumn("Akt. Wert", "wert", new ZahlFormatter(2));
       this.table.addColumn("W\u00e4hrung", "wertWaehrung");
       this.table.addColumn("Einstandskurs", "einstandskurs", new ZahlFormatter(4));
       this.table.addColumn("Einst.-Einheit", "einstandEinheit");
@@ -319,7 +325,7 @@ public class DepotView extends AbstractView
     tabPositionen.addPart(this.table);
 
     TabGroup tabVerteilung = new TabGroup(folder, "Verteilung", true);
-    this.verteilung = new VerteilungTab(this.speicher, !flexSeite);
+    this.verteilung = new VerteilungTab(this.speicher, true);
     tabVerteilung.addPart(this.verteilung);
     this.verteilungIndex = folder.getItemCount() - 1;
     this.hooks.put(this.verteilungIndex, new Runnable()
@@ -375,6 +381,14 @@ public class DepotView extends AbstractView
 
     if (flexSeite)
     {
+      this.kurse = new KurseTab(folder, this.speicher, new java.util.function.Supplier<Integer>()
+      {
+        public Integer get()
+        {
+          return aktDepot != null && aktDepot.isFlex() ? Integer.valueOf(aktDepot.getId()) : null;
+        }
+      }, null);
+
       TabGroup tabZugang = new TabGroup(folder, "Zugang", true);
       tabZugang.addPart(this.flex);
       this.zugangIndex = folder.getItemCount() - 1;
@@ -395,11 +409,19 @@ public class DepotView extends AbstractView
         }
       });
 
-      this.kurse = new KurseTab(folder, this.speicher, new java.util.function.Supplier<Konto>()
+      this.kurse = new KurseTab(folder, this.speicher, new java.util.function.Supplier<Integer>()
       {
-        public Konto get()
+        public Integer get()
         {
-          return aktKonto;
+          try
+          {
+            return aktKonto != null ? Integer.valueOf(Integer.parseInt(aktKonto.getID())) : null;
+          }
+          catch (Exception e)
+          {
+            Logger.error("hibiscus.depot: unable to read account id", e);
+            return null;
+          }
         }
       }, new Runnable()
       {
@@ -620,6 +642,8 @@ public class DepotView extends AbstractView
         if (this.probe != null)
           this.probe.setEnabled(this.speicherFehler == null && !this.flex.laeuft());
         ladeGespeichert();
+        if (this.kurse != null)
+          this.kurse.aktualisiere();
         if (this.folder != null && !this.folder.isDisposed())
           this.folder.setSelection(this.flex.eingerichtet() || this.zugangIndex < 0 ? 0 : this.zugangIndex);
         if (!this.flex.eingerichtet())
@@ -868,7 +892,7 @@ public class DepotView extends AbstractView
     else if (list.size() == 0)
       setSumme("");
     else
-      setSumme("keine Summe (Kurswerte fehlen oder die W\u00e4hrungen sind gemischt)");
+      setSumme("keine Summe (Werte fehlen oder die W\u00e4hrungen sind gemischt)");
   }
 
   /**

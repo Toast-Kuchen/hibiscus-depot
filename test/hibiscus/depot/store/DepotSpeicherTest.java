@@ -630,6 +630,67 @@ public class DepotSpeicherTest
     pruefe("Flex: Depot zaehlt in der Uebersicht mit dem Nettovermoegen", ibZaehlt);
     pruefe("Flex: Verlauf hat einen Punkt je Berichtstag", sf.verlauf(Depot.ID_IBKR).size() == 4);
 
+    // Kurse aus dem Flex-Bericht: je Position ein Kurs in Euro je Tag, Optionen unter einem Schluessel aus dem Namen
+    DepotSpeicher sk = new DepotSpeicher(new Jdbc(DriverManager.getConnection("jdbc:h2:mem:flexkurse;DB_CLOSE_DELAY=-1")));
+    sk.anlegen();
+    sk.platzhalterAnlegen();
+    Date kt1 = f.parse("2030-04-01 00:00:00");
+    Date kt2 = f.parse("2030-04-02 00:00:00");
+    String optName = "ZZC 17JAN30 50 P";
+    FlexBericht kb = new FlexBericht();
+    for (Date t : new Date[] {kt1, kt2})
+    {
+      FlexBericht.Tag kt = new FlexBericht.Tag(t, new BigDecimal("5000.00"), "EUR");
+      Position ep1 = pos("XX0000000021", "Beispiel Welt ETF", "10", "100", "1000", "EUR", t);
+      ep1.setWertWaehrung("EUR");
+      ep1.setKursEuro(t == kt1 ? new BigDecimal("80.5") : new BigDecimal("81.25"));
+      kt.getPositionen().add(ep1);
+      Position op = new Position();
+      op.setName(optName);
+      op.setStueck(new BigDecimal("-2"));
+      op.setWert(new BigDecimal("-400"));
+      op.setWertWaehrung("EUR");
+      op.setKursEuro(new BigDecimal("2.0"));
+      kt.getPositionen().add(op);
+      Position rs = new Position();
+      rs.setName("Bargeld und Abgrenzungen");
+      rs.setWert(new BigDecimal("4400"));
+      rs.setWertWaehrung("EUR");
+      kt.getPositionen().add(rs);
+      Position usd = pos("XX0000000022", "Beispiel US ETF", "5", "100", "400", "EUR", t);
+      usd.setWertWaehrung("USD");
+      usd.setKursEuro(new BigDecimal("99"));
+      kt.getPositionen().add(usd);
+      kb.getTage().add(kt);
+    }
+    sk.speichernFlex(Depot.ID_IBKR, f.parse("2030-04-03 08:00:00"), kb);
+    Map<String, Kurs> gk = sk.kurse();
+    String optSchluessel = Kurs.schluessel(null, optName);
+    pruefe("Flex-Kurse: ein Kurs je Papier und Tag", gk.size() == 4);
+    Kurs fk1 = gk.get(Rueckrechnung.kursSchluessel("XX0000000021", kt1));
+    Kurs fk2 = gk.get(Rueckrechnung.kursSchluessel("XX0000000021", kt2));
+    pruefe("Flex-Kurs: Wert, Einheit Euro, Quelle", fk1 != null && new BigDecimal("80.5").compareTo(fk1.getKurs()) == 0 && "EUR".equals(fk1.getEinheit())
+        && DepotSpeicher.QUELLE_IBKR_KURS.equals(fk1.getQuelle()) && fk2 != null && new BigDecimal("81.25").compareTo(fk2.getKurs()) == 0);
+    Kurs fo = gk.get(Rueckrechnung.kursSchluessel(optSchluessel, kt2));
+    pruefe("Option bekommt einen kurzen Schluessel aus dem Namen", optSchluessel.length() <= 12 && optSchluessel.startsWith("~") && fo != null
+        && new BigDecimal("2.0").compareTo(fo.getKurs()) == 0);
+    pruefe("Schluessel ist stabil, ohne Beachtung von Gross- und Kleinschreibung", optSchluessel.equals(Kurs.schluessel(null, optName.toLowerCase()))
+        && "XX0000000021".equals(Kurs.schluessel("XX0000000021", optName)) && Kurs.schluessel(null, null) == null && Kurs.schluessel("", "  ") == null);
+    pruefe("Position nicht in Euro: kein Kurs gespeichert", gk.get(Rueckrechnung.kursSchluessel("XX0000000022", kt1)) == null);
+
+    // Ein Kurs von Hand oder von Yahoo bleibt; ein Flex-Kurs wird bei erneutem Abruf ersetzt
+    Kurs hand = new Kurs();
+    hand.setIsin("XX0000000021");
+    hand.setTag(kt1);
+    hand.setKurs(new BigDecimal("77"));
+    hand.setEinheit("EUR");
+    hand.setQuelle(DepotSpeicher.QUELLE_MANUELL);
+    sk.kursSpeichern(hand);
+    sk.speichernFlex(Depot.ID_IBKR, f.parse("2030-04-03 09:00:00"), kb);
+    Map<String, Kurs> gk2 = sk.kurse();
+    pruefe("Flex-Kurs ueberschreibt keinen Kurs von Hand", new BigDecimal("77").compareTo(gk2.get(Rueckrechnung.kursSchluessel("XX0000000021", kt1)).getKurs()) == 0
+        && gk2.size() == 4);
+
     conn.close();
     if (fehler > 0)
     {

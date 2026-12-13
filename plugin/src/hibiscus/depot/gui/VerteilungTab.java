@@ -60,6 +60,8 @@ public class VerteilungTab implements Part
   static class Eintrag
   {
     private final String isin;
+    /** Schluessel, unter dem die Kurse des Papiers gespeichert sind (bei Papieren ohne ISIN aus dem Namen). */
+    private final String kursSchluessel;
     private final String name;
     private final boolean anleihe;
     private final BigDecimal anteil;
@@ -70,6 +72,7 @@ public class VerteilungTab implements Part
     private Eintrag(Position p)
     {
       this.isin = p.getIsin() != null && p.getIsin().length() > 0 ? p.getIsin() : p.getName();
+      this.kursSchluessel = Kurs.schluessel(p.getIsin(), p.getName());
       this.name = p.getName() != null && p.getName().length() > 0 ? p.getName() : p.getIsin();
       this.anleihe = "Nennwert".equals(p.getBestandsart()) || "%".equals(p.getKursEinheit());
       this.anteil = p.getAnteil();
@@ -672,7 +675,7 @@ public class VerteilungTab implements Part
   private VerlaufDiagramm.Daten eines(int index, Zeitraum z)
   {
     Eintrag a = this.eintraege.get(index);
-    Verlauf.Kursreihe r = Verlauf.kurse(this.kurse, a.isin, z);
+    Verlauf.Kursreihe r = Verlauf.kurse(this.kurse, a.kursSchluessel, z);
     if (a.anleihe && !"%".equals(r.getEinheit()))
       return new VerlaufDiagramm.Daten(a.name + ": f\u00fcr Anleihen sind keine Kurse in Prozent gespeichert", null, null);
     if (r.getPunkte().size() == 0)
@@ -700,7 +703,7 @@ public class VerteilungTab implements Part
     Date ende = null;
     for (int i : gewaehlt)
     {
-      Date t = Verlauf.letzterTag(this.kurse, this.eintraege.get(i).isin);
+      Date t = Verlauf.letzterTag(this.kurse, this.eintraege.get(i).kursSchluessel);
       if (t != null && (ende == null || t.after(ende)))
         ende = t;
     }
@@ -710,7 +713,7 @@ public class VerteilungTab implements Part
     for (int i : gewaehlt)
     {
       Eintrag a = this.eintraege.get(i);
-      Verlauf.Kursreihe r = Verlauf.kurseAb(this.kurse, a.isin, von);
+      Verlauf.Kursreihe r = Verlauf.kurseAb(this.kurse, a.kursSchluessel, von);
       if (a.anleihe && !"%".equals(r.getEinheit()))
       {
         ++ohne;

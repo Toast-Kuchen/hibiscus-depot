@@ -145,7 +145,7 @@ public class UebersichtPanel
     this.papierTabelle.addColumn("WKN", "wkn");
     this.papierTabelle.addColumn("Bezeichnung", "name");
     this.papierTabelle.addColumn("Bestand", "stueck", new DepotView.ZahlFormatter(4));
-    this.papierTabelle.addColumn("Kurswert", "wert", new DepotView.ZahlFormatter(2));
+    this.papierTabelle.addColumn("Akt. Wert", "wert", new DepotView.ZahlFormatter(2));
     this.papierTabelle.addColumn("Anteil", "anteil", new DepotView.AnteilFormatter());
     this.papierTabelle.addColumn("Einstandswert", "einstandswert", new DepotView.ZahlFormatter(2));
     this.papierTabelle.addColumn("Gewinn/Verlust", "gewinn", new DepotView.ZahlFormatter(2));

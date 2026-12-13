@@ -107,6 +107,9 @@ public class FlexLeserTest
     pruefe("Option: Einstandskurs je Kontrakt (3,0 mal 100)", d("300").compareTo(p3.getEinstandskurs()) == 0);
     pruefe("Option: Faktor steht bei der Position", p3.getKursArt().contains("Faktor 100"));
 
+    pruefe("Kurs je Stueck in Euro fuer den Kursverlauf (Euro, USD mal 0,8, Option mal 0,8 ohne Faktor)", d("100").compareTo(p1.getKursEuro()) == 0
+        && d("80").compareTo(p2.getKursEuro()) == 0 && d("2.0").compareTo(p3.getKursEuro()) == 0);
+
     Position rest = t2.getPositionen().get(3);
     pruefe("Restzeile: Nettovermoegen minus Positionen (10050,50 - 4600)", FlexLeser.REST_NAME.equals(rest.getName())
         && d("5450.50").compareTo(rest.getWert()) == 0 && "EUR".equals(rest.getWertWaehrung()) && rest.getIsin() == null);
@@ -120,6 +123,11 @@ public class FlexLeserTest
     String genau = pos("STK", "ZZA", "BEISPIEL WELT ETF", "XX0000000001", "EUR", "1", "20300305", "10", "100", "1000", "90", "1", "SUMMARY");
     FlexBericht g = FlexLeser.lies(bericht(statement("U0000000", nav("U0000000", "20300305", "EUR", "1000.00"), genau)));
     pruefe("keine Restzeile bei genauer Summe", g.getTage().size() == 1 && g.getTage().get(0).getPositionen().size() == 1);
+
+    // Anleihe: der Kurs steht in Prozent des Nennwerts, daraus gibt es keinen Kurs je Stueck
+    String anleihe = pos("BOND", "ZZD", "BEISPIEL ANLEIHE", "XX0000000004", "EUR", "1", "20300305", "1000", "95", "950", "90", "1", "SUMMARY");
+    FlexBericht ab = FlexLeser.lies(bericht(statement("U0000000", nav("U0000000", "20300305", "EUR", "950.00"), anleihe)));
+    pruefe("Anleihe: kein Kurs je Stueck fuer den Kursverlauf", ab.getTage().get(0).getPositionen().get(0).getKursEuro() == null);
 
     // Nur Nettovermoegen
     FlexBericht nurNav = FlexLeser.lies(bericht(statement("U0000000", nav("U0000000", "20300305", "EUR", "123.45"), "")));

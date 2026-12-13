@@ -262,6 +262,11 @@ public class FlexLeser
       p.setKurs(zahl(mark, "markPrice"));
       p.setKursEinheit(waehrung);
       p.setKursZeit(tag);
+      // Kurs je Stueck in Basiswaehrung (IBKR-Kurs vom Berichtstag), fuer den Kursverlauf. Nur wenn Bestand mal Kurs mal Faktor zum
+      // Positionswert passt: bei Anleihen steht der Kurs in Prozent des Nennwerts, daraus waere kein Kurs je Stueck abzuleiten.
+      BigDecimal erwartet = stueck.multiply(p.getKurs()).multiply(faktor);
+      if (erwartet.subtract(wertOriginal).abs().compareTo(wertOriginal.abs().multiply(new BigDecimal("0.01")).add(new BigDecimal("0.01"))) <= 0)
+        p.setKursEuro(p.getKurs().multiply(fx).setScale(6, RoundingMode.HALF_UP));
     }
     p.setWert(wertOriginal.multiply(fx).setScale(6, RoundingMode.HALF_UP));
     p.setWertWaehrung(basis);
