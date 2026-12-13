@@ -7,7 +7,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
-import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -35,8 +35,8 @@ import org.eclipse.swt.widgets.TableColumn;
 import org.eclipse.swt.widgets.TableItem;
 
 import de.willuhn.jameica.gui.Part;
-import de.willuhn.jameica.hbci.gui.chart.LineChartData;
 import de.willuhn.logging.Logger;
+import hibiscus.depot.model.Entwicklung;
 import hibiscus.depot.model.Kurs;
 import hibiscus.depot.model.Position;
 import hibiscus.depot.model.Punkt;
@@ -45,13 +45,14 @@ import hibiscus.depot.model.Zeitraum;
 import hibiscus.depot.store.DepotSpeicher;
 
 /**
- * Der Reiter "Verteilung": links die Torte und die Liste der Papiere (Farbfeld, Anteil, Gewinn/Verlust in Prozent),
- * rechts der Kursverlauf. Ein Haekchen (oder ein Klick auf die Zeile) blendet die Linie des Papiers ein oder aus,
- * ein Doppelklick zeigt nur dieses Papier. Ist genau ein Papier gewaehlt, steht sein Kurs in der eigenen Einheit
- * da, mit dem Einstandskurs als waagerechter Linie, wenn er in derselben Einheit vorliegt. Bei mehreren
- * Papieren steht jede Linie am Anfang des Zeitraums auf 100, weil die Kurse sehr verschieden hoch sind. Das sind
- * reine Kursverlaeufe: Kaeufe, Verkaeufe und Ausschuettungen sind nicht eingerechnet. Fehlende Kurse werden nicht
- * ergaenzt.
+ * Der Reiter "Verteilung", von oben nach unten: der Verlauf des Gesamtdepots (gefuellt, mit Zeitraum-Leiste), in der Mitte links die
+ * Torte und rechts die Liste der Papiere (Farbpunkt, Anteil, Gewinn/Verlust in Prozent), unten der Kursverlauf.
+ * <p>
+ * Ein Klick auf eine Zeile der Liste oder auf eine Scheibe der Torte waehlt das Papier: Die Zeile ist markiert, die Scheibe herausgerueckt,
+ * und unten steht der Kurs dieses Papiers in seiner eigenen Einheit, mit dem Einstandskurs als waagerechter Linie, wenn er in derselben
+ * Einheit vorliegt. Mit den Haekchen waehlt man mehrere Papiere zum Vergleich; dann steht jede Linie am Anfang des Zeitraums auf 100,
+ * weil die Kurse sehr verschieden hoch sind, und die Flaeche bleibt leer, damit sich nichts verdeckt. Das sind reine Kursverlaeufe:
+ * Kaeufe, Verkaeufe und Ausschuettungen sind nicht eingerechnet. Fehlende Kurse werden nicht ergaenzt.
  */
 public class VerteilungTab implements Part
 {
@@ -78,20 +79,40 @@ public class VerteilungTab implements Part
     }
   }
 
+  /** Liefert die Entwicklung der Depots, aus denen der Gesamtverlauf oben entsteht. */
+  public interface Gesamtverlauf
+  {
+    /**
+     * @return die Entwicklung je Depot; bei mehreren Depots ist der Gesamtverlauf die Summe.
+     * @throws Exception
+     */
+    List<Entwicklung> liefere() throws Exception;
+  }
+
   private final static int[] GRAU = {0x60, 0x60, 0x60};
+  private final static String ART_GESAMT = "Wert\u00e4nderung einschlie\u00dflich K\u00e4ufe und Verk\u00e4ufe";
 
   private final DepotSpeicher speicher;
   private final TortePart torte = new TortePart();
-  private final Diagramme.LinienDiagramm diagramm = new Diagramme.LinienDiagramm();
+  private final VerlaufDiagramm gesamtDiagramm = new VerlaufDiagramm(true, Zeitraum.JAHRESBEGINN);
+  private final VerlaufDiagramm kursDiagramm = new VerlaufDiagramm(true, Zeitraum.JAHR);
   private final List<Eintrag> eintraege = new ArrayList<Eintrag>();
-  private final Set<String> abgewaehlt = new HashSet<String>();
-  private final List<Button> zeitKnoepfe = new ArrayList<Button>();
+  /** Die Papiere, die zum Vergleich angekreuzt sind (in der Reihenfolge der Liste ausgewertet). */
+  private final Set<String> markiert = new LinkedHashSet<String>();
   private final List<Image> bilder = new ArrayList<Image>();
   private Collection<Kurs> kurse = new ArrayList<Kurs>();
-  private Zeitraum zeitraum = Zeitraum.JAHR;
+  /** Das Papier, das zuletzt angeklickt wurde; null, solange keines gewaehlt ist. */
+  private String fokus = null;
+  /** true, wenn unten die angekreuzten Papiere stehen, false, wenn das angeklickte. */
+  private boolean vergleich = false;
   private double maxAnteil = 0d;
   private Table tabelle = null;
   private boolean umschalten = false;
+  private Gesamtverlauf gesamtQuelle = null;
+  private String gesamtTitel = "Gesamtdepot (Euro)";
+  private List<Punkt> gesamtPunkte = new ArrayList<Punkt>();
+  private int gesamtOhneKurs = 0;
+  private String gesamtFehler = null;
 
   /**
    * @param speicher der Speicher, aus dem die gespeicherten Kurse kommen.
@@ -106,16 +127,37 @@ public class VerteilungTab implements Part
    */
   public void paint(Composite parent) throws RemoteException
   {
-    SashForm sash = new SashForm(parent, SWT.HORIZONTAL);
+    // Drei Teile untereinander: Gesamtverlauf, Torte mit Liste, Kursverlauf.
+    SashForm sash = new SashForm(parent, SWT.VERTICAL);
     sash.setLayoutData(new GridData(GridData.FILL_BOTH));
 
-    // ---- links: Torte und Liste
-    Composite links = Diagramme.huelle(sash);
-    this.torte.setLegende(false);
-    this.torte.setFesteHoehe(190);
-    this.torte.paint(links);
+    // ---- oben: Gesamtverlauf
+    this.gesamtDiagramm.paint(Diagramme.huelle(sash));
+    this.gesamtDiagramm.setLieferant(new VerlaufDiagramm.Lieferant()
+    {
+      public VerlaufDiagramm.Daten liefere(Zeitraum z)
+      {
+        return gesamtDaten(z);
+      }
+    });
 
-    this.tabelle = new Table(links, SWT.CHECK | SWT.FULL_SELECTION | SWT.BORDER | SWT.V_SCROLL);
+    // ---- Mitte: Torte links, Liste rechts
+    SashForm mitte = new SashForm(Diagramme.huelle(sash), SWT.HORIZONTAL);
+    mitte.setLayoutData(new GridData(GridData.FILL_BOTH));
+    Composite tortenFeld = Diagramme.huelle(mitte);
+    this.torte.setLegende(false);
+    this.torte.setMindesthoehe(150);
+    this.torte.setAuswahlListener(new java.util.function.Consumer<String>()
+    {
+      public void accept(String isin)
+      {
+        zeigeNur(isin);
+      }
+    });
+    this.torte.paint(tortenFeld);
+
+    Composite liste = Diagramme.huelle(mitte);
+    this.tabelle = new Table(liste, SWT.CHECK | SWT.FULL_SELECTION | SWT.BORDER | SWT.V_SCROLL | SWT.SINGLE);
     this.tabelle.setLayoutData(new GridData(GridData.FILL_BOTH));
     this.tabelle.setHeaderVisible(true);
     this.tabelle.setData(Tabellen.FEST, Boolean.TRUE);
@@ -140,25 +182,26 @@ public class VerteilungTab implements Part
     {
       public void handleEvent(Event event)
       {
-        if (umschalten || !(event.item instanceof TableItem))
+        if (umschalten || !(event.item instanceof TableItem) || !(event.item.getData() instanceof Eintrag))
           return;
         TableItem it = (TableItem) event.item;
-        if (event.detail != SWT.CHECK)
+        Eintrag e = (Eintrag) it.getData();
+        if (event.detail == SWT.CHECK)
         {
-          // Klick auf die Zeile statt auf das Kaestchen: genauso umschalten. Die Auswahl wird gleich wieder
-          // aufgehoben, damit auch ein zweiter Klick auf dieselbe Zeile ankommt.
-          it.setChecked(!it.getChecked());
-          tabelle.deselectAll();
+          // Haekchen: Papier zum Vergleich dazu oder weg.
+          if (it.getChecked())
+            markiert.add(e.isin);
+          else
+            markiert.remove(e.isin);
+          vergleich = true;
         }
-        waehle(it);
-      }
-    });
-    this.tabelle.addListener(SWT.DefaultSelection, new Listener()
-    {
-      public void handleEvent(Event event)
-      {
-        if (event.item instanceof TableItem && event.item.getData() instanceof Eintrag)
-          zeigeNur(((Eintrag) event.item.getData()).isin);
+        else
+        {
+          // Klick auf die Zeile: dieses Papier unten zeigen.
+          fokus = e.isin;
+          vergleich = false;
+        }
+        auswahlGeaendert();
       }
     });
     this.tabelle.addDisposeListener(new DisposeListener()
@@ -169,7 +212,7 @@ public class VerteilungTab implements Part
       }
     });
 
-    Composite knoepfe = new Composite(links, SWT.NONE);
+    Composite knoepfe = new Composite(liste, SWT.NONE);
     GridLayout kl = new GridLayout(3, false);
     kl.marginWidth = 0;
     kl.marginHeight = 2;
@@ -194,40 +237,21 @@ public class VerteilungTab implements Part
       }
     });
     Label tipp = new Label(knoepfe, SWT.WRAP);
-    tipp.setText("Klick schaltet ein Papier ein oder aus, Doppelklick zeigt nur dieses.");
+    tipp.setText("Klick zeigt das Papier unten, H\u00e4kchen vergleichen mehrere.");
     tipp.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+    mitte.setWeights(new int[] {34, 66});
 
-    // ---- rechts: Zeitraum und Diagramm
-    Composite rechts = Diagramme.huelle(sash);
-    Composite leiste = new Composite(rechts, SWT.NONE);
-    Zeitraum[] zr = Zeitraum.values();
-    GridLayout ll = new GridLayout(zr.length + 1, false);
-    ll.marginWidth = 0;
-    ll.marginHeight = 2;
-    leiste.setLayout(ll);
-    leiste.setLayoutData(new GridData(GridData.FILL_HORIZONTAL));
-    Label zl = new Label(leiste, SWT.NONE);
-    zl.setText("Zeitraum:");
-    for (final Zeitraum z : zr)
+    // ---- unten: Kursverlauf
+    this.kursDiagramm.paint(Diagramme.huelle(sash));
+    this.kursDiagramm.setLieferant(new VerlaufDiagramm.Lieferant()
     {
-      Button b = new Button(leiste, SWT.TOGGLE);
-      b.setText(z.getText());
-      b.setData(z);
-      b.setSelection(z == this.zeitraum);
-      b.addSelectionListener(new SelectionAdapter()
+      public VerlaufDiagramm.Daten liefere(Zeitraum z)
       {
-        public void widgetSelected(SelectionEvent e)
-        {
-          zeitraum = z;
-          knoepfeAbgleichen();
-          zeichne();
-        }
-      });
-      this.zeitKnoepfe.add(b);
-    }
-    this.diagramm.paint(rechts);
+        return kursDaten(z);
+      }
+    });
 
-    sash.setWeights(new int[] {40, 60});
+    sash.setWeights(new int[] {30, 34, 36});
   }
 
   private void spalte(String text, int breite)
@@ -246,15 +270,9 @@ public class VerteilungTab implements Part
     this.tabelle.getColumn(0).setWidth(Math.max(150, frei));
   }
 
-  private void knoepfeAbgleichen()
-  {
-    for (Button b : this.zeitKnoepfe)
-      b.setSelection(b.getData() == this.zeitraum);
-  }
-
   /**
    * Setzt die Papiere der Liste, zeichnet Torte und Liste und liest die Kurse neu. Muss im Oberflaechen-Thread laufen.
-   * Was der Benutzer abgewaehlt hat, bleibt abgewaehlt (je ISIN).
+   * Was der Benutzer angekreuzt oder angeklickt hat, bleibt (je ISIN), solange das Papier noch in der Liste steht.
    * @param positionen die Positionen, deren Verteilung gezeigt wird.
    */
   public void setze(List<Position> positionen)
@@ -285,22 +303,43 @@ public class VerteilungTab implements Part
       if (e.anteil != null && e.anteil.doubleValue() > this.maxAnteil)
         this.maxAnteil = e.anteil.doubleValue();
     }
+    // Was nicht mehr in der Liste steht, faellt aus der Auswahl; ohne gueltiges Papier gilt das erste (das groesste).
+    List<String> da = new ArrayList<String>();
+    for (Eintrag e : this.eintraege)
+      da.add(e.isin);
+    this.markiert.retainAll(da);
+    if (this.fokus == null || !da.contains(this.fokus))
+      this.fokus = da.size() > 0 ? da.get(0) : null;
     this.torte.setze(sortiert);
     fuelleTabelle();
     neuZeichnen();
   }
 
   /**
-   * Macht alle Papiere wieder sichtbar (zum Beispiel nach einem Wechsel des Depots).
+   * Nimmt jede Auswahl zurueck (zum Beispiel nach einem Wechsel des Depots); gezeigt wird dann wieder das groesste Papier.
    */
   public void zuruecksetzen()
   {
-    this.abgewaehlt.clear();
+    this.markiert.clear();
+    this.vergleich = false;
+    this.fokus = null;
   }
 
   /**
-   * Liest die gespeicherten Kurse neu (sie koennen sich im Reiter Kurse geaendert haben) und zeichnet das Diagramm.
-   * Muss im Oberflaechen-Thread laufen.
+   * Legt fest, woher der Verlauf des Gesamtdepots oben kommt.
+   * @param titel der Titel des Diagramms (zum Beispiel "Gesamtdepot (Euro)"); null laesst den bisherigen stehen.
+   * @param quelle die Quelle oder null, wenn es keinen Gesamtverlauf gibt.
+   */
+  public void setzeGesamtverlauf(String titel, Gesamtverlauf quelle)
+  {
+    if (titel != null)
+      this.gesamtTitel = titel;
+    this.gesamtQuelle = quelle;
+  }
+
+  /**
+   * Liest die gespeicherten Kurse und den Gesamtverlauf neu (sie koennen sich in anderen Reitern geaendert haben) und zeichnet die
+   * Diagramme. Muss im Oberflaechen-Thread laufen.
    */
   public void neuZeichnen()
   {
@@ -313,11 +352,14 @@ public class VerteilungTab implements Part
       Logger.error("hibiscus.depot: unable to read prices for chart", e);
       this.kurse = new ArrayList<Kurs>();
     }
-    zeichne();
+    ladeGesamt();
+    this.gesamtDiagramm.aktualisiere();
+    this.kursDiagramm.aktualisiere();
+    markierungSetzen();
   }
 
   /**
-   * Zeigt nur dieses Papier im Diagramm (Drill-down).
+   * Zeigt dieses Papier unten (wie ein Klick auf seine Zeile).
    * @param isin die ISIN.
    * @return true, wenn das Papier in der Liste steht.
    */
@@ -331,41 +373,60 @@ public class VerteilungTab implements Part
     }
     if (!gefunden)
       return false;
-    for (Eintrag e : this.eintraege)
-    {
-      if (e.isin.equals(isin))
-        this.abgewaehlt.remove(e.isin);
-      else
-        this.abgewaehlt.add(e.isin);
-    }
-    haekchenSetzen();
-    zeichne();
+    this.fokus = isin;
+    this.vergleich = false;
+    auswahlGeaendert();
     return true;
   }
 
   private void alleWaehlen(boolean an)
   {
-    for (Eintrag e : this.eintraege)
+    this.markiert.clear();
+    if (an)
     {
-      if (an)
-        this.abgewaehlt.remove(e.isin);
-      else
-        this.abgewaehlt.add(e.isin);
+      for (Eintrag e : this.eintraege)
+        this.markiert.add(e.isin);
     }
+    this.vergleich = true;
     haekchenSetzen();
-    zeichne();
+    auswahlGeaendert();
   }
 
-  private void waehle(TableItem it)
+  /** Nach jeder Aenderung der Auswahl: Markierung in Liste und Torte nachziehen und den Kursverlauf neu zeichnen. */
+  private void auswahlGeaendert()
   {
-    if (!(it.getData() instanceof Eintrag))
+    markierungSetzen();
+    this.kursDiagramm.aktualisiere();
+  }
+
+  /** Markiert die Zeile des angeklickten Papiers und rueckt seine Scheibe heraus. */
+  private void markierungSetzen()
+  {
+    this.torte.setMarkiert(this.vergleich ? null : this.fokus);
+    if (this.tabelle == null || this.tabelle.isDisposed())
       return;
-    Eintrag e = (Eintrag) it.getData();
-    if (it.getChecked())
-      this.abgewaehlt.remove(e.isin);
-    else
-      this.abgewaehlt.add(e.isin);
-    zeichne();
+    this.umschalten = true;
+    try
+    {
+      this.tabelle.deselectAll();
+      if (!this.vergleich && this.fokus != null)
+      {
+        TableItem[] items = this.tabelle.getItems();
+        for (int i = 0; i < items.length; ++i)
+        {
+          if (items[i].getData() instanceof Eintrag && ((Eintrag) items[i].getData()).isin.equals(this.fokus))
+          {
+            this.tabelle.setSelection(i);
+            this.tabelle.showItem(items[i]);
+            break;
+          }
+        }
+      }
+    }
+    finally
+    {
+      this.umschalten = false;
+    }
   }
 
   private void haekchenSetzen()
@@ -378,7 +439,7 @@ public class VerteilungTab implements Part
       for (TableItem it : this.tabelle.getItems())
       {
         if (it.getData() instanceof Eintrag)
-          it.setChecked(!this.abgewaehlt.contains(((Eintrag) it.getData()).isin));
+          it.setChecked(this.markiert.contains(((Eintrag) it.getData()).isin));
       }
     }
     finally
@@ -407,7 +468,7 @@ public class VerteilungTab implements Part
         this.bilder.add(bild);
         it.setImage(0, bild);
         it.setText(0, e.name != null ? e.name : "");
-        it.setChecked(!this.abgewaehlt.contains(e.isin));
+        it.setChecked(this.markiert.contains(e.isin));
       }
       spaltenbreite();
     }
@@ -499,67 +560,116 @@ public class VerteilungTab implements Part
     gc.drawString(text, b.x + 4, b.y + (b.height - ext.y) / 2, true);
   }
 
-  // ---------------------------------------------------------------- Diagramm
+  // ---------------------------------------------------------------- Diagramme
 
-  private void zeichne()
+  /** Liest den Gesamtverlauf aus der Quelle: ein Depot unveraendert, mehrere als Summe (jeweils letzter bekannter Wert). */
+  private void ladeGesamt()
   {
-    List<LineChartData> linien = new ArrayList<LineChartData>();
-    String titel;
+    this.gesamtPunkte = new ArrayList<Punkt>();
+    this.gesamtOhneKurs = 0;
+    this.gesamtFehler = null;
+    if (this.gesamtQuelle == null)
+      return;
     try
     {
-      titel = baue(linien);
+      List<Entwicklung> liste = this.gesamtQuelle.liefere();
+      List<List<Punkt>> reihen = new ArrayList<List<Punkt>>();
+      for (Entwicklung e : liste)
+      {
+        if (e.getPunkte().size() > 0)
+          reihen.add(e.getPunkte());
+        this.gesamtOhneKurs += e.getTageOhneKurs();
+      }
+      if (reihen.size() == 1)
+        this.gesamtPunkte = reihen.get(0);
+      else if (reihen.size() > 1)
+        this.gesamtPunkte = Verlauf.gesamt(reihen);
+    }
+    catch (Exception e)
+    {
+      Logger.error("hibiscus.depot: unable to build total development", e);
+      this.gesamtFehler = "Der Verlauf konnte nicht erstellt werden";
+    }
+  }
+
+  private VerlaufDiagramm.Daten gesamtDaten(Zeitraum z)
+  {
+    if (this.gesamtQuelle == null)
+      return new VerlaufDiagramm.Daten(this.gesamtTitel + ": kein Verlauf verf\u00fcgbar", null, null);
+    if (this.gesamtFehler != null)
+      return new VerlaufDiagramm.Daten(this.gesamtTitel + ": " + this.gesamtFehler, null, null);
+    if (this.gesamtPunkte.size() == 0)
+      return new VerlaufDiagramm.Daten(this.gesamtTitel + ": noch kein gespeicherter Stand", null, null);
+    List<Punkt> p = VerlaufDiagramm.ausschnitt(this.gesamtPunkte, z);
+    String titel = this.gesamtTitel;
+    if (this.gesamtOhneKurs > 0)
+      titel += " \u2013 " + this.gesamtOhneKurs + (this.gesamtOhneKurs == 1 ? " Tag" : " Tage") + " ohne vollst\u00e4ndige Kurse nicht dargestellt";
+    if (p.size() < 2)
+      titel += this.gesamtPunkte.size() < 2 ? " \u2013 erst ein Punkt gespeichert, f\u00fcr eine Linie braucht es mindestens zwei"
+          : " \u2013 im Zeitraum weniger als zwei Punkte, einen l\u00e4ngeren Zeitraum w\u00e4hlen";
+    List<VerlaufDiagramm.Linie> l = new ArrayList<VerlaufDiagramm.Linie>();
+    l.add(new VerlaufDiagramm.Linie("Gesamtdepot", p, new int[] {0x20, 0x20, 0x20}, false));
+    return new VerlaufDiagramm.Daten(titel, l, ART_GESAMT);
+  }
+
+  /** Die Daten fuer den Kursverlauf unten: das angeklickte Papier oder, bei Haekchen, der Vergleich der angekreuzten. */
+  private VerlaufDiagramm.Daten kursDaten(Zeitraum z)
+  {
+    try
+    {
+      return baue(z);
     }
     catch (Exception e)
     {
       Logger.error("hibiscus.depot: unable to build price chart", e);
-      linien.clear();
-      titel = "Der Kursverlauf konnte nicht erstellt werden";
+      return new VerlaufDiagramm.Daten("Der Kursverlauf konnte nicht erstellt werden", null, null);
     }
-    this.diagramm.setze(titel, linien);
   }
 
-  private String baue(List<LineChartData> linien)
+  private VerlaufDiagramm.Daten baue(Zeitraum z)
   {
     if (this.eintraege.size() == 0)
-      return "Keine Papiere in diesem Depot";
+      return new VerlaufDiagramm.Daten("Keine Papiere in diesem Depot", null, null);
     List<Integer> gewaehlt = new ArrayList<Integer>();
     for (int i = 0; i < this.eintraege.size(); ++i)
     {
-      if (!this.abgewaehlt.contains(this.eintraege.get(i).isin))
+      String isin = this.eintraege.get(i).isin;
+      if (this.vergleich ? this.markiert.contains(isin) : isin.equals(this.fokus))
         gewaehlt.add(i);
     }
     if (gewaehlt.size() == 0)
-      return "Kein Papier gew\u00e4hlt \u2013 links ein oder mehrere Papiere ankreuzen";
+      return new VerlaufDiagramm.Daten("Kein Papier gew\u00e4hlt \u2013 ein Papier anklicken oder mehrere ankreuzen", null, null);
     if (gewaehlt.size() == 1)
-      return eines(gewaehlt.get(0), linien);
-    return mehrere(gewaehlt, linien);
+      return eines(gewaehlt.get(0), z);
+    return mehrere(gewaehlt, z);
   }
 
-  private String eines(int index, List<LineChartData> linien)
+  private VerlaufDiagramm.Daten eines(int index, Zeitraum z)
   {
     Eintrag a = this.eintraege.get(index);
-    Verlauf.Kursreihe r = Verlauf.kurse(this.kurse, a.isin, this.zeitraum);
+    Verlauf.Kursreihe r = Verlauf.kurse(this.kurse, a.isin, z);
     if (a.anleihe && !"%".equals(r.getEinheit()))
-      return a.name + ": f\u00fcr Anleihen sind keine Kurse in Prozent gespeichert";
+      return new VerlaufDiagramm.Daten(a.name + ": f\u00fcr Anleihen sind keine Kurse in Prozent gespeichert", null, null);
     if (r.getPunkte().size() == 0)
-      return a.name + ": keine gespeicherten Kurse im Zeitraum";
-    linien.add(Diagramme.linie(a.name, r.getPunkte(), Diagramme.farbe(index), false));
-    // Einstandskurs als waagerechte Linie, wenn er in derselben Einheit vorliegt (Euro je Stueck)
+      return new VerlaufDiagramm.Daten(a.name + ": keine gespeicherten Kurse im Zeitraum", null, null);
+    List<VerlaufDiagramm.Linie> linien = new ArrayList<VerlaufDiagramm.Linie>();
+    linien.add(new VerlaufDiagramm.Linie(a.name, r.getPunkte(), Diagramme.farbe(index), false));
+    // Einstandskurs als waagerechte Hilfslinie, wenn er in derselben Einheit vorliegt (Euro je Stueck)
     if (a.einstandskurs != null && a.einstandskurs.signum() > 0 && r.getEinheit() != null && r.getEinheit().equalsIgnoreCase(a.einstandEinheit)
         && r.getPunkte().size() > 1)
     {
       List<Punkt> ek = new ArrayList<Punkt>();
       ek.add(new Punkt(r.getPunkte().get(0).getTag(), a.einstandskurs));
       ek.add(new Punkt(r.getPunkte().get(r.getPunkte().size() - 1).getTag(), a.einstandskurs));
-      linien.add(Diagramme.linie("Einstandskurs", ek, GRAU, false));
+      linien.add(new VerlaufDiagramm.Linie("Einstandskurs", ek, GRAU, true));
     }
     String titel = a.name + ": Kurs in " + r.getEinheit();
     if (r.getPunkte().size() < 2)
       titel += " \u2013 nur ein Kurs im Zeitraum, f\u00fcr eine Linie braucht es mindestens zwei";
-    return titel;
+    return new VerlaufDiagramm.Daten(titel, linien, "Kurs\u00e4nderung");
   }
 
-  private String mehrere(List<Integer> gewaehlt, List<LineChartData> linien)
+  private VerlaufDiagramm.Daten mehrere(List<Integer> gewaehlt, Zeitraum z)
   {
     // Gemeinsames Zeitfenster: Es endet am letzten Kurs der gewaehlten Papiere.
     Date ende = null;
@@ -569,8 +679,9 @@ public class VerteilungTab implements Part
       if (t != null && (ende == null || t.after(ende)))
         ende = t;
     }
-    Date von = this.zeitraum != null ? this.zeitraum.von(ende) : null;
+    Date von = z != null ? z.von(ende) : null;
     int ohne = 0;
+    List<VerlaufDiagramm.Linie> linien = new ArrayList<VerlaufDiagramm.Linie>();
     for (int i : gewaehlt)
     {
       Eintrag a = this.eintraege.get(i);
@@ -586,13 +697,13 @@ public class VerteilungTab implements Part
         ++ohne;
         continue;
       }
-      linien.add(Diagramme.linie(a.name, idx, Diagramme.farbe(i), false));
+      linien.add(new VerlaufDiagramm.Linie(a.name, idx, Diagramme.farbe(i), false));
     }
     if (linien.size() == 0)
-      return "Keine gespeicherten Kurse im Zeitraum f\u00fcr die gew\u00e4hlten Papiere";
+      return new VerlaufDiagramm.Daten("Keine gespeicherten Kurse im Zeitraum f\u00fcr die gew\u00e4hlten Papiere", null, null);
     String titel = "Kursverlauf im Vergleich, Index 100 = erster Kurs im Zeitraum (" + linien.size() + (linien.size() == 1 ? " Papier" : " Papiere") + ")";
     if (ohne > 0)
       titel += " \u2013 " + ohne + " ohne ausreichend Kurse im Zeitraum";
-    return titel;
+    return new VerlaufDiagramm.Daten(titel, linien, "Kurs\u00e4nderung");
   }
 }

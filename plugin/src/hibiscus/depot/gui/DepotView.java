@@ -27,7 +27,9 @@ import de.willuhn.jameica.gui.AbstractView;
 import de.willuhn.jameica.gui.Action;
 import de.willuhn.jameica.gui.GUI;
 import de.willuhn.jameica.gui.formatter.Formatter;
+import de.willuhn.jameica.gui.dialogs.YesNoDialog;
 import de.willuhn.jameica.gui.input.CheckboxInput;
+import de.willuhn.jameica.gui.input.DateInput;
 import de.willuhn.jameica.gui.input.LabelInput;
 import de.willuhn.jameica.gui.input.SelectInput;
 import de.willuhn.jameica.gui.input.TextAreaInput;
@@ -59,7 +61,9 @@ import hibiscus.depot.io.DepotSyncJob;
 import hibiscus.depot.io.ProbeErgebnis;
 import hibiscus.depot.io.UpdDiagnose;
 import hibiscus.depot.model.Auswertung;
+import hibiscus.depot.model.Betrag;
 import hibiscus.depot.model.Depot;
+import hibiscus.depot.model.Entwicklung;
 import hibiscus.depot.model.Papier;
 import hibiscus.depot.model.Position;
 import hibiscus.depot.store.DepotSpeicher;
@@ -95,6 +99,8 @@ public class DepotView extends AbstractView
   private volatile String saldoInfo = null;
   private TablePart table = null;
   private TablePart staende = null;
+  private DateInput handTag = null;
+  private TextInput handSumme = null;
   private NachtragTab nachtrag = null;
   private Button probe = null;
   private DepotSpeicher speicher = null;
@@ -271,7 +277,29 @@ public class DepotView extends AbstractView
     this.staende.addColumn("Ohne Kurs", "ohneKurs");
     this.staende.addColumn("Quelle", "quelle");
     this.entwicklung = new EntwicklungListe(this.speicher);
-    tabStaende.addText("Doppelklick auf einen Stand zeigt ihn in den Reitern Positionen und Verteilung. Darunter steht die Entwicklung dieses Depots.", true);
+    tabStaende.addText("Doppelklick auf einen Stand zeigt ihn in den Reitern Positionen und Verteilung. Darunter steht die Entwicklung dieses Depots. "
+        + "Werte aus der Zeit vor dem Abruf, zum Beispiel deine bisher von Hand gef\u00fchrten Monatsendwerte, kannst du hier als \u201eStand von Hand\u201c eintragen "
+        + "(nur Summe in Euro, ohne Positionen; ein echter Abruf am selben Tag geht vor). Sie bleiben auf deinem Rechner.", true);
+    this.handTag = new DateInput();
+    this.handSumme = new TextInput("");
+    tabStaende.addLabelPair("Stand von Hand: Tag", this.handTag);
+    tabStaende.addLabelPair("Stand von Hand: Summe in Euro", this.handSumme);
+    ButtonArea standButtons = new ButtonArea();
+    standButtons.addButton(new Button("Stand von Hand eintragen", new Action()
+    {
+      public void handleAction(Object context) throws ApplicationException
+      {
+        handEintragen();
+      }
+    }));
+    standButtons.addButton(new Button("Markierten Stand l\u00f6schen", new Action()
+    {
+      public void handleAction(Object context) throws ApplicationException
+      {
+        standLoeschen();
+      }
+    }));
+    tabStaende.addButtonArea(standButtons);
     tabStaende.addPart(new Geteilt(true, this.staende, this.entwicklung, 40, 60));
 
     this.nachtrag = new NachtragTab(folder, this.speicher, new java.util.function.Supplier<Konto>()
@@ -531,6 +559,25 @@ public class DepotView extends AbstractView
     if (this.aktDepot != null)
       l.add(this.aktDepot);
     this.entwicklung.setze(l, false);
+    if (this.verteilung != null)
+    {
+      if (this.aktDepot == null)
+        this.verteilung.setzeGesamtverlauf("Gesamtdepot (Euro)", null);
+      else
+      {
+        final int id = this.aktDepot.getId();
+        final DepotSpeicher sp = this.speicher;
+        this.verteilung.setzeGesamtverlauf((this.aktDepot.getName() != null ? this.aktDepot.getName() : "Depot") + " (Euro)", new VerteilungTab.Gesamtverlauf()
+        {
+          public List<Entwicklung> liefere() throws Exception
+          {
+            List<Entwicklung> e = new ArrayList<Entwicklung>();
+            e.add(sp.entwicklung(id));
+            return e;
+          }
+        });
+      }
+    }
   }
 
   /**
@@ -561,7 +608,7 @@ public class DepotView extends AbstractView
       StandInfo zeige = list.get(0);
       for (StandInfo si : list)
       {
-        if (!DepotSpeicher.QUELLE_NACHTRAG.equals(si.getQuelle()))
+        if (DepotSpeicher.istEchterAbruf(si.getQuelle()))
         {
           zeige = si;
           break;
@@ -596,7 +643,10 @@ public class DepotView extends AbstractView
       DateFormat df = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT, Application.getConfig().getLocale());
       int n = stand.getAnzahl();
       String text;
-      if (DepotSpeicher.QUELLE_NACHTRAG.equals(stand.getQuelle()))
+      if (DepotSpeicher.QUELLE_HAND.equals(stand.getQuelle()))
+        text = "Stand von Hand zum " + new TagTextFormatter().format(stand.getTag()) + " (eingetragen am " + df.format(stand.getAbgerufen())
+            + "): nur die Summe, keine Positionen.";
+      else if (DepotSpeicher.QUELLE_NACHTRAG.equals(stand.getQuelle()))
         text = "Nachtrag zum " + new TagTextFormatter().format(stand.getTag()) + " (berechnet am " + df.format(stand.getAbgerufen()) + "): "
             + n + " Position(en), Kurs vorhanden bei " + (n - stand.getOhneKurs()) + " von " + n
             + ". Rechnerisch aus den Abrechnungen, Kurse siehe Spalte Kursart.";
@@ -609,6 +659,77 @@ public class DepotView extends AbstractView
     {
       Logger.error("hibiscus.depot: unable to show saved state", e);
       setStatus("Der Stand konnte nicht angezeigt werden: " + e.getMessage());
+    }
+  }
+
+  /**
+   * Traegt einen Stand von Hand ein (Tag und Summe in Euro) und laedt die Liste neu.
+   */
+  private void handEintragen() throws ApplicationException
+  {
+    if (this.speicher == null || this.speicherFehler != null || this.aktDepot == null)
+      throw new ApplicationException("Es ist kein Depot mit Speicher gew\u00e4hlt.");
+    Date tag = (Date) this.handTag.getValue();
+    if (tag == null)
+      throw new ApplicationException("Bitte den Tag eintragen.");
+    if (tag.after(new Date()))
+      throw new ApplicationException("Der Tag liegt in der Zukunft.");
+    BigDecimal summe = Betrag.lese((String) this.handSumme.getValue());
+    if (summe == null || summe.signum() < 0)
+      throw new ApplicationException("Bitte die Summe in Euro als Zahl eintragen, zum Beispiel 12345,67.");
+    try
+    {
+      StandInfo si = this.speicher.speichernHand(this.aktDepot.getId(), tag, summe);
+      if (si == null)
+        throw new ApplicationException("F\u00fcr diesen Tag gibt es schon einen echten Abruf. Er gilt; ein Stand von Hand w\u00fcrde ihn nicht ersetzen.");
+      this.handSumme.setValue("");
+      ladeGespeichert();
+      setStatus("Stand von Hand zum " + new TagTextFormatter().format(si.getTag()) + " gespeichert: " + ZahlFormatter.zahl(si.getSumme(), 2) + " EUR.");
+    }
+    catch (ApplicationException e)
+    {
+      throw e;
+    }
+    catch (Exception e)
+    {
+      Logger.error("hibiscus.depot: unable to save manual state", e);
+      throw new ApplicationException("Der Stand konnte nicht gespeichert werden: " + e.getMessage());
+    }
+  }
+
+  /**
+   * Loescht den markierten Stand, wenn er ein Nachtrag oder von Hand eingetragen ist. Ein echter Abruf bleibt immer.
+   */
+  private void standLoeschen() throws ApplicationException
+  {
+    if (this.speicher == null || this.speicherFehler != null || this.staende == null)
+      return;
+    Object sel = this.staende.getSelection();
+    if (!(sel instanceof StandInfo))
+      throw new ApplicationException("Bitte erst einen Stand in der Liste markieren.");
+    StandInfo si = (StandInfo) sel;
+    if (DepotSpeicher.istEchterAbruf(si.getQuelle()))
+      throw new ApplicationException("Ein echter Abruf wird nicht gel\u00f6scht. Nur Nachtr\u00e4ge und Best\u00e4nde von Hand lassen sich l\u00f6schen.");
+    try
+    {
+      YesNoDialog d = new YesNoDialog(YesNoDialog.POSITION_CENTER);
+      d.setTitle("Stand l\u00f6schen");
+      d.setText("Den Stand vom " + new TagTextFormatter().format(si.getTag()) + " (" + si.getQuelle() + ") wirklich l\u00f6schen?");
+      Boolean ja = (Boolean) d.open();
+      if (ja == null || !ja.booleanValue())
+        return;
+      this.speicher.standLoeschen(si.getId());
+      ladeGespeichert();
+      setStatus("Stand vom " + new TagTextFormatter().format(si.getTag()) + " gel\u00f6scht.");
+    }
+    catch (OperationCanceledException e)
+    {
+      // abgebrochen
+    }
+    catch (Exception e)
+    {
+      Logger.error("hibiscus.depot: unable to delete state", e);
+      throw new ApplicationException("Der Stand konnte nicht gel\u00f6scht werden: " + e.getMessage());
     }
   }
 

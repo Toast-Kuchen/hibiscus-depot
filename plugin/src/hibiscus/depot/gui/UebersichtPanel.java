@@ -28,13 +28,14 @@ import de.willuhn.util.ApplicationException;
 import hibiscus.depot.model.Auswertung;
 import hibiscus.depot.model.Depot;
 import hibiscus.depot.model.DepotStand;
+import hibiscus.depot.model.Entwicklung;
 import hibiscus.depot.model.Position;
 import hibiscus.depot.model.Uebersicht;
 import hibiscus.depot.store.DepotSpeicher;
 
 /**
  * Die Seite "Alle Depots": Gesamtwert aller Depots, drei Reiter: Depots (eine Zeile je Depot und darunter die Entwicklung jedes
- * Depots), Papiere (die Papiere aller Depots zusammengefasst) und Verteilung (Torte, Papierliste und Kursverlauf). Es zaehlt von
+ * Depots), Papiere (die Papiere aller Depots zusammengefasst) und Verteilung (Gesamtverlauf, Torte, Papierliste und Kursverlauf). Es zaehlt von
  * jedem Depot der neueste gespeicherte Abruf; ein Depot ohne Stand oder in fremder Waehrung steht mit Hinweis da und zaehlt nicht mit.
  */
 public class UebersichtPanel
@@ -50,6 +51,7 @@ public class UebersichtPanel
   private final TablePart depotTabelle;
   private final TablePart papierTabelle;
   private final VerteilungTab verteilung;
+  private final DepotTorte depotTorte;
   private final EntwicklungListe entwicklung;
   private final Map<Integer, Runnable> hooks = new HashMap<Integer, Runnable>();
   private int verteilungIndex = -1;
@@ -135,8 +137,10 @@ public class UebersichtPanel
     this.depotTabelle.addColumn("Positionen", "anzahl");
     this.depotTabelle.addColumn("Hinweis", "hinweis");
     this.entwicklung = new EntwicklungListe(speicher);
-    tabDepots.addText("Doppelklick auf eine Zeile \u00f6ffnet das Depot. Darunter steht die Entwicklung jedes Depots (die gespeicherten St\u00e4nde).", true);
-    tabDepots.addPart(new Geteilt(true, this.depotTabelle, this.entwicklung, 32, 68));
+    this.depotTorte = new DepotTorte(this.oeffneDepot);
+    tabDepots.addText("Doppelklick auf eine Zeile oder Klick auf eine Scheibe der Torte \u00f6ffnet das Depot. Darunter steht die Entwicklung jedes Depots "
+        + "(gespeicherte St\u00e4nde und, wo die Kurse gespeichert sind, die Tageswerte dazwischen).", true);
+    tabDepots.addPart(new Geteilt(true, new Geteilt(false, this.depotTabelle, this.depotTorte, 66, 34), this.entwicklung, 34, 66));
 
     TabGroup tabPapiere = new TabGroup(this.folder, "Papiere", true);
     this.papierTabelle = new TablePart(new ArrayList<Position>(), new Action()
@@ -164,6 +168,16 @@ public class UebersichtPanel
 
     TabGroup tabVerteilung = new TabGroup(this.folder, "Verteilung", true);
     this.verteilung = new VerteilungTab(speicher);
+    this.verteilung.setzeGesamtverlauf("Gesamtdepot \u2013 alle Depots (Euro)", new VerteilungTab.Gesamtverlauf()
+    {
+      public List<Entwicklung> liefere() throws Exception
+      {
+        List<Entwicklung> l = new ArrayList<Entwicklung>();
+        for (Depot d : UebersichtPanel.this.speicher.depots())
+          l.add(UebersichtPanel.this.speicher.entwicklung(d.getId()));
+        return l;
+      }
+    });
     tabVerteilung.addPart(this.verteilung);
     this.verteilungIndex = this.folder.getItemCount() - 1;
     final VerteilungTab vt = this.verteilung;
@@ -252,6 +266,7 @@ public class UebersichtPanel
     this.papierTabelle.removeAll();
     for (Position p : u.getPapiere())
       this.papierTabelle.addItem(p);
+    this.depotTorte.setze(u.getZeilen());
     this.verteilung.setze(u.getPapiere());
     try
     {

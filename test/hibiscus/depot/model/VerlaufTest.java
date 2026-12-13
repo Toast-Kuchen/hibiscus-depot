@@ -117,6 +117,26 @@ public class VerlaufTest
     Verlauf.Kursreihe m = Verlauf.kurse(gemischt, "XX0000000203", Zeitraum.ALLES);
     pruefe("gemischte Einheiten: es zaehlt die des letzten Kurses", m.getPunkte().size() == 1 && "EUR".equals(m.getEinheit()));
 
+    // Zeitraum-Filter und Aenderung in Prozent (erfundene Reihe)
+    List<Punkt> reihe = new ArrayList<Punkt>();
+    reihe.add(new Punkt(t("2030-01-10"), d("200.00")));
+    reihe.add(new Punkt(t("2030-02-10"), d("220.00")));
+    reihe.add(new Punkt(t("2030-03-10"), d("190.00")));
+    reihe.add(new Punkt(t("2030-04-10"), d("210.00")));
+    pruefe("ab null: alle Punkte", Verlauf.ab(reihe, null).size() == 4);
+    pruefe("ab 10.2.: der Tag selbst zaehlt mit", Verlauf.ab(reihe, t("2030-02-10")).size() == 3);
+    pruefe("ab 11.2.: beginnt am naechsten Punkt", Verlauf.ab(reihe, t("2030-02-11")).size() == 2
+        && Verlauf.ab(reihe, t("2030-02-11")).get(0).getTag().equals(t("2030-03-10")));
+    pruefe("ab nach dem letzten Punkt: leer", Verlauf.ab(reihe, t("2030-05-01")).size() == 0);
+    pruefe("Aenderung ueber alles: +5 Prozent", d("5.00").compareTo(Verlauf.aenderung(reihe)) == 0);
+    pruefe("Aenderung ab 10.2.: -4,55 Prozent", d("-4.55").compareTo(Verlauf.aenderung(Verlauf.ab(reihe, t("2030-02-10")))) == 0);
+    pruefe("Aenderung: ein Punkt gibt null", Verlauf.aenderung(Verlauf.ab(reihe, t("2030-04-01"))) == null);
+    pruefe("Aenderung: leere Reihe gibt null", Verlauf.aenderung(new ArrayList<Punkt>()) == null);
+    List<Punkt> nullStart = new ArrayList<Punkt>();
+    nullStart.add(new Punkt(t("2030-01-10"), d("0")));
+    nullStart.add(new Punkt(t("2030-01-11"), d("5")));
+    pruefe("Aenderung: Start null gibt null", Verlauf.aenderung(nullStart) == null);
+
     if (fehler > 0)
     {
       System.out.println(fehler + " Fehler in VerlaufTest");

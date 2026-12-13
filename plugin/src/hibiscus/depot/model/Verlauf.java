@@ -81,6 +81,41 @@ public class Verlauf
   }
 
   /**
+   * Die Punkte ab einem Tag (einschliesslich). Es wird nichts hinzugerechnet: Liegt kein Punkt genau auf dem Tag, beginnt die
+   * Reihe am ersten Punkt danach.
+   * @param punkte die Reihe, aufsteigend nach Tag.
+   * @param von der erste Tag oder null fuer alle.
+   * @return die Punkte im Zeitraum.
+   */
+  public static List<Punkt> ab(List<Punkt> punkte, Date von)
+  {
+    List<Punkt> result = new ArrayList<Punkt>();
+    for (Punkt p : punkte)
+    {
+      if (von == null || !p.getTag().before(von))
+        result.add(p);
+    }
+    return result;
+  }
+
+  /**
+   * Die Aenderung vom ersten zum letzten Punkt einer Reihe in Prozent.
+   * @param punkte die Reihe, aufsteigend nach Tag.
+   * @return die Aenderung auf zwei Stellen gerundet oder null, wenn es weniger als zwei Punkte gibt oder der erste Wert nicht
+   *         groesser null ist.
+   */
+  public static BigDecimal aenderung(List<Punkt> punkte)
+  {
+    if (punkte == null || punkte.size() < 2)
+      return null;
+    BigDecimal erster = punkte.get(0).getWert();
+    BigDecimal letzter = punkte.get(punkte.size() - 1).getWert();
+    if (erster == null || letzter == null || erster.signum() <= 0)
+      return null;
+    return letzter.subtract(erster).multiply(new BigDecimal(100)).divide(erster, 2, java.math.RoundingMode.HALF_UP);
+  }
+
+  /**
    * Rechnet eine Reihe auf Index 100 am ersten Punkt um, damit Papiere mit sehr verschiedenen Kursen in einem Diagramm
    * vergleichbar sind. Der erste Punkt mit einem Wert groesser null ist die Basis; Punkte davor entfallen.
    * @param punkte die Reihe, aufsteigend nach Tag.

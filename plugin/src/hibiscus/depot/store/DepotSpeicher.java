@@ -13,12 +13,15 @@ import java.util.UUID;
 import hibiscus.depot.model.Auswertung;
 import hibiscus.depot.model.Depot;
 import hibiscus.depot.model.DepotStand;
+import hibiscus.depot.model.Entwicklung;
 import hibiscus.depot.model.Kurs;
 import hibiscus.depot.model.Papier;
 import hibiscus.depot.model.Position;
 import hibiscus.depot.model.Rueckrechnung;
 import hibiscus.depot.model.StandPunkt;
+import hibiscus.depot.model.Tageskurve;
 import hibiscus.depot.model.Umsatz;
+import hibiscus.depot.model.Verlauf;
 
 /**
  * Speichert Staende (Abrufe) eines Depots in zwei eigenen Tabellen. Ein Stand besteht aus Kopfdaten
@@ -29,7 +32,8 @@ import hibiscus.depot.model.Umsatz;
  *   Der neue Stand wird zuerst vollstaendig geschrieben, erst danach der alte geloescht. Bricht etwas ab,
  *   gibt es hoechstens zwei Staende fuer den Tag, aber keinen Verlust.
  * - Es wird nichts geschaetzt oder aufgefuellt: Positionen ohne Kurswert werden ohne Wert gespeichert.
- * - Nachtraege (rueckgerechnete Staende, Quelle "Nachtrag") ersetzen nie einen echten Abruf desselben Tages;
+ * - Staende von Hand (Quelle "Hand", nur Summe, keine Positionen) und Nachtraege (rueckgerechnete Staende, Quelle
+ *   "Nachtrag") ersetzen nie einen echten Abruf desselben Tages;
  *   ein echter Abruf ersetzt dagegen einen Nachtrag.
  * - Importierte Umsaetze (Tabelle hibdepot_umsatz) und Kurse (hibdepot_kurs) liegen daneben; sie sind keine
  *   Buchungen und erscheinen nirgends in der Umsatzliste von Hibiscus.
@@ -43,6 +47,9 @@ public class DepotSpeicher
 
   /** Quelle der rueckgerechneten Staende. */
   public final static String QUELLE_NACHTRAG = "Nachtrag";
+
+  /** Quelle eines Standes, den der Benutzer von Hand eingetragen hat (nur Summe, ohne Positionen). */
+  public final static String QUELLE_HAND = "Hand";
 
   /** Quelle der von Hand eingegebenen Kurse; sie werden von Kursquellen nie ueberschrieben. */
   public final static String QUELLE_MANUELL = "Manuell";
@@ -151,6 +158,35 @@ public class DepotSpeicher
         + "symbol varchar(40) not null, "
         + "erfasst varchar(19), "
         + "primary key (id))");
+
+    // Ohne Indizes sucht jede Abfrage die ganze Tabelle durch; das Speichern vieler Kurse und die Tageskurve werden dann sehr langsam.
+    index("hibdepot_kurs_isin_tag", "hibdepot_kurs", "isin, tag");
+    index("hibdepot_umsatz_konto", "hibdepot_umsatz", "konto_id");
+    index("hibdepot_stand_konto_tag", "hibdepot_stand", "konto_id, tag");
+    index("hibdepot_position_stand", "hibdepot_position", "stand_id");
+  }
+
+  /**
+   * Legt einen Index an, wenn es ihn noch nicht gibt. Klappt das nicht (die Datenbank kennt "if not exists" nicht oder es gibt den
+   * Index schon), bleibt alles wie es war; es ist nur eine Beschleunigung.
+   */
+  private void index(String name, String tabelle, String spalten)
+  {
+    try
+    {
+      this.sql.update("create index if not exists " + name + " on " + tabelle + " (" + spalten + ")");
+    }
+    catch (Exception e)
+    {
+      try
+      {
+        this.sql.update("create index " + name + " on " + tabelle + " (" + spalten + ")");
+      }
+      catch (Exception e2)
+      {
+        // vorhanden oder nicht unterstuetzt: egal
+      }
+    }
   }
 
   /**
@@ -186,6 +222,67 @@ public class DepotSpeicher
     if (echt.size() > 0)
       return null;
     return schreibeStand(kontoId, t, new Date(), tag, QUELLE_NACHTRAG, positionen);
+  }
+
+  /**
+   * Speichert einen Stand, den der Benutzer von Hand eingetragen hat (nur Tag und Summe in Euro, keine Positionen).
+   * Gibt es fuer den Tag schon einen echten Abruf, wird nichts geschrieben. Ein Nachtrag oder ein frueherer Stand von
+   * Hand desselben Tages wird ersetzt.
+   * @param kontoId die Nummer des Depots.
+   * @param tag der Tag.
+   * @param summe die Depotsumme in Euro, nicht negativ.
+   * @return die Kopfdaten des gespeicherten Standes oder null, wenn es fuer den Tag schon einen echten Abruf gibt.
+   * @throws Exception bei ungueltiger Summe oder wenn die Datenbank nicht antwortet.
+   */
+  public StandInfo speichernHand(int kontoId, Date tag, BigDecimal summe) throws Exception
+  {
+    if (tag == null)
+      throw new IllegalArgumentException("Es fehlt der Tag.");
+    if (summe == null || summe.signum() < 0)
+      throw new IllegalArgumentException("Die Summe muss eine Zahl ab 0 sein.");
+    String t = new SimpleDateFormat(TAG).format(tag);
+    for (Object[] r : this.sql.abfrage("select quelle from hibdepot_stand where konto_id = cast(? as int) and tag = ?",
+        String.valueOf(kontoId), t))
+    {
+      if (istEchterAbruf(text(r[0])))
+        return null;
+    }
+    String id = UUID.randomUUID().toString();
+    Date jetzt = new Date();
+    BigDecimal gerundet = summe.setScale(2, java.math.RoundingMode.HALF_UP);
+    this.sql.update("insert into hibdepot_stand (id,konto_id,tag,abgerufen,bank_zeit,quelle,waehrung,summe,anzahl,ohne_kurs) "
+        + "values (?, cast(? as int), ?, ?, ?, ?, ?, cast(? as decimal(24,6)), cast(? as int), cast(? as int))",
+        id, String.valueOf(kontoId), t, zeit(jetzt), null, QUELLE_HAND, "EUR", zahl(gerundet), "0", "0");
+    this.sql.update("delete from hibdepot_stand where konto_id = cast(? as int) and tag = ? and id <> ?",
+        String.valueOf(kontoId), t, id);
+
+    StandInfo info = new StandInfo();
+    info.setId(id);
+    info.setKontoId(kontoId);
+    info.setTag(t);
+    info.setAbgerufen(jetzt);
+    info.setQuelle(QUELLE_HAND);
+    info.setWaehrung("EUR");
+    info.setSumme(gerundet);
+    info.setAnzahl(0);
+    info.setOhneKurs(0);
+    return info;
+  }
+
+  /**
+   * Loescht einen Nachtrag oder einen Stand von Hand samt seinen Positionen. Ein echter Abruf wird nie geloescht.
+   * @param standId die Kennung des Standes.
+   * @return true, wenn der Stand geloescht wurde; false, wenn es ihn nicht gibt oder er ein echter Abruf ist.
+   * @throws Exception
+   */
+  public boolean standLoeschen(String standId) throws Exception
+  {
+    List<Object[]> rows = this.sql.abfrage("select quelle from hibdepot_stand where id = ?", standId);
+    if (rows.size() == 0 || istEchterAbruf(text(rows.get(0)[0])))
+      return false;
+    this.sql.update("delete from hibdepot_position where stand_id = ?", standId);
+    this.sql.update("delete from hibdepot_stand where id = ?", standId);
+    return true;
   }
 
   private StandInfo schreibeStand(int kontoId, String tag, Date abgerufen, Date bankZeit, String quelle, List<Position> positionen) throws Exception
@@ -274,17 +371,26 @@ public class DepotSpeicher
 
   /**
    * @param kontoId die ID des Hibiscus-Kontos.
-   * @return der neueste echte Abruf (kein Nachtrag) oder null, wenn es keinen gibt.
+   * @return der neueste echte Abruf (kein Nachtrag, kein Stand von Hand) oder null, wenn es keinen gibt.
    * @throws Exception
    */
   public StandInfo neuesterAbruf(int kontoId) throws Exception
   {
     for (StandInfo s : staende(kontoId))
     {
-      if (!QUELLE_NACHTRAG.equals(s.getQuelle()))
+      if (istEchterAbruf(s.getQuelle()))
         return s;
     }
     return null;
+  }
+
+  /**
+   * @param quelle die Quelle eines Standes.
+   * @return true, wenn der Stand ein echter Abruf mit Positionen ist (weder Nachtrag noch von Hand eingetragen).
+   */
+  public static boolean istEchterAbruf(String quelle)
+  {
+    return !QUELLE_NACHTRAG.equals(quelle) && !QUELLE_HAND.equals(quelle);
   }
 
   /**
@@ -706,6 +812,35 @@ public class DepotSpeicher
       result.add(new StandPunkt(new SimpleDateFormat(TAG).parse(st.getTag()), st.getSumme(), st.getWaehrung()));
     }
     return result;
+  }
+
+  /**
+   * Die Tagesreihe eines Depots aus Bestand mal gespeichertem Kurs (siehe {@link Tageskurve}). Sie beruht auf dem
+   * neuesten echten Abruf als Anker und den importierten Umsaetzen; ohne beides ist das Ergebnis leer.
+   * @param depotId die Nummer des Depots.
+   * @return das Ergebnis, nie null.
+   * @throws Exception
+   */
+  public Tageskurve.Ergebnis tageskurve(int depotId) throws Exception
+  {
+    StandInfo anker = neuesterAbruf(depotId);
+    if (anker == null)
+      return Tageskurve.berechne(null, null, null, null, null);
+    List<Umsatz> ums = umsaetze(depotId);
+    if (ums.size() == 0)
+      return Tageskurve.berechne(null, null, null, null, null);
+    return Tageskurve.berechne(positionen(anker), new SimpleDateFormat(TAG).parse(anker.getTag()), ums, kurse(), null);
+  }
+
+  /**
+   * Die Entwicklung eines Depots fuer die Diagramme: die gespeicherten Staende und dazwischen die gerechneten Tageswerte.
+   * @param depotId die Konto-ID des Depots.
+   * @return die Entwicklung, nie null.
+   * @throws Exception
+   */
+  public Entwicklung entwicklung(int depotId) throws Exception
+  {
+    return Entwicklung.aus(tageskurve(depotId), Verlauf.staende(verlauf(depotId)));
   }
 
   /**

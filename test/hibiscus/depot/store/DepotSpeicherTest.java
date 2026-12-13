@@ -136,6 +136,16 @@ public class DepotSpeicherTest
     return u;
   }
 
+  private static boolean hatQuelle(List<StandInfo> l, String tag, String quelle)
+  {
+    for (StandInfo si : l)
+    {
+      if (tag.equals(si.getTag()) && quelle.equals(si.getQuelle()))
+        return true;
+    }
+    return false;
+  }
+
   public static void main(String[] args) throws Exception
   {
     Class.forName("org.h2.Driver");
@@ -265,6 +275,51 @@ public class DepotSpeicherTest
     pruefe("Nachtrag ersetzt nie echten Abruf", s.speichernNachtrag(30, stich, nach) == null && s.staende(30).size() == 2);
     List<Position> nl = s.positionen(s.staende(30).get(1));
     pruefe("Nachtrag-Positionen geladen", nl.size() == 1 && nl.get(0).getStueck().compareTo(new BigDecimal("80")) == 0);
+
+    // ---- Staende von Hand: ersetzen Nachtrag und frueheren Handstand, nie einen echten Abruf
+    Date h1 = dtag.parse("2030-01-31");
+    StandInfo hs = s.speichernHand(30, h1, new BigDecimal("12345.678"));
+    pruefe("Handstand gespeichert", hs != null && "Hand".equals(hs.getQuelle()) && "2030-01-31".equals(hs.getTag()) && hs.getAnzahl() == 0
+        && "EUR".equals(hs.getWaehrung()) && hs.getSumme().compareTo(new BigDecimal("12345.68")) == 0);
+    pruefe("Handstand zaehlt als Stand", s.staende(30).size() == 3 && s.verlauf(30).size() == 3
+        && s.verlauf(30).get(0).getSumme().compareTo(new BigDecimal("12345.68")) == 0);
+    pruefe("Handstand ist kein echter Abruf", s.neuesterAbruf(30) != null && "FinTS".equals(s.neuesterAbruf(30).getQuelle())
+        && !DepotSpeicher.istEchterAbruf("Hand") && !DepotSpeicher.istEchterAbruf("Nachtrag") && DepotSpeicher.istEchterAbruf("FinTS"));
+    pruefe("Handstand ohne Positionen", s.positionen(hs).size() == 0);
+    StandInfo hs2 = s.speichernHand(30, h1, new BigDecimal("20000"));
+    pruefe("zweiter Handstand ersetzt den ersten", hs2 != null && s.staende(30).size() == 3
+        && s.verlauf(30).get(0).getSumme().compareTo(new BigDecimal("20000.00")) == 0);
+    pruefe("Handstand ersetzt Nachtrag am selben Tag", s.speichernNachtrag(30, dtag.parse("2030-01-15"), nach) != null
+        && s.speichernHand(30, dtag.parse("2030-01-15"), new BigDecimal("100")) != null && s.staende(30).size() == 4
+        && !hatQuelle(s.staende(30), "2030-01-15", "Nachtrag"));
+    pruefe("Nachtrag ersetzt nie einen Handstand", s.speichernNachtrag(30, dtag.parse("2030-01-15"), nach) == null);
+    pruefe("Handstand ersetzt nie einen echten Abruf", s.speichernHand(30, stich, new BigDecimal("1")) == null && s.staende(30).size() == 4);
+    boolean fehlerSumme = false;
+    try
+    {
+      s.speichernHand(30, h1, new BigDecimal("-1"));
+    }
+    catch (IllegalArgumentException e)
+    {
+      fehlerSumme = true;
+    }
+    pruefe("negative Summe abgelehnt", fehlerSumme);
+    s.speichern(30, f.parse("2030-01-31 09:00:00"), null, "FinTS", nach);
+    pruefe("echter Abruf ersetzt Handstand", !hatQuelle(s.staende(30), "2030-01-31", "Hand") && hatQuelle(s.staende(30), "2030-01-31", "FinTS"));
+
+    // ---- Loeschen: nur Nachtrag und Handstand
+    String idHand = null, idEcht = null;
+    for (StandInfo si : s.staende(30))
+    {
+      if ("Hand".equals(si.getQuelle()))
+        idHand = si.getId();
+      if ("FinTS".equals(si.getQuelle()))
+        idEcht = si.getId();
+    }
+    int vorher = s.staende(30).size();
+    pruefe("Handstand geloescht", idHand != null && s.standLoeschen(idHand) && s.staende(30).size() == vorher - 1);
+    pruefe("echter Abruf wird nicht geloescht", idEcht != null && !s.standLoeschen(idEcht) && s.staende(30).size() == vorher - 1);
+    pruefe("unbekannter Stand", !s.standLoeschen("gibt-es-nicht"));
 
     // ---- Kursquellen: Handeingaben bleiben, Symbole, Papiere, fruehester Tag
     SimpleDateFormat dk = new SimpleDateFormat("yyyy-MM-dd");
