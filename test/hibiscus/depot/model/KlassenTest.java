@@ -80,7 +80,11 @@ public class KlassenTest
     pruefe("TR CRYPTO = Krypto", Anlageklasse.ausQuelle("CRYPTO", null) == Anlageklasse.KRYPTO);
     pruefe("TR BOND = Anleihen", Anlageklasse.ausQuelle("BOND", null) == Anlageklasse.ANLEIHE);
     pruefe("TR DERIVATIVE = Optionsscheine", Anlageklasse.ausQuelle("DERIVATIVE", null) == Anlageklasse.OPTIONSSCHEIN);
-    pruefe("Flex STK ohne Unterart = Aktien", Anlageklasse.ausQuelle("STK", null) == Anlageklasse.AKTIE);
+    pruefe("Flex STK ohne Unterart ist weder Aktie noch ETF (nichts raten)", Anlageklasse.ausQuelle("STK", null) == null && Anlageklasse.ausQuelle("STK", "") == null
+        && Anlageklasse.ausQuelle("STK", "Unbekanntes") == null);
+    pruefe("Flex STK mit Unterart Common, ADR, Preferred, REIT = Aktien", Anlageklasse.ausQuelle("STK", "COMMON") == Anlageklasse.AKTIE
+        && Anlageklasse.ausQuelle("STK", "Common") == Anlageklasse.AKTIE && Anlageklasse.ausQuelle("STK", "ADR") == Anlageklasse.AKTIE
+        && Anlageklasse.ausQuelle("STK", "PREFERRED") == Anlageklasse.AKTIE && Anlageklasse.ausQuelle("STK", "REIT") == Anlageklasse.AKTIE);
     pruefe("Flex STK mit Unterart ETF = ETFs/Fonds", Anlageklasse.ausQuelle("STK", "ETF") == Anlageklasse.ETF);
     pruefe("Flex OPT = Optionen, WAR = Optionsscheine, BOND = Anleihen", Anlageklasse.ausQuelle("OPT", null) == Anlageklasse.OPTION
         && Anlageklasse.ausQuelle("WAR", null) == Anlageklasse.OPTIONSSCHEIN && Anlageklasse.ausQuelle("BOND", null) == Anlageklasse.ANLEIHE);

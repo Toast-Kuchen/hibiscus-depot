@@ -635,6 +635,72 @@ public class DepotSpeicherTest
     pruefe("Flex ersetzt einen Stand von Hand desselben Tages", fl.size() == 1 && sf.staende(Depot.ID_IBKR).size() == 4
         && "Flex".equals(sf.staende(Depot.ID_IBKR).get(3).getQuelle()));
 
+    // Klassen aus Flex: ein Stand von vor den Klassen bekommt sie, sobald ein Bericht sie nennt; Aktie oder ETF entscheidet die Unterart
+    DepotSpeicher skl = new DepotSpeicher(new Jdbc(DriverManager.getConnection("jdbc:h2:mem:flexklassen;DB_CLOSE_DELAY=-1")));
+    skl.anlegen();
+    skl.platzhalterAnlegen();
+    Date kFlex1 = f.parse("2030-03-04 00:00:00");
+    Date kFlex2 = f.parse("2030-03-05 00:00:00");
+    FlexBericht fAlt = new FlexBericht();
+    FlexBericht.Tag fAltTag = new FlexBericht.Tag(kFlex1, new BigDecimal("3500.00"), "EUR");
+    fAltTag.getPositionen().add(pos("XX0000000031", "Beispiel Aktie", "10", "100", "1000", "EUR", kFlex1));
+    fAltTag.getPositionen().add(pos("XX0000000032", "Beispiel Fonds", "10", "100", "1000", "EUR", kFlex1));
+    fAltTag.getPositionen().add(pos(null, "ZZC 17JAN30 50 P", "-2", "2.5", "-500", "EUR", kFlex1));
+    fAlt.getTage().add(fAltTag);
+    skl.speichernFlex(Depot.ID_IBKR, f.parse("2030-03-06 08:00:00"), fAlt);
+    StandInfo altStand = skl.neuesterAbruf(Depot.ID_IBKR);
+    boolean allesOffen = skl.positionen(altStand).size() == 3;
+    for (Position pp : skl.positionen(altStand))
+      allesOffen &= Anlageklasse.UNBEKANNT.getName().equals(pp.getKlasse());
+    pruefe("Flex: ein Stand ohne Klassen ist ganz Nicht zugeordnet", allesOffen);
+    FlexBericht fNeu = new FlexBericht();
+    FlexBericht.Tag fNeuTag = new FlexBericht.Tag(kFlex2, new BigDecimal("3600.00"), "EUR");
+    Position na = pos("XX0000000031", "Beispiel Aktie", "10", "100", "1000", "EUR", kFlex2);
+    na.setKlasse(Anlageklasse.AKTIE.getName());
+    Position nf = pos("XX0000000032", "Beispiel Fonds", "10", "100", "1000", "EUR", kFlex2);
+    Position no = pos(null, "ZZC 17JAN30 50 P", "-2", "2.5", "-500", "EUR", kFlex2);
+    no.setKlasse(Anlageklasse.OPTION.getName());
+    Position nb = new Position();
+    nb.setName("Bargeld und Abgrenzungen");
+    nb.setWert(new BigDecimal("2100.00"));
+    nb.setWertWaehrung("EUR");
+    nb.setKlasse(Anlageklasse.BARGELD.getName());
+    fNeuTag.getPositionen().add(na);
+    fNeuTag.getPositionen().add(nf);
+    fNeuTag.getPositionen().add(no);
+    fNeuTag.getPositionen().add(nb);
+    fNeu.getTage().add(fNeuTag);
+    skl.speichernFlex(Depot.ID_IBKR, f.parse("2030-03-06 09:00:00"), fNeu);
+    Map<String, Klassen.Zuordnung> flexKl = skl.klassen();
+    pruefe("Flex: die Klassen aus dem Bericht sind gemerkt (Aktie, Option), Fonds ohne Angabe und Bargeld nicht",
+        flexKl.get("XX0000000031") != null && flexKl.get("XX0000000031").getKlasse() == Anlageklasse.AKTIE
+        && flexKl.get("Name ZZC 17JAN30 50 P") != null && flexKl.get("Name ZZC 17JAN30 50 P").getKlasse() == Anlageklasse.OPTION
+        && flexKl.get("XX0000000032") == null && flexKl.get("Name Bargeld und Abgrenzungen") == null);
+    String altA = null, altF = null, altO = null;
+    for (StandInfo si : skl.staende(Depot.ID_IBKR))
+    {
+      if (!"2030-03-04".equals(si.getTag()))
+        continue;
+      for (Position pp : skl.positionen(si))
+      {
+        if ("XX0000000031".equals(pp.getIsin()))
+          altA = pp.getKlasse();
+        else if ("XX0000000032".equals(pp.getIsin()))
+          altF = pp.getKlasse();
+        else
+          altO = pp.getKlasse();
+      }
+    }
+    pruefe("Flex: der aeltere Stand hat jetzt die Klassen aus dem neuen Bericht, der Fonds bleibt offen: " + altA + "/" + altF + "/" + altO,
+        Anlageklasse.AKTIE.getName().equals(altA) && Anlageklasse.UNBEKANNT.getName().equals(altF) && Anlageklasse.OPTION.getName().equals(altO));
+    skl.klasseAutomatischSpeichern("XX0000000032", Anlageklasse.ETF);
+    skl.klasseAutomatischSpeichern("XX0000000031", Anlageklasse.ETF);
+    Map<String, Klassen.Zuordnung> mitYahoo = skl.klassen();
+    pruefe("Flex: Yahoo fuellt auf, wo der Bericht nichts nennt (Fonds = ETF), der Bericht geht vor Yahoo (Aktie bleibt Aktie)",
+        mitYahoo.get("XX0000000032").getKlasse() == Anlageklasse.ETF && mitYahoo.get("XX0000000031").getKlasse() == Anlageklasse.AKTIE);
+    skl.klasseManuellSpeichern("XX0000000031", Anlageklasse.SONSTIGES);
+    pruefe("Flex: von Hand geht vor dem Bericht", skl.klassen().get("XX0000000031").getKlasse() == Anlageklasse.SONSTIGES);
+
     DepotStand ibDs = null;
     List<DepotStand> aktF = sf.aktuelleStaende();
     for (DepotStand ds : aktF)

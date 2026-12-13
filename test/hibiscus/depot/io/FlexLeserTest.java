@@ -95,8 +95,12 @@ public class FlexLeserTest
         && d("90").compareTo(p1.getEinstandskurs()) == 0 && "EUR".equals(p1.getEinstandEinheit()) && "St\u00fcck".equals(p1.getBestandsart()));
     pruefe("Quelle und Stichtag", "Flex".equals(p1.getQuelle()) && F.format(p1.getStichtag()).equals("20300305"));
 
-    pruefe("Klasse aus assetCategory: STK = Aktien, OPT = Optionen, Restzeile = Bargeld", "Aktien".equals(p1.getKlasse()) && "Aktien".equals(t2.getPositionen().get(1).getKlasse())
-        && "Optionen".equals(t2.getPositionen().get(2).getKlasse()) && "Bargeld".equals(t2.getPositionen().get(3).getKlasse()));
+    pruefe("Klasse aus assetCategory: STK ohne subCategory bleibt offen (Aktie oder ETF), OPT = Optionen, Restzeile = Bargeld", p1.getKlasse() == null
+        && t2.getPositionen().get(1).getKlasse() == null && "Optionen".equals(t2.getPositionen().get(2).getKlasse())
+        && "Bargeld".equals(t2.getPositionen().get(3).getKlasse()));
+    String mitCommon = bericht(statement("U0000000", navs, pos("STK", "ZZA", "BEISPIEL", "XX0000000001", "EUR", "1", "20300305", "10", "100", "1000", "90", "1", "SUMMARY")
+        .replace(" assetCategory=\"STK\"", " assetCategory=\"STK\" subCategory=\"COMMON\"")));
+    pruefe("subCategory COMMON macht aus STK Aktien", "Aktien".equals(FlexLeser.lies(mitCommon).neuester().getPositionen().get(0).getKlasse()));
     String ohneAttr = bericht(statement("U0000000", navs, pos("STK", "ZZA", "BEISPIEL", "XX0000000001", "EUR", "1", "20300305", "10", "100", "1000", "90", "1", "SUMMARY")
         .replace(" assetCategory=\"STK\"", "")));
     Position pOhne = FlexLeser.lies(ohneAttr).neuester().getPositionen().get(0);

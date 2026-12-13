@@ -62,7 +62,8 @@ public enum Anlageklasse
    * Die Klasse aus der Angabe einer Bank oder von Interactive Brokers (Trade Republic: asset_class, Bitpanda: Asset class, Flex:
    * assetCategory). Unbekannte Angaben ergeben null, damit sie nicht fuer eine Klasse gehalten werden.
    * @param angabe die Angabe der Quelle, zum Beispiel STOCK, FUND, CRYPTO, BOND, STK, WAR, OPT.
-   * @param unterart eine genauere Angabe (Flex: subCategory, zum Beispiel ETF) oder null.
+   * @param unterart eine genauere Angabe (Flex: subCategory, zum Beispiel ETF oder Common) oder null. Bei Flex ist STK ohne Unterart
+   * weder Aktie noch ETF (beides heisst STK): dann ergibt sich keine Klasse.
    * @return die Klasse oder null.
    */
   public static Anlageklasse ausQuelle(String angabe, String unterart)
@@ -78,7 +79,14 @@ public enum Anlageklasse
     if (a.equals("STOCK") || a.equals("EQUITY") || a.equals("SHARE"))
       return AKTIE;
     if (a.equals("STK"))
-      return u.contains("ETF") || u.contains("FUND") ? ETF : AKTIE;
+    {
+      // Interactive Brokers meldet Aktien und ETFs beide als STK; nur die Unterart (subCategory) unterscheidet sie.
+      if (u.contains("ETF") || u.contains("FUND"))
+        return ETF;
+      if (u.contains("COMMON") || u.contains("ADR") || u.contains("PREFERRED") || u.contains("REIT") || u.contains("ORDINARY"))
+        return AKTIE;
+      return null;
+    }
     if (a.equals("BOND") || a.equals("BND") || a.equals("BILL"))
       return ANLEIHE;
     if (a.equals("WAR") || a.equals("WARRANT") || a.equals("DERIVATIVE") || a.equals("CERTIFICATE"))

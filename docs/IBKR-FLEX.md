@@ -21,7 +21,7 @@ Abschnitte (Sections), beide ankreuzen:
 1. **Nettovermögenswert (NAV) in der Basiswährung** (Net Asset Value in Base). Pflicht: Daraus kommt der Wert des Depots je Berichtstag. Felder: Konto-ID, Währung, Berichtsdatum (Report Date), **Gesamt (Total)**. Am einfachsten alle Felder auswählen; fehlt ein nötiges Feld, nennt das Plugin es beim Abruf.
 2. **Offene Positionen (Open Positions)**, Detailstufe **Zusammenfassung (Summary)**, nicht Lot. Ohne diesen Abschnitt speichert das Plugin nur das Nettovermögen. Felder:
    - Währung (Currency), **Wechselkurs zur Basiswährung (FX Rate To Base)**
-   - Beschreibung (Description), Symbol, ISIN, Anlageklasse (Asset Class), **Unterkategorie (Sub-Category)**: Beide braucht das Plugin für die Klassen *Aktien*, *ETFs/Fonds*, *Optionen* usw. Fehlen sie im Bericht, bleiben die Papiere „Nicht zugeordnet“ (oder erhalten die Klasse von Yahoo oder von Hand).
+   - Beschreibung (Description), Symbol, ISIN, Anlageklasse (Asset Class), **Unterkategorie (Sub-Category)**: Die Anlageklasse genügt für Optionen, Optionsscheine, Anleihen usw. Aktien und ETFs heißen bei IBKR beide `STK`; nur mit der Unterkategorie (zum Beispiel ETF, Common) trennt das Plugin sie. Fehlt sie, bleibt ein `STK`-Papier „Nicht zugeordnet“, bis Yahoo es beim *Kurse holen* einordnet oder du es von Hand zuordnest. Das Plugin merkt sich die Klasse je Papier, sie gilt dann auch für ältere Stände.
    - Berichtsdatum (Report Date), **Position** (Quantity), Marktpreis (Mark Price), **Positionswert (Position Value)**
    - Einstandskurs (Cost Basis Price), Multiplikator (Multiplier): für den Einstandskurs und für Optionen.
    - Detailstufe (Level Of Detail)

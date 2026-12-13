@@ -375,6 +375,12 @@ public class DepotSpeicher
       }
       result.add(schreibeStand(depotId, tag, abgerufen, t.getTag(), Depot.QUELLE_FLEX, t.getPositionen(), t.getNettovermoegen(), t.getWaehrung()));
       kurseAusFlex(t.getTag(), t.getPositionen());
+      for (Position p : t.getPositionen())
+      {
+        Anlageklasse k = Anlageklasse.ausName(p.getKlasse());
+        if (k != null && !k.istUnbekannt() && k != Anlageklasse.BARGELD)
+          klasseAusFlexSpeichern(Klassen.schluessel(p), k);
+      }
     }
     return result;
   }
@@ -718,12 +724,14 @@ public class DepotSpeicher
   public final static String KLASSE_MANUELL = "Manuell";
   /** Quelle einer Zuordnung, die Yahoo gemeldet hat. */
   public final static String KLASSE_YAHOO = "Yahoo";
+  /** Quelle einer Zuordnung, die ein Bericht von Interactive Brokers (Flex) genannt hat. */
+  public final static String KLASSE_FLEX = "Flex";
 
   /**
    * Die gespeicherten Zuordnungen der Papiere zu Anlageklassen, je Schluessel des Papiers (siehe {@link Klassen#schluessel(Position)}):
-   * die Zuordnungen von Hand, die von Yahoo gemeldeten, und die Klassen, die die Zeilen der CSV-Exporte (Trade Republic, Bitpanda) nennen,
-   * damit auch Staende, die vor Version 0.20 gespeichert wurden, ihre Klasse haben. Von Hand gewaehlt gilt vor allem anderen, die Zeilen der
-   * Exporte gelten vor Yahoo.
+   * die Zuordnungen von Hand, die von Yahoo gemeldeten, die aus Berichten von Interactive Brokers (Flex) und die Klassen, die die Zeilen der
+   * CSV-Exporte (Trade Republic, Bitpanda) nennen, damit auch Staende, die ohne Klasse gespeichert wurden, ihre Klasse haben. Von Hand
+   * gewaehlt gilt vor allem anderen, danach die Zeilen der Exporte, dann die Berichte von Interactive Brokers, zuletzt Yahoo.
    * @return die Zuordnungen.
    * @throws Exception
    */
@@ -731,6 +739,12 @@ public class DepotSpeicher
   {
     Map<String, Klassen.Zuordnung> map = new HashMap<String, Klassen.Zuordnung>();
     for (Object[] r : this.sql.abfrage("select schluessel,klasse,quelle from hibdepot_klasse where quelle = ?", KLASSE_YAHOO))
+    {
+      Anlageklasse k = Anlageklasse.ausName(text(r[1]));
+      if (k != null)
+        map.put(text(r[0]), new Klassen.Zuordnung(k, false));
+    }
+    for (Object[] r : this.sql.abfrage("select schluessel,klasse,quelle from hibdepot_klasse where quelle = ?", KLASSE_FLEX))
     {
       Anlageklasse k = Anlageklasse.ausName(text(r[1]));
       if (k != null)
@@ -778,11 +792,28 @@ public class DepotSpeicher
    */
   public void klasseAutomatischSpeichern(String schluessel, Anlageklasse klasse) throws Exception
   {
+    klasseSpeichern(schluessel, klasse, KLASSE_YAHOO);
+  }
+
+  /**
+   * Merkt sich die Klasse, die ein Bericht von Interactive Brokers zu einem Papier nennt, damit sie auch fuer die Staende gilt, die
+   * ohne Klasse gespeichert wurden. Gilt vor der von Yahoo, eine Zuordnung von Hand bleibt davon unberuehrt.
+   * @param schluessel der Schluessel des Papiers.
+   * @param klasse die Klasse.
+   * @throws Exception
+   */
+  private void klasseAusFlexSpeichern(String schluessel, Anlageklasse klasse) throws Exception
+  {
+    klasseSpeichern(schluessel, klasse, KLASSE_FLEX);
+  }
+
+  private void klasseSpeichern(String schluessel, Anlageklasse klasse, String quelle) throws Exception
+  {
     if (klasse == null)
       return;
-    this.sql.update("delete from hibdepot_klasse where schluessel = ? and quelle = ?", schluessel, KLASSE_YAHOO);
+    this.sql.update("delete from hibdepot_klasse where schluessel = ? and quelle = ?", schluessel, quelle);
     this.sql.update("insert into hibdepot_klasse (id,schluessel,klasse,quelle,erfasst) values (?, ?, ?, ?, ?)",
-        UUID.randomUUID().toString(), schluessel, klasse.getName(), KLASSE_YAHOO, zeit(new Date()));
+        UUID.randomUUID().toString(), schluessel, klasse.getName(), quelle, zeit(new Date()));
   }
 
   /**
