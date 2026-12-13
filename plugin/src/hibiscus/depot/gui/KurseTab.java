@@ -17,7 +17,6 @@ import de.willuhn.jameica.gui.Action;
 import de.willuhn.jameica.gui.GUI;
 import de.willuhn.jameica.gui.input.CheckboxInput;
 import de.willuhn.jameica.gui.input.DateInput;
-import de.willuhn.jameica.gui.input.LabelInput;
 import de.willuhn.jameica.gui.parts.Button;
 import de.willuhn.jameica.gui.parts.ButtonArea;
 import de.willuhn.jameica.gui.parts.TableChangeListener;
@@ -55,7 +54,7 @@ public class KurseTab
   private final static String ANLEIHE_TEXT = "Anleihe: wird nicht \u00fcber Yahoo geholt, der Wert kommt aus dem Abrechnungskurs (in Prozent).";
 
   private CheckboxInput verkaufte = null;
-  private LabelInput status = null;
+  private StatusInput status = null;
   private TablePart table = null;
   private Button test = null;
   private Button holen = null;
@@ -112,7 +111,7 @@ public class KurseTab
     this.verkaufte = new CheckboxInput(false);
     tab.addLabelPair("Auch verkaufte Papiere holen (nur bis zum Verkaufstag)", this.verkaufte);
 
-    this.status = new LabelInput("");
+    this.status = new StatusInput("");
     tab.addLabelPair("Status", this.status);
 
     ButtonArea buttons = new ButtonArea();

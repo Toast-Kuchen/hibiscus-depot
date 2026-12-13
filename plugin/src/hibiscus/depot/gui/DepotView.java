@@ -31,7 +31,6 @@ import de.willuhn.jameica.gui.formatter.Formatter;
 import de.willuhn.jameica.gui.dialogs.YesNoDialog;
 import de.willuhn.jameica.gui.input.CheckboxInput;
 import de.willuhn.jameica.gui.input.DateInput;
-import de.willuhn.jameica.gui.input.LabelInput;
 import de.willuhn.jameica.gui.input.SelectInput;
 import de.willuhn.jameica.gui.input.TextAreaInput;
 import de.willuhn.jameica.gui.input.TextInput;
@@ -116,7 +115,7 @@ public class DepotView extends AbstractView
   private final Map<Integer, Runnable> hooks = new HashMap<Integer, Runnable>();
   private TextInput depotnummer = null;
   private TextInput unterkonto = null;
-  private LabelInput status = null;
+  private StatusInput status = null;
   private Label gesamt = null;
   private Label gewinnZeile = null;
   private TabFolder folder = null;
@@ -174,7 +173,7 @@ public class DepotView extends AbstractView
     });
     c.addLabelPair("Ansicht", this.ansicht);
 
-    this.status = new LabelInput("");
+    this.status = new StatusInput("");
     c.addLabelPair("Status", this.status);
 
     // Die drei Seiten liegen uebereinander; gezeigt wird immer nur eine.

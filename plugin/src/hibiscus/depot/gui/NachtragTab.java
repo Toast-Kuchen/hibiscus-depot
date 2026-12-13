@@ -25,7 +25,6 @@ import de.willuhn.jameica.gui.Action;
 import de.willuhn.jameica.gui.GUI;
 import de.willuhn.jameica.gui.formatter.Formatter;
 import de.willuhn.jameica.gui.input.DateInput;
-import de.willuhn.jameica.gui.input.LabelInput;
 import de.willuhn.jameica.gui.parts.Button;
 import de.willuhn.jameica.gui.parts.ButtonArea;
 import de.willuhn.jameica.gui.parts.TableChangeListener;
@@ -57,9 +56,9 @@ public class NachtragTab
   private final Runnable nachSpeichern;
   private final TabFolder folder;
 
-  private LabelInput umsatzInfo = null;
+  private StatusInput umsatzInfo = null;
   private DateInput ab = null;
-  private LabelInput status = null;
+  private StatusInput status = null;
   private TablePart table = null;
   private final List<Position> vorschau = new ArrayList<Position>();
 
@@ -82,13 +81,13 @@ public class NachtragTab
         + "3. Kurse pr\u00fcfen (Spalte Kurs l\u00e4sst sich \u00e4ndern) und speichern. Die Datei wird nur auf diesem Rechner gelesen. "
         + "Es entstehen keine Ums\u00e4tze. Voraussetzung ist ein gespeicherter Abruf (Karteikarte Positionen).", true);
 
-    this.umsatzInfo = new LabelInput("");
+    this.umsatzInfo = new StatusInput("");
     tab.addLabelPair("Importierte Ums\u00e4tze", this.umsatzInfo);
 
     this.ab = new DateInput();
     tab.addLabelPair("Nachtragen ab (leer: ab erstem Umsatz)", this.ab);
 
-    this.status = new LabelInput("");
+    this.status = new StatusInput("");
     tab.addLabelPair("Status", this.status);
 
     ButtonArea buttons = new ButtonArea();
