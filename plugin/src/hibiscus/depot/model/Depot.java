@@ -9,7 +9,7 @@ public class Depot
 {
   /** Abruf per FinTS ueber ein Hibiscus-Konto. */
   public final static String QUELLE_FINTS = "FinTS";
-  /** Interactive Brokers, geplant ueber den Flex Web Service. */
+  /** Interactive Brokers, Abruf ueber den Flex Web Service. */
   public final static String QUELLE_FLEX = "Flex";
   /** Eingabe von Hand oder aus einer Datei, noch nicht eingerichtet. */
   public final static String QUELLE_MANUELL = "Manuell";
@@ -97,6 +97,12 @@ public class Depot
   public boolean isFinTS()
   {
     return QUELLE_FINTS.equals(this.quelle);
+  }
+
+  /** @return true, wenn das Depot ueber den Flex Web Service von Interactive Brokers abgerufen wird. */
+  public boolean isFlex()
+  {
+    return QUELLE_FLEX.equals(this.quelle);
   }
 
   /**

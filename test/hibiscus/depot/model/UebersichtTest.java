@@ -166,6 +166,28 @@ public class UebersichtTest
     pruefe("verschiedene Bestandsarten: kein Bestand, Wert 990", u5.getPapiere().size() == 1 && u5.getPapiere().get(0).getStueck() == null
         && d("990.00").compareTo(u5.getPapiere().get(0).getWert()) == 0);
 
+    // Flex-Depot (Interactive Brokers): ein Stand nur mit Nettovermoegen zaehlt mit, ohne Stand zaehlt es nicht
+    Depot fx = new Depot(Depot.ID_IBKR, "Interactive Brokers", "Interactive Brokers", Depot.QUELLE_FLEX, "EUR");
+    List<DepotStand> in6 = new ArrayList<DepotStand>();
+    in6.add(stand(a, "2030-03-19", "EUR", "1000.00", 0, pos("XX0000000101", "Beispiel Welt ETF", "10", "1000.00", null)));
+    in6.add(stand(fx, "2030-03-19", "EUR", "3000.00", 0));
+    Uebersicht u6 = Uebersicht.berechne(in6, jetzt);
+    pruefe("Flex nur mit Summe: zaehlt mit, Gesamtwert 4000", u6.getZeilen().get(1).isInSumme() && u6.getSumme() != null
+        && d("4000.00").compareTo(u6.getSumme()) == 0 && u6.getAnzahlInSumme() == 2);
+    pruefe("Flex nur mit Summe: Anteil 75 und Hinweis", d("75.00").compareTo(u6.getZeilen().get(1).getAnteil()) == 0
+        && u6.getZeilen().get(1).getHinweis().contains("ohne Positionen"));
+    pruefe("Flex nur mit Summe: keine Papiere aus diesem Depot", u6.getPapiere().size() == 1);
+    List<DepotStand> in7 = new ArrayList<DepotStand>();
+    in7.add(stand(fx, null, null, null, 0));
+    Uebersicht u7 = Uebersicht.berechne(in7, jetzt);
+    pruefe("Flex ohne Abruf: noch kein Abruf, zaehlt nicht", !u7.getZeilen().get(0).isInSumme() && u7.getZeilen().get(0).getHinweis().contains("noch kein Abruf")
+        && u7.getSumme() == null);
+    // Ein FinTS-Stand mit Positionen ohne Summe (gemischte Waehrung) bleibt "keine Summe", nicht "noch kein Abruf"
+    List<DepotStand> in8 = new ArrayList<DepotStand>();
+    in8.add(stand(a, "2030-03-19", null, null, 0, pos("XX0000000101", "Beispiel Welt ETF", "10", "1000.00", null)));
+    pruefe("Positionen ohne Summe: Hinweis keine Summe", !Uebersicht.berechne(in8, jetzt).getZeilen().get(0).isInSumme()
+        && Uebersicht.berechne(in8, jetzt).getZeilen().get(0).getHinweis().contains("keine Summe"));
+
     if (fehler > 0)
     {
       System.out.println(fehler + " Fehler in UebersichtTest");

@@ -84,6 +84,7 @@ public class DepotView extends AbstractView
   private Composite panelDepot = null;
   private UebersichtPanel uebersicht = null;
   private PlatzhalterPanel platzhalter = null;
+  private FlexPanel flex = null;
   private EntwicklungListe entwicklung = null;
   private VerteilungTab verteilung = null;
   private int verteilungIndex = -1;
@@ -174,6 +175,8 @@ public class DepotView extends AbstractView
         waehleDepot(ALLE);
       }
     });
+
+    this.flex = new FlexPanel(getParent(), this.speicherFehler == null ? this.speicher : null);
 
     this.panelDepot = new Composite(getParent(), SWT.NONE);
     GridLayout gl = new GridLayout(1, false);
@@ -523,15 +526,30 @@ public class DepotView extends AbstractView
       return;
     }
     this.aktKonto = null;
+    if (d.isFlex())
+    {
+      zeigePanel(this.flex.getComposite());
+      try
+      {
+        this.flex.setze(d);
+        setStatus(d.getName() + ": Der Abruf geschieht nur, wenn du \u201eAbrufen und speichern\u201c dr\u00fcckst.");
+      }
+      catch (RuntimeException e)
+      {
+        Logger.error("hibiscus.depot: unable to show Flex page", e);
+        setStatus(d.getName() + ": Die Seite konnte nicht aufgebaut werden: " + e.getMessage());
+      }
+      return;
+    }
     zeigePanel(this.platzhalter.getComposite());
     this.platzhalter.setze(d);
     setStatus(d.getName() + ": Der Import ist noch nicht eingebaut.");
   }
 
-  /** Zeigt eine der drei Seiten und blendet die anderen aus. */
+  /** Zeigt eine der vier Seiten und blendet die anderen aus. */
   private void zeigePanel(Composite sichtbar)
   {
-    Composite[] alle = new Composite[] {this.uebersicht.getComposite(), this.panelDepot, this.platzhalter.getComposite()};
+    Composite[] alle = new Composite[] {this.uebersicht.getComposite(), this.panelDepot, this.platzhalter.getComposite(), this.flex.getComposite()};
     for (Composite p : alle)
     {
       boolean s = p == sichtbar;

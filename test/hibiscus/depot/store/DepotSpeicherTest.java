@@ -15,10 +15,12 @@ import java.util.List;
 import hibiscus.depot.model.Auswertung;
 import hibiscus.depot.model.Depot;
 import hibiscus.depot.model.DepotStand;
+import hibiscus.depot.model.FlexBericht;
 import hibiscus.depot.model.Kurs;
 import hibiscus.depot.model.Papier;
 import hibiscus.depot.model.Position;
 import hibiscus.depot.model.Rueckrechnung;
+import hibiscus.depot.model.Uebersicht;
 import hibiscus.depot.model.Umsatz;
 import java.util.Map;
 
@@ -537,6 +539,72 @@ public class DepotSpeicherTest
     Date frueh = s.fruehesterTag(30);
     pruefe("fruehester Tag vorhanden", frueh != null);
     pruefe("fruehester Tag eines unbekannten Kontos null", s.fruehesterTag(999) == null);
+
+    // Flex-Bericht von Interactive Brokers: je Berichtstag ein Stand, Stichtag ist der Berichtstag
+    DepotSpeicher sf = new DepotSpeicher(new Jdbc(DriverManager.getConnection("jdbc:h2:mem:flexliste;DB_CLOSE_DELAY=-1")));
+    sf.anlegen();
+    sf.platzhalterAnlegen();
+    Date bt1 = f.parse("2030-03-04 00:00:00");
+    Date bt2 = f.parse("2030-03-05 00:00:00");
+    Date bt3 = f.parse("2030-03-06 00:00:00");
+    FlexBericht fb = new FlexBericht();
+    fb.getTage().add(new FlexBericht.Tag(bt1, new BigDecimal("10000.00"), "EUR"));
+    FlexBericht.Tag ft2 = new FlexBericht.Tag(bt2, new BigDecimal("10050.50"), "EUR");
+    ft2.getPositionen().add(pos("XX0000000021", "Beispiel Welt ETF", "10", "100", "1000", "EUR", bt2));
+    Position bargeld = new Position();
+    bargeld.setName("Bargeld und Abgrenzungen");
+    bargeld.setWert(new BigDecimal("9050.50"));
+    bargeld.setWertWaehrung("EUR");
+    ft2.getPositionen().add(bargeld);
+    fb.getTage().add(ft2);
+    List<StandInfo> ib = sf.speichernFlex(Depot.ID_IBKR, f.parse("2030-03-07 08:00:00"), fb);
+    pruefe("Flex: zwei Staende, Stichtag ist der Berichtstag", ib.size() == 2 && "2030-03-04".equals(ib.get(0).getTag())
+        && "2030-03-05".equals(ib.get(1).getTag()));
+    pruefe("Flex: Stand ohne Positionen hat trotzdem die Summe", ib.get(0).getAnzahl() == 0 && new BigDecimal("10000.00").compareTo(ib.get(0).getSumme()) == 0
+        && "EUR".equals(ib.get(0).getWaehrung()) && "Flex".equals(ib.get(0).getQuelle()));
+    pruefe("Flex: Stand mit Positionen", ib.get(1).getAnzahl() == 2 && new BigDecimal("10050.50").compareTo(ib.get(1).getSumme()) == 0);
+    StandInfo ibNeu = sf.neuesterAbruf(Depot.ID_IBKR);
+    pruefe("Flex gilt als echter Abruf, neuester Tag", ibNeu != null && "2030-03-05".equals(ibNeu.getTag()) && sf.positionen(ibNeu).size() == 2);
+    pruefe("Flex: Zeile ohne ISIN wird mit Wert gespeichert", sf.positionen(ibNeu).get(1).getIsin() == null
+        && new BigDecimal("9050.50").compareTo(sf.positionen(ibNeu).get(1).getWert()) == 0);
+    sf.speichernFlex(Depot.ID_IBKR, f.parse("2030-03-07 09:00:00"), fb);
+    pruefe("Flex: derselbe Bericht noch einmal ersetzt, nichts doppelt", sf.staende(Depot.ID_IBKR).size() == 2);
+
+    FlexBericht nurNav = new FlexBericht();
+    nurNav.getTage().add(new FlexBericht.Tag(bt2, new BigDecimal("1.00"), "EUR"));
+    pruefe("Flex: Tag ohne Positionen ersetzt keinen Stand mit Positionen", sf.speichernFlex(Depot.ID_IBKR, f.parse("2030-03-07 10:00:00"), nurNav).size() == 0
+        && sf.neuesterAbruf(Depot.ID_IBKR).getAnzahl() == 2);
+    FlexBericht neuerTag = new FlexBericht();
+    neuerTag.getTage().add(new FlexBericht.Tag(bt3, new BigDecimal("10100.00"), "EUR"));
+    pruefe("Flex: neuer Tag nur mit Nettovermoegen wird gespeichert", sf.speichernFlex(Depot.ID_IBKR, f.parse("2030-03-07 11:00:00"), neuerTag).size() == 1
+        && sf.staende(Depot.ID_IBKR).size() == 3);
+
+    Date davor = f.parse("2030-03-03 00:00:00");
+    sf.speichernHand(Depot.ID_IBKR, davor, new BigDecimal("5000"));
+    FlexBericht ersetzt = new FlexBericht();
+    ersetzt.getTage().add(new FlexBericht.Tag(davor, new BigDecimal("9900.00"), "EUR"));
+    List<StandInfo> fl = sf.speichernFlex(Depot.ID_IBKR, f.parse("2030-03-07 12:00:00"), ersetzt);
+    pruefe("Flex ersetzt einen Stand von Hand desselben Tages", fl.size() == 1 && sf.staende(Depot.ID_IBKR).size() == 4
+        && "Flex".equals(sf.staende(Depot.ID_IBKR).get(3).getQuelle()));
+
+    DepotStand ibDs = null;
+    List<DepotStand> aktF = sf.aktuelleStaende();
+    for (DepotStand ds : aktF)
+    {
+      if (ds.getDepot().getId() == Depot.ID_IBKR)
+        ibDs = ds;
+    }
+    pruefe("Flex: aktueller Stand ist der juengste Tag nur mit Summe", ibDs != null && ibDs.getPositionen().size() == 0
+        && new BigDecimal("10100.00").compareTo(ibDs.getSumme()) == 0);
+    Uebersicht uf = Uebersicht.berechne(aktF, new Date());
+    boolean ibZaehlt = false;
+    for (Uebersicht.Zeile zz : uf.getZeilen())
+    {
+      if (zz.getDepot().getId() == Depot.ID_IBKR && zz.isInSumme() && new BigDecimal("10100.00").compareTo(zz.getWert()) == 0)
+        ibZaehlt = true;
+    }
+    pruefe("Flex: Depot zaehlt in der Uebersicht mit dem Nettovermoegen", ibZaehlt);
+    pruefe("Flex: Verlauf hat einen Punkt je Berichtstag", sf.verlauf(Depot.ID_IBKR).size() == 4);
 
     conn.close();
     if (fehler > 0)

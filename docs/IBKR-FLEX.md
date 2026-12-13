@@ -1,86 +1,73 @@
 # Interactive Brokers: Flex Web Service
 
-Stand: 13.12.2026. Vorbereitung für Phase 3. Im Plugin ist dazu noch nichts gebaut; hier steht, was eingerichtet werden muss und wie der spätere Abruf aussieht.
+Stand: 13.12.2026, gebaut in Version 0.14. Das Plugin holt Nettovermögen und offene Positionen eines IBKR-Kontos über den Flex Web Service und speichert sie als Stände des Depots „Interactive Brokers“.
 
 ## Warum Flex
 
-- Kostenlos, kein Zusatzprogramm, kein Login des Plugins: Das Plugin braucht nur einen **Token** und eine **Query-ID**, keine Zugangsdaten.
-- Der Token lässt sich auf lesenden Berichtsabruf beschränken (er kann nichts handeln) und hat eine begrenzte Laufzeit, optional mit IP-Beschränkung.
-- Liefert Bestand, Marktpreis und Positionswert aus der Abrechnung von Interactive Brokers.
+- Kostenlos, kein Zusatzprogramm, kein Login des Plugins: Das Plugin braucht nur ein **Token** und eine **Query-ID**, keine Zugangsdaten zum Konto.
+- Das Token kann nur Berichte abrufen, nichts handeln. Es hat eine begrenzte Laufzeit (6 Stunden bis 1 Jahr) und lässt sich auf eine IP-Adresse beschränken.
+- Die Daten sind der Stand des letzten Berichtslaufs (kein Echtzeitkurs). IBKR aktualisiert die Berichte einmal täglich nach Handelsschluss; **ein Abruf pro Tag genügt.** Erlaubt sind eine Anfrage pro Sekunde und zehn pro Minute je Token; das Plugin hält sich daran.
 
-Grenzen: Die Daten sind der Stand des letzten Berichtslaufs (kein Echtzeitkurs). IBKR begrenzt die Abrufe (laut Dokumentation 1 Anfrage pro Sekunde, höchstens 10 pro Minute und Token) und rät von häufigem Abfragen ab. Für ETF-Bestand und Tageswert reicht ein Abruf pro Tag.
+## Einrichtung (einmalig, am Rechner im Client Portal, etwa 10 Minuten)
 
-## Einrichtung (macht Martim im Client Portal, 5 Minuten)
+Die Menünamen weichen je nach Sprache und Version ab; die englischen stehen in Klammern. Am Handy ist die Einrichtung der Flex-Abfrage möglich, das Token legt man besser am Rechner an, weil es dort direkt in das Plugin kopiert wird.
 
-Die Menünamen können je nach Sprache und Version abweichen.
+### 1. Flex-Abfrage anlegen
 
-### 1. Flex Query anlegen
+Berichte (Performance & Reports) → **Flex-Abfragen (Flex Queries)** → neue **Activity Flex Query**.
 
-Client Portal, Bereich Berichte ("Performance & Reports"), **Flex Queries**, neue **Activity Flex Query**:
+Abschnitte (Sections), beide ankreuzen:
 
-- **Abschnitt (Section):** `Open Positions`. Detailgrad: Summary (eine Zeile je Wertpapier).
-- **Felder:**
-  - Account ID
-  - Currency
-  - FX Rate To Base
-  - Asset Class
-  - Symbol
-  - Description
-  - Conid
-  - ISIN
-  - Listing Exchange
-  - Report Date
-  - Quantity
-  - Mark Price
-  - Position Value
-- **Auslieferung (Delivery Configuration):** Format **XML**, Zeitraum "Last Business Day" (oder der jüngste verfügbare Geschäftstag), Datumsformat `yyyyMMdd`, Konten wie gewünscht.
-- Speichern. Über das Info-Symbol neben der Abfrage die **Query-ID** (eine Zahl) notieren.
+1. **Nettovermögenswert (NAV) in der Basiswährung** (Net Asset Value in Base). Pflicht: Daraus kommt der Wert des Depots je Berichtstag. Felder: Konto-ID, Währung, Berichtsdatum (Report Date), **Gesamt (Total)**. Weitere Felder schaden nicht.
+2. **Offene Positionen (Open Positions)**, Detailstufe **Zusammenfassung (Summary)**, nicht Lot. Ohne diesen Abschnitt speichert das Plugin nur das Nettovermögen. Felder:
+   - Währung (Currency), **Wechselkurs zur Basiswährung (FX Rate To Base)**
+   - Beschreibung (Description), Symbol, ISIN, Anlageklasse (Asset Class)
+   - Berichtsdatum (Report Date), **Position** (Quantity), Marktpreis (Mark Price), **Positionswert (Position Value)**
+   - Einstandskurs (Cost Basis Price), Multiplikator (Multiplier): für den Einstandskurs und für Optionen.
+   - Detailstufe (Level Of Detail)
 
-Hinweis: Die Anordnung der Felder ist egal. Mehr Felder schaden nicht, aber nur die oben genannten werden gebraucht.
+Auslieferung (Delivery Configuration): Format **XML**, Zeitraum **Letzter Geschäftstag (Last Business Day)**, Datumsformat **yyyyMMdd**. Alle Schalter für Zusatzzeilen („Nein“). Speichern; über das Info-Symbol (i) neben der Abfrage steht die **Query-ID** (eine Zahl).
 
-### 2. Flex Web Service aktivieren und Token erzeugen
+### 2. Flex Web Service aktivieren, Token erzeugen
 
-Im Client Portal in den Einstellungen zum **Flex Web Service**: Dienst aktivieren, **Token erzeugen**. Laufzeit zwischen 6 Stunden und 1 Jahr, optional auf die eigene IP beschränken. Der Token wird nur beim Erzeugen angezeigt; sofort notieren.
+Einstellungen → **Flex Web Service**: Dienst aktivieren, **neues Token** erzeugen (Laufzeit zum Beispiel ein Jahr; eine IP-Beschränkung nur setzen, wenn die eigene Adresse fest ist). Das Token wird nur beim Erzeugen angezeigt; sofort kopieren. Ein neues Token macht das alte ungültig.
 
-### 3. Wohin mit Token und Query-ID
+### 3. Im Plugin eintragen
 
-- **Nie ins Repository, nie in einen Chat.** Token und Query-ID sind Zugriffsdaten auf die Berichte des Kontos.
-- Später im Plugin lokal und geschützt ablegen (Kandidat: der verschlüsselte Speicher von Jameica; vor dem Bauen prüfen). Das Plugin zeigt den Token nie an.
-- Läuft der Token ab, erscheint im Plugin eine klare Meldung; ein neuer Token ersetzt den alten.
+Hibiscus → Depot → Ansicht „Interactive Brokers“ (oder Doppelklick auf die Zeile in „Alle Depots“). Token und Query-ID eintragen, **Zugangsdaten speichern**, dann **Abrufen und speichern**. Solange nichts eingerichtet ist, steht oben eine kurze Anleitung.
 
-## Ablauf des späteren Abrufs
+Das Plugin legt das Depot „Interactive Brokers“ selbst an (Knopf „Platzhalter … anlegen“ in „Alle Depots“, falls es fehlt). Ein Konto in Hibiscus braucht es nicht.
 
-Zwei einfache Web-Anfragen (HTTPS GET, Version 3), die das Plugin mit gewöhnlichem Java-Code macht:
+## Was das Plugin speichert
 
-1. **SendRequest** mit Token (`t`), Query-ID (`q`) und `v=3`. Die XML-Antwort enthält bei Erfolg einen **Referenzcode** (und die Adresse zum Abholen), sonst einen Fehlercode mit Text.
-2. **GetStatement** mit demselben Token, dem Referenzcode als `q` und `v=3`. Antwort ist der Bericht als XML. Meldet IBKR, dass der Bericht noch in Arbeit ist, nach kurzer Pause erneut abrufen (innerhalb der Abruf-Grenzen, begrenzte Zahl von Versuchen).
+- **Ein Stand je Berichtstag.** Stichtag ist der Berichtstag, nicht der Tag des Abrufs. Mit „Letzter Geschäftstag“ liefert IBKR zwei Tage (den vorletzten und den letzten); der letzte bekommt die Positionen, der vorletzte nur das Nettovermögen. Ein Tag ohne Positionen ersetzt nie einen Stand mit Positionen.
+- **Summe = Nettovermögen** laut Bericht, in der Basiswährung des Kontos. Der Stand zählt in „Alle Depots“ wie ein Abruf, auch ohne Positionen.
+- **Positionen** je Wertpapier mit Bestand, Kurs (in der Währung des Papiers) und Kurswert in der Basiswährung. Dazu die Zeile **„Bargeld und Abgrenzungen“**: der Rest zwischen Nettovermögen und Positionen (Bargeld, Zinsen, Abgrenzungen), damit Positionen und Rest zusammen das Nettovermögen ergeben.
+- **Fremdwährung:** Der Kurswert wird nur mit dem Kurs umgerechnet, den IBKR selbst im Bericht liefert (`fxRateToBase`, Kurs vom Berichtstag). Der Kurs und der ursprüngliche Betrag stehen in der Spalte Hinweis. Es gibt keine eigene Umrechnung und keine Schätzung. Der Gewinn je Position wird nur in der Basiswährung berechnet; für Positionen in Fremdwährung folgt er später.
+- **Optionen:** Sie haben keine ISIN. Der Bestand ist die Zahl der Kontrakte (Short = negativ), der Kurswert enthält Multiplikator und Vorzeichen (ein verkauftes Optionsrecht senkt das Nettovermögen). Der Kurs ist der Preis je Aktie, im Hinweis steht der Faktor. Papiere ohne ISIN werden in „Alle Depots“ über die Bezeichnung zusammengefasst. In Torten und Verteilungen zählen nur positive Werte.
 
-Basisadresse laut aktueller IBKR-Dokumentation: `https://ndcdyn.interactivebrokers.com/AccountManagement/FlexWebService`. Ältere Adressen (`.../Universal/servlet/FlexStatementService.SendRequest`) sind in der Dokumentation ebenfalls zu finden; beim Bauen gegen die erste echte Antwort prüfen, welche gilt.
+## Wo die Zugangsdaten liegen
 
-## Abbildung auf das Positionsmodell
+Token und Query-ID liegen **verschlüsselt im Wallet von Jameica** auf diesem Rechner (Datei im Konfigurationsordner von Jameica). Sie stehen in keiner Datei des Plugins und des Projekts, werden nicht angezeigt und nicht protokolliert; das Token zeigt nur einmal IBKR selbst. Die Adresse der Anfrage enthält das Token. Deshalb kommt sie in keine Meldung und keinen Log-Eintrag; Fehler werden in eigene Sätze übersetzt. Das Plugin fragt nur dann bei IBKR an, wenn du **Abrufen und speichern** drückst, und nur bei `ndcdyn.interactivebrokers.com` (eine Weiterleitung wird nur innerhalb von interactivebrokers.com befolgt).
 
-| Flex-Feld (XML-Attribut, laut Dokumentation) | Position |
-|---|---|
-| `isin` | ISIN (fehlt bei manchen Instrumenten, dann bleibt es leer) |
-| `symbol`, `conid` | Symbol, Kennung von IBKR (für spätere Zuordnung) |
-| `description` | Name |
-| `position` (Quantity) | Bestand (Stück) |
-| `markPrice` | Kurs |
-| `currency` | Einheit von Kurs und Wert |
-| `positionValue` | Kurswert |
-| `reportDate` | Stichtag und Kurszeit |
-| `accountId` | Depot |
-| `listingExchange` | Kursart ("Börse ...") |
+Zugangsdaten löschen: Knopf „Zugangsdaten löschen“ auf der Seite. Gespeicherte Stände bleiben.
 
-Die genauen Attributnamen sind aus der Dokumentation und Beispielen übernommen und werden mit der **ersten echten Antwort** abgeglichen, bevor der Parser gebaut wird. Dafür genügt die XML-Antwort mit Kontonummern geschwärzt.
+## Fehlermeldungen
 
-## Fremdwährung
+| IBKR-Code | Bedeutung | Was tun |
+|---|---|---|
+| 1012 | Token abgelaufen | In IBKR neues Token erzeugen und eintragen |
+| 1015 | Token unbekannt | Vollständig kopiert? Ein neues Token macht das alte ungültig |
+| 1013 | IP-Beschränkung | Beschränkung des Tokens in IBKR ändern |
+| 1014 | Query-ID unbekannt | Nummer prüfen |
+| 1011 | Dienst nicht aktiv | Flex Web Service in IBKR aktivieren |
+| 1018 | zu viele Anfragen | Kurz warten (eine pro Sekunde, zehn pro Minute) |
+| 1001, 1004 bis 1009, 1019, 1021 | Bericht noch nicht fertig | Das Plugin fragt bis zu sechs Mal im Abstand von fünf Sekunden nach; sonst später noch einmal |
 
-Positionen in USD oder anderer Währung behalten ihre Währung. Eine Umrechnung in Euro kommt erst bei der Gesamtsumme und nur mit **EZB-Referenzkursen** (Tag und Kurs sichtbar). Das Feld `fxRateToBase` von IBKR bezieht sich auf die Basiswährung des IBKR-Kontos und wird nicht stillschweigend verwendet.
+Meldungen des Plugins zum Bericht nennen das fehlende Feld oder den fehlenden Abschnitt mit dem englischen Namen aus dem XML (zum Beispiel `fxRateToBase`, `EquitySummaryByReportDateInBase`).
 
 ## Offen
 
-- Beide Konten (comdirect, IBKR) in einer Summe: Währung der Gesamtanzeige festlegen.
-- Mehrere IBKR-Konten oder Unterkonten: eine Query für alle oder je Konto eine.
-- Ob eine zweite Query für Bestandsänderungen (Sparpläne, Käufe) nötig ist, oder ob der tägliche Bestand genügt.
-- Token-Ablage im Plugin (Jameica-Speicher prüfen).
+- Tageswerte für einen längeren Zeitraum (Verlauf nachladen): Ob IBKR bei einem längeren Zeitraum eine Zeile je Tag liefert und wie weit zurück, ist noch nicht geprüft.
+- Mehrere Konten: Sind in einem Bericht mehrere Konten mit derselben Basiswährung, werden sie zusammengezählt (mit Hinweis); verschiedene Basiswährungen werden abgelehnt.
+- Bestandsänderungen (Käufe, Verkäufe, Dividenden) und Umrechnung ins Euro-Konto mit EZB-Kursen: nicht Teil von 0.14.

@@ -14,6 +14,7 @@ import hibiscus.depot.model.Auswertung;
 import hibiscus.depot.model.Depot;
 import hibiscus.depot.model.DepotStand;
 import hibiscus.depot.model.Entwicklung;
+import hibiscus.depot.model.FlexBericht;
 import hibiscus.depot.model.Kurs;
 import hibiscus.depot.model.Papier;
 import hibiscus.depot.model.Position;
@@ -285,11 +286,50 @@ public class DepotSpeicher
     return true;
   }
 
+  /**
+   * Speichert die Berichtstage eines Flex-Berichts von Interactive Brokers als Staende der Quelle "Flex". Stichtag ist der
+   * Berichtstag, nicht der Tag des Abrufs. Die Summe ist das Nettovermoegen laut Bericht (die Positionen sind in der
+   * Basiswaehrung bewertet und ergeben mit der Zeile fuer Bargeld dieselbe Summe). Ein Tag ohne Positionen ersetzt nie
+   * einen echten Stand desselben Tages: Hat der Bericht nur das Nettovermoegen und es gibt schon einen Stand mit
+   * Positionen, bleibt dieser.
+   * @param depotId die Nummer des Depots.
+   * @param abgerufen Zeitpunkt des Abrufs.
+   * @param bericht der gelesene Bericht.
+   * @return die Kopfdaten der geschriebenen Staende, der aelteste Tag zuerst.
+   * @throws Exception
+   */
+  public List<StandInfo> speichernFlex(int depotId, Date abgerufen, FlexBericht bericht) throws Exception
+  {
+    List<StandInfo> result = new ArrayList<StandInfo>();
+    for (FlexBericht.Tag t : bericht.getTage())
+    {
+      String tag = new SimpleDateFormat(TAG).format(t.getTag());
+      if (t.getPositionen().size() == 0)
+      {
+        boolean echt = false;
+        for (Object[] r : this.sql.abfrage("select quelle from hibdepot_stand where konto_id = cast(? as int) and tag = ?",
+            String.valueOf(depotId), tag))
+        {
+          if (istEchterAbruf(text(r[0])))
+            echt = true;
+        }
+        if (echt)
+          continue;
+      }
+      result.add(schreibeStand(depotId, tag, abgerufen, t.getTag(), Depot.QUELLE_FLEX, t.getPositionen(), t.getNettovermoegen(), t.getWaehrung()));
+    }
+    return result;
+  }
+
   private StandInfo schreibeStand(int kontoId, String tag, Date abgerufen, Date bankZeit, String quelle, List<Position> positionen) throws Exception
   {
+    return schreibeStand(kontoId, tag, abgerufen, bankZeit, quelle, positionen, Auswertung.summe(positionen), Auswertung.waehrung(positionen));
+  }
+
+  private StandInfo schreibeStand(int kontoId, String tag, Date abgerufen, Date bankZeit, String quelle, List<Position> positionen,
+      BigDecimal summe, String waehrung) throws Exception
+  {
     String id = UUID.randomUUID().toString();
-    BigDecimal summe = Auswertung.summe(positionen);
-    String waehrung = Auswertung.waehrung(positionen);
     int ohneKurs = Auswertung.ohneKurs(positionen);
 
     this.sql.update("insert into hibdepot_stand (id,konto_id,tag,abgerufen,bank_zeit,quelle,waehrung,summe,anzahl,ohne_kurs) "

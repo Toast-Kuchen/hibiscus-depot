@@ -137,9 +137,10 @@ public class Uebersicht
       z.anzahl = ds.getPositionen().size();
       List<String> teile = new ArrayList<String>();
 
-      if (ds.getAbgerufen() == null || ds.getPositionen().size() == 0)
+      // Ein Stand zaehlt auch ohne Positionen, wenn er eine Summe hat (Flex-Bericht nur mit Nettovermoegen).
+      if (ds.getAbgerufen() == null || (ds.getPositionen().size() == 0 && ds.getSumme() == null))
       {
-        teile.add(d.isFinTS() ? "noch kein Abruf gespeichert" : "Quelle noch nicht eingerichtet");
+        teile.add(d.isFinTS() || d.isFlex() ? "noch kein Abruf gespeichert" : "Quelle noch nicht eingerichtet");
       }
       else if (ds.getSumme() == null || ds.getWaehrung() == null)
       {
@@ -157,6 +158,8 @@ public class Uebersicht
         z.wert = ds.getSumme();
         z.waehrung = ds.getWaehrung();
         z.inSumme = true;
+        if (ds.getPositionen().size() == 0)
+          teile.add("nur Summe, ohne Positionen");
         if (ds.getOhneKurs() > 0)
           teile.add(ds.getOhneKurs() + " Position(en) ohne Kurs, nicht im Wert enthalten");
         gezaehlt.add(ds);

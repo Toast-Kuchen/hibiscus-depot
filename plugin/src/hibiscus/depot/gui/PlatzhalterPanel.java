@@ -16,7 +16,7 @@ import hibiscus.depot.model.Depot;
 import hibiscus.depot.store.DepotSpeicher;
 
 /**
- * Die Seite eines Depots, dessen Import noch nicht eingebaut ist (Interactive Brokers, Trade Republic). Sie sagt, wie
+ * Die Seite eines Depots, dessen Import noch nicht eingebaut ist (Trade Republic). Sie sagt, wie
  * das Depot spaeter befuellt wird, und erlaubt, den Platzhalter zu entfernen, solange nichts daran haengt.
  */
 public class PlatzhalterPanel
@@ -73,10 +73,6 @@ public class PlatzhalterPanel
 
   private static String text(Depot d)
   {
-    if (Depot.QUELLE_FLEX.equals(d.getQuelle()))
-      return "F\u00fcr dieses Depot ist der Import \u00fcber die Flex-Abfrage von " + d.getBank() + " vorgesehen. Er ist noch nicht eingebaut. "
-          + "Zugangsdaten (Token, Abfrage-Nummer) bleiben dann auf deinem Rechner und kommen in keine Datei des Plugins. "
-          + "Bis dahin steht das Depot in der \u00dcbersicht \u201eAlle Depots\u201c mit dem Hinweis, dass noch kein Stand vorliegt, und z\u00e4hlt nicht im Gesamtwert.";
     if (Depot.QUELLE_MANUELL.equals(d.getQuelle()))
       return "F\u00fcr dieses Depot ist die manuelle Erfassung oder der Import einer CSV-Datei vorgesehen, die du aus der App oder dem Online-Konto von "
           + d.getBank() + " holst; sie wird nur auf deinem Rechner gelesen. Das ist noch nicht eingebaut. "

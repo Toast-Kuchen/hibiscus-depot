@@ -89,7 +89,7 @@ Das Cockpit braucht je Tag einen Depotwert. Möglichkeiten: das Cockpit liest di
 | 1 | **Probeabruf comdirect:** Knopf in der Depot-Ansicht, Bestand per FinTS holen und anzeigen, nichts speichern. Positionsmodell als Grundlage | erledigt (0.3 bis 0.6) |
 | 2 | Speicherung (Positionen, Kurse mit Quelle und Datum), Tabelle mit Stück, Kurs, Wert und Prozentanteil mit Balken, Summe, Liste der Stände | **0.7** (Probe in 0.6 erfolgreich) |
 | 2b | Nachtrag: Abrechnungen importieren (xlsx, csv), Bestand rückwärts auf Monatsenden rechnen, Kurse aus Abrechnung als Näherung oder von Hand | **0.8** |
-| 3 | Interactive Brokers: Flex Query, Token lokal, Abruf, Abbildung auf Positionen | vorbereitet (Anleitung) |
+| 3 | Interactive Brokers: Flex Query, Token lokal, Abruf, Abbildung auf Positionen | **0.14** (Nettovermögen und offene Positionen; Anleitung in IBKR-FLEX.md) |
 | 4 | Trade Republic: Import oder manuelle Eingabe | offen |
 | 5a | Gesamtsumme, Tortendiagramm, Saldo des Depotkontos in Hibiscus, Kursquelle Yahoo mit Kurstest (Tageskurse in EUR, Kurs bis 7 Tage vor dem Stichtag) | **0.9** |
 | 5b | Einstandskurs aus dem Depotabruf (falls die Bank ihn liefert), Gewinn/Verlust | geplant (0.10) |
