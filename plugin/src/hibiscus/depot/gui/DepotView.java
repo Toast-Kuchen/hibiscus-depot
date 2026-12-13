@@ -80,10 +80,9 @@ public class DepotView extends AbstractView
   private Composite panelDepot = null;
   private UebersichtPanel uebersicht = null;
   private PlatzhalterPanel platzhalter = null;
-  private EntwicklungTab entwicklung = null;
-  private KursverlaufTab kursverlauf = null;
-  private BalkenTab balken = null;
-  private int kursverlaufIndex = -1;
+  private EntwicklungListe entwicklung = null;
+  private VerteilungTab verteilung = null;
+  private int verteilungIndex = -1;
   private final Map<Integer, Runnable> hooks = new HashMap<Integer, Runnable>();
   private TextInput depotnummer = null;
   private TextInput unterkonto = null;
@@ -91,7 +90,6 @@ public class DepotView extends AbstractView
   private Label gesamt = null;
   private Label gewinnZeile = null;
   private TabFolder folder = null;
-  private TortePart torte = null;
   private KurseTab kurse = null;
   private CheckboxInput saldoBox = null;
   private volatile String saldoInfo = null;
@@ -244,8 +242,16 @@ public class DepotView extends AbstractView
     tabPositionen.addPart(this.table);
 
     TabGroup tabVerteilung = new TabGroup(folder, "Verteilung", true);
-    this.torte = new TortePart();
-    tabVerteilung.addPart(this.torte);
+    this.verteilung = new VerteilungTab(this.speicher);
+    tabVerteilung.addPart(this.verteilung);
+    this.verteilungIndex = folder.getItemCount() - 1;
+    this.hooks.put(this.verteilungIndex, new Runnable()
+    {
+      public void run()
+      {
+        verteilung.neuZeichnen();
+      }
+    });
 
     TabGroup tabStaende = new TabGroup(folder, "Gespeicherte St\u00e4nde", true);
     this.staende = new TablePart(new ArrayList<StandInfo>(), new Action()
@@ -264,44 +270,9 @@ public class DepotView extends AbstractView
     this.staende.addColumn("Positionen", "anzahl");
     this.staende.addColumn("Ohne Kurs", "ohneKurs");
     this.staende.addColumn("Quelle", "quelle");
-    tabStaende.addPart(this.staende);
-
-    this.entwicklung = new EntwicklungTab(folder, this.speicher, new java.util.function.Supplier<List<Depot>>()
-    {
-      public List<Depot> get()
-      {
-        List<Depot> l = new ArrayList<Depot>();
-        if (aktDepot != null)
-          l.add(aktDepot);
-        return l;
-      }
-    });
-    this.hooks.put(folder.getItemCount() - 1, new Runnable()
-    {
-      public void run()
-      {
-        entwicklung.aktualisiere();
-      }
-    });
-
-    this.kursverlauf = new KursverlaufTab(folder, this.speicher);
-    this.kursverlaufIndex = folder.getItemCount() - 1;
-    this.hooks.put(this.kursverlaufIndex, new Runnable()
-    {
-      public void run()
-      {
-        kursverlauf.aktualisiere();
-      }
-    });
-
-    this.balken = new BalkenTab(folder);
-    this.hooks.put(folder.getItemCount() - 1, new Runnable()
-    {
-      public void run()
-      {
-        balken.aktualisiere();
-      }
-    });
+    this.entwicklung = new EntwicklungListe(this.speicher);
+    tabStaende.addText("Doppelklick auf einen Stand zeigt ihn in den Reitern Positionen und Verteilung. Darunter steht die Entwicklung dieses Depots.", true);
+    tabStaende.addPart(new Geteilt(true, this.staende, this.entwicklung, 40, 60));
 
     this.nachtrag = new NachtragTab(folder, this.speicher, new java.util.function.Supplier<Konto>()
     {
@@ -502,7 +473,10 @@ public class DepotView extends AbstractView
           : "Kein Konto mit Kontoart Wertpapierdepot gefunden. In Hibiscus unter Konto-Details die Kontoart des Depots setzen.");
       return;
     }
+    boolean anderes = this.aktDepot == null || this.aktDepot.getId() != d.getId();
     this.aktDepot = d;
+    if (anderes && this.verteilung != null)
+      this.verteilung.zuruecksetzen();
     if (d.isFinTS())
     {
       this.aktKonto = findeKonto(d.getId());
@@ -518,8 +492,6 @@ public class DepotView extends AbstractView
         this.nachtrag.aktualisiere();
       if (this.kurse != null)
         this.kurse.aktualisiere();
-      if (this.entwicklung != null)
-        this.entwicklung.aktualisiere();
       return;
     }
     this.aktKonto = null;
@@ -543,36 +515,22 @@ public class DepotView extends AbstractView
     getParent().layout(true, true);
   }
 
-  /** Zeigt den Kursverlauf eines Papiers im Reiter (Drill-down). */
+  /** Zeigt den Kursverlauf eines Papiers (Drill-down): der Reiter Verteilung mit nur diesem Papier. */
   private void zeigeKursverlauf(String isin)
   {
-    if (this.kursverlauf != null && this.kursverlauf.waehle(isin) && this.kursverlaufIndex >= 0)
-      this.folder.setSelection(this.kursverlaufIndex);
+    if (this.verteilung != null && this.verteilung.zeigeNur(isin) && this.verteilungIndex >= 0)
+      this.folder.setSelection(this.verteilungIndex);
   }
 
-  /** Fuellt die Auswahl des Kursverlaufs mit den Papieren des gewaehlten Depots; Einstandskurse stammen aus den gezeigten Positionen. */
-  private void aktualisiereKursverlauf(List<Position> gezeigt)
+  /** Zeichnet die Entwicklung des gewaehlten Depots neu (die gespeicherten Staende). */
+  private void aktualisiereEntwicklung()
   {
-    if (this.kursverlauf == null || this.aktDepot == null)
+    if (this.entwicklung == null)
       return;
-    List<KursverlaufTab.Auswahl> auswahl = new ArrayList<KursverlaufTab.Auswahl>();
-    try
-    {
-      Map<String, Position> nachIsin = new HashMap<String, Position>();
-      for (Position p : gezeigt)
-        nachIsin.put(p.getIsin(), p);
-      for (Papier p : this.speicher.papiere(this.aktDepot.getId()))
-      {
-        Position pos = nachIsin.get(p.getIsin());
-        auswahl.add(new KursverlaufTab.Auswahl(p.getIsin(), p.getName(), p.isAnleihe(),
-            pos != null ? pos.getEinstandskurs() : null, pos != null ? pos.getEinstandEinheit() : null));
-      }
-    }
-    catch (Exception e)
-    {
-      Logger.warn("hibiscus.depot: unable to read securities for chart: " + e.getMessage());
-    }
-    this.kursverlauf.setzePapiere(auswahl);
+    List<Depot> l = new ArrayList<Depot>();
+    if (this.aktDepot != null)
+      l.add(this.aktDepot);
+    this.entwicklung.setze(l, false);
   }
 
   /**
@@ -588,14 +546,13 @@ public class DepotView extends AbstractView
       this.table.removeAll();
       setSumme("");
       setGewinnText("");
-      this.torte.setze(new ArrayList<Position>());
-      this.balken.setze(new ArrayList<Position>());
+      this.verteilung.setze(new ArrayList<Position>());
       if (this.aktDepot == null)
         return;
       List<StandInfo> list = this.speicher.staende(this.aktDepot.getId());
       for (StandInfo s : list)
         this.staende.addItem(s);
-      aktualisiereKursverlauf(new ArrayList<Position>());
+      aktualisiereEntwicklung();
       if (list.size() == 0)
       {
         setStatus("Noch kein Stand gespeichert. Mit \"Abrufen und speichern\" holst du den ersten.");
@@ -634,9 +591,7 @@ public class DepotView extends AbstractView
         this.table.addItem(p);
       zeigeSumme(stand.getSumme(), stand.getWaehrung(), list);
       zeigeGewinn(list);
-      this.torte.setze(list);
-      this.balken.setze(list);
-      aktualisiereKursverlauf(list);
+      this.verteilung.setze(list);
       Tabellen.spaltenAnpassen(this.folder);
       DateFormat df = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT, Application.getConfig().getLocale());
       int n = stand.getAnzahl();
@@ -1153,8 +1108,6 @@ public class DepotView extends AbstractView
               ladeGespeichert();
               if (kurse != null)
                 kurse.aktualisiere();
-              if (entwicklung != null)
-                entwicklung.aktualisiere();
               setStatus("Gespeichert: " + n + " Position(en), Kurs vorhanden bei " + (n - ergebnis.getAnzahlOhneKurs()) + " von " + n
                   + ", Einstandskurs bei " + Auswertung.mitEinstandskurs(list) + " von " + n + "."
                   + (saldoInfo != null ? " " + saldoInfo : ""));
@@ -1169,7 +1122,7 @@ public class DepotView extends AbstractView
               table.addItem(p);
             zeigeSumme(Auswertung.summe(list), Auswertung.waehrung(list), list);
             zeigeGewinn(list);
-            torte.setze(list);
+            verteilung.setze(list);
             Tabellen.spaltenAnpassen(folder);
             setStatus(n + " Position(en) erhalten, aber nicht gespeichert: " + speicherProblem);
           }

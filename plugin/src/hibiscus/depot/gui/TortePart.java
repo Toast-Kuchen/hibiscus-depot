@@ -30,14 +30,16 @@ import hibiscus.depot.model.Position;
  */
 public class TortePart implements Part
 {
-  private final static RGB[] FARBEN = {
-      new RGB(0x25, 0x7d, 0xe0), new RGB(0xf4, 0x72, 0x30), new RGB(0x00, 0xb8, 0x94), new RGB(0xf2, 0xa6, 0x00),
-      new RGB(0xee, 0x7f, 0xac), new RGB(0x00, 0x8a, 0x17), new RGB(0x6a, 0x4c, 0xe2), new RGB(0xec, 0x46, 0x47)};
+  /** Ab so vielen Scheiben werden die Reste zu "Weitere" zusammengefasst (die beiden Grautoene bleiben der Liste). */
+  private final static int MAX_SCHEIBEN = Diagramme.anzahlFarben() - 2;
   private final static RGB WEITERE = new RGB(0x87, 0x87, 0x87);
 
   private Canvas canvas = null;
   private final List<Scheibe> scheiben = new ArrayList<Scheibe>();
   private String waehrung = "";
+  private boolean legende = true;
+  private int mindesthoehe = 220;
+  private int festeHoehe = 0;
 
   private static class Scheibe
   {
@@ -58,7 +60,12 @@ public class TortePart implements Part
   {
     this.canvas = new Canvas(parent, SWT.DOUBLE_BUFFERED);
     GridData gd = new GridData(GridData.FILL_BOTH);
-    gd.minimumHeight = 220;
+    gd.minimumHeight = this.mindesthoehe;
+    if (this.festeHoehe > 0)
+    {
+      gd = new GridData(SWT.FILL, SWT.TOP, true, false);
+      gd.heightHint = this.festeHoehe;
+    }
     this.canvas.setLayoutData(gd);
     this.canvas.addPaintListener(new PaintListener()
     {
@@ -67,6 +74,32 @@ public class TortePart implements Part
         zeichne(e.gc);
       }
     });
+  }
+
+  /**
+   * @param legende false, wenn die Legende fehlen soll (die Torte steht dann mittig); sinnvoll, wenn daneben eine Liste
+   *          mit denselben Farben steht. Vor {@link #paint(Composite)} aufrufen.
+   */
+  public void setLegende(boolean legende)
+  {
+    this.legende = legende;
+  }
+
+  /**
+   * @param hoehe die Mindesthoehe in Pixeln. Vor {@link #paint(Composite)} aufrufen.
+   */
+  public void setMindesthoehe(int hoehe)
+  {
+    this.mindesthoehe = hoehe;
+  }
+
+  /**
+   * @param hoehe feste Hoehe in Pixeln (die Torte waechst dann nicht mit); 0 fuellt den verfuegbaren Platz. Vor
+   *          {@link #paint(Composite)} aufrufen.
+   */
+  public void setFesteHoehe(int hoehe)
+  {
+    this.festeHoehe = hoehe;
   }
 
   /**
@@ -96,7 +129,7 @@ public class TortePart implements Part
     BigDecimal rest = BigDecimal.ZERO;
     for (int i = 0; i < alle.size(); ++i)
     {
-      if (i < FARBEN.length)
+      if (i < MAX_SCHEIBEN)
         this.scheiben.add(alle.get(i));
       else
         rest = rest.add(alle.get(i).wert);
@@ -125,17 +158,25 @@ public class TortePart implements Part
     }
 
     int rand = 12;
-    int d = Math.min(size.y - 2 * rand, Math.max(60, size.x / 2 - 2 * rand));
+    int d = this.legende ? Math.min(size.y - 2 * rand, Math.max(60, size.x / 2 - 2 * rand)) : Math.min(size.y, size.x) - 2 * rand;
     if (d < 40)
       d = 40;
-    int x0 = rand;
-    int y0 = rand;
+    int x0 = this.legende ? rand : Math.max(rand, (size.x - d) / 2);
+    int y0 = this.legende ? rand : Math.max(rand, (size.y - d) / 2);
 
     Color[] farben = new Color[this.scheiben.size()];
     try
     {
       for (int i = 0; i < farben.length; ++i)
-        farben[i] = new Color(gc.getDevice(), i < FARBEN.length && !"Weitere".equals(this.scheiben.get(i).name) ? FARBEN[i] : WEITERE);
+      {
+        if (i < MAX_SCHEIBEN && !"Weitere".equals(this.scheiben.get(i).name))
+        {
+          int[] f = Diagramme.farbe(i);
+          farben[i] = new Color(gc.getDevice(), f[0], f[1], f[2]);
+        }
+        else
+          farben[i] = new Color(gc.getDevice(), WEITERE);
+      }
 
       double kumuliert = 0d;
       double gesamt = summe.doubleValue();
@@ -168,6 +209,8 @@ public class TortePart implements Part
       wf.setMinimumFractionDigits(2);
       wf.setMaximumFractionDigits(2);
 
+      if (!this.legende)
+        return;
       int lx = x0 + d + 2 * rand;
       int zeile = gc.getFontMetrics().getHeight() + 8;
       int ly = Math.max(rand, y0 + d / 2 - (this.scheiben.size() * zeile) / 2);

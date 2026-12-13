@@ -33,9 +33,9 @@ import hibiscus.depot.model.Uebersicht;
 import hibiscus.depot.store.DepotSpeicher;
 
 /**
- * Die Seite "Alle Depots": Gesamtwert aller Depots, eine Zeile je Depot, die Papiere aller Depots zusammengefasst,
- * die Verteilung nach Papier und nach Depot, die Entwicklung, der Kursverlauf und die Balken. Es zaehlt von jedem Depot
- * der neueste gespeicherte Abruf; ein Depot ohne Stand oder in fremder Waehrung steht mit Hinweis da und zaehlt nicht mit.
+ * Die Seite "Alle Depots": Gesamtwert aller Depots, drei Reiter: Depots (eine Zeile je Depot und darunter die Entwicklung jedes
+ * Depots), Papiere (die Papiere aller Depots zusammengefasst) und Verteilung (Torte, Papierliste und Kursverlauf). Es zaehlt von
+ * jedem Depot der neueste gespeicherte Abruf; ein Depot ohne Stand oder in fremder Waehrung steht mit Hinweis da und zaehlt nicht mit.
  */
 public class UebersichtPanel
 {
@@ -49,13 +49,10 @@ public class UebersichtPanel
   private final TabFolder folder;
   private final TablePart depotTabelle;
   private final TablePart papierTabelle;
-  private final TortePart torteWert;
-  private final TortePart torteDepot;
-  private final EntwicklungTab entwicklung;
-  private final KursverlaufTab kursverlauf;
-  private final BalkenTab balken;
+  private final VerteilungTab verteilung;
+  private final EntwicklungListe entwicklung;
   private final Map<Integer, Runnable> hooks = new HashMap<Integer, Runnable>();
-  private int kursverlaufIndex = -1;
+  private int verteilungIndex = -1;
 
   /**
    * @param parent das Element, in das die Seite kommt (Gittermuster mit einer Spalte).
@@ -137,8 +134,9 @@ public class UebersichtPanel
     this.depotTabelle.addColumn("Anteil", "anteil", new DepotView.AnteilFormatter());
     this.depotTabelle.addColumn("Positionen", "anzahl");
     this.depotTabelle.addColumn("Hinweis", "hinweis");
-    tabDepots.addText("Doppelklick auf eine Zeile \u00f6ffnet das Depot.", true);
-    tabDepots.addPart(this.depotTabelle);
+    this.entwicklung = new EntwicklungListe(speicher);
+    tabDepots.addText("Doppelklick auf eine Zeile \u00f6ffnet das Depot. Darunter steht die Entwicklung jedes Depots (die gespeicherten St\u00e4nde).", true);
+    tabDepots.addPart(new Geteilt(true, this.depotTabelle, this.entwicklung, 32, 68));
 
     TabGroup tabPapiere = new TabGroup(this.folder, "Papiere", true);
     this.papierTabelle = new TablePart(new ArrayList<Position>(), new Action()
@@ -164,56 +162,16 @@ public class UebersichtPanel
     tabPapiere.addText("Papiere, die in mehreren Depots liegen, stehen einmal mit der Summe. Doppelklick zeigt den Kursverlauf des Papiers.", true);
     tabPapiere.addPart(this.papierTabelle);
 
-    TabGroup tabTorte = new TabGroup(this.folder, "Verteilung", true);
-    this.torteWert = new TortePart();
-    tabTorte.addPart(this.torteWert);
-
-    TabGroup tabNachDepot = new TabGroup(this.folder, "Nach Depot", true);
-    this.torteDepot = new TortePart();
-    tabNachDepot.addPart(this.torteDepot);
-
-    this.entwicklung = new EntwicklungTab(this.folder, speicher, new java.util.function.Supplier<List<Depot>>()
-    {
-      public List<Depot> get()
-      {
-        try
-        {
-          return UebersichtPanel.this.speicher.depots();
-        }
-        catch (Exception e)
-        {
-          Logger.error("hibiscus.depot: unable to read depots", e);
-          return new ArrayList<Depot>();
-        }
-      }
-    });
-    final EntwicklungTab ent = this.entwicklung;
-    this.hooks.put(this.folder.getItemCount() - 1, new Runnable()
+    TabGroup tabVerteilung = new TabGroup(this.folder, "Verteilung", true);
+    this.verteilung = new VerteilungTab(speicher);
+    tabVerteilung.addPart(this.verteilung);
+    this.verteilungIndex = this.folder.getItemCount() - 1;
+    final VerteilungTab vt = this.verteilung;
+    this.hooks.put(this.verteilungIndex, new Runnable()
     {
       public void run()
       {
-        ent.aktualisiere();
-      }
-    });
-
-    this.kursverlauf = new KursverlaufTab(this.folder, speicher);
-    this.kursverlaufIndex = this.folder.getItemCount() - 1;
-    final KursverlaufTab kv = this.kursverlauf;
-    this.hooks.put(this.kursverlaufIndex, new Runnable()
-    {
-      public void run()
-      {
-        kv.aktualisiere();
-      }
-    });
-
-    this.balken = new BalkenTab(this.folder);
-    final BalkenTab bt = this.balken;
-    this.hooks.put(this.folder.getItemCount() - 1, new Runnable()
-    {
-      public void run()
-      {
-        bt.aktualisiere();
+        vt.neuZeichnen();
       }
     });
   }
@@ -225,13 +183,13 @@ public class UebersichtPanel
   }
 
   /**
-   * Zeigt den Kursverlauf eines Papiers (Drill-down).
+   * Zeigt den Kursverlauf eines Papiers (Drill-down): der Reiter Verteilung mit nur diesem Papier.
    * @param isin die ISIN.
    */
   public void zeigeKursverlauf(String isin)
   {
-    if (this.kursverlauf.waehle(isin) && this.kursverlaufIndex >= 0)
-      this.folder.setSelection(this.kursverlaufIndex);
+    if (this.verteilung.zeigeNur(isin) && this.verteilungIndex >= 0)
+      this.folder.setSelection(this.verteilungIndex);
   }
 
   /**
@@ -294,18 +252,15 @@ public class UebersichtPanel
     this.papierTabelle.removeAll();
     for (Position p : u.getPapiere())
       this.papierTabelle.addItem(p);
-    this.torteWert.setze(u.getPapiere());
-    this.torteDepot.setze(u.getProDepot());
-    this.balken.setze(u.getPapiere());
-
-    List<KursverlaufTab.Auswahl> auswahl = new ArrayList<KursverlaufTab.Auswahl>();
-    for (Position p : u.getPapiere())
+    this.verteilung.setze(u.getPapiere());
+    try
     {
-      boolean anleihe = "Nennwert".equals(p.getBestandsart()) || "%".equals(p.getKursEinheit());
-      auswahl.add(new KursverlaufTab.Auswahl(p.getIsin(), p.getName(), anleihe, null, null));
+      this.entwicklung.setze(this.speicher.depots(), true);
     }
-    this.kursverlauf.setzePapiere(auswahl);
-    this.entwicklung.aktualisiere();
+    catch (Exception e)
+    {
+      Logger.error("hibiscus.depot: unable to read depots", e);
+    }
     Tabellen.spaltenAnpassen(this.folder);
   }
 }

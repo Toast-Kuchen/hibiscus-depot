@@ -18,6 +18,9 @@ import org.eclipse.swt.widgets.TableColumn;
  */
 public class Tabellen
 {
+  /** Schluessel fuer {@link Control#setData(String, Object)}: Tabellen mit diesem Wert behalten ihre Spaltenbreiten. */
+  public final static String FEST = "hibiscus.depot.spaltenfest";
+
   /**
    * Passt die Spalten aller Tabellen unterhalb des Elements an den Inhalt an. Muss im Oberflaechen-Thread laufen.
    * @param wurzel ein Element, z.B. die Karteikarten; null und freigegebene Elemente werden ignoriert.
@@ -29,6 +32,8 @@ public class Tabellen
     if (wurzel instanceof Table)
     {
       Table t = (Table) wurzel;
+      if (Boolean.TRUE.equals(t.getData(FEST)))
+        return;
       t.setRedraw(false);
       try
       {

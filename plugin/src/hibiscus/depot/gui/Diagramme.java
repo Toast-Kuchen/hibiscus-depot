@@ -11,8 +11,6 @@ import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Label;
 
 import de.willuhn.jameica.gui.Part;
-import de.willuhn.jameica.hbci.gui.chart.BarChart;
-import de.willuhn.jameica.hbci.gui.chart.ChartData;
 import de.willuhn.jameica.hbci.gui.chart.LineChart;
 import de.willuhn.jameica.hbci.gui.chart.LineChartData;
 import de.willuhn.jameica.hbci.gui.chart.LineStyle;
@@ -29,7 +27,14 @@ public class Diagramme
   /** Die Linienfarben der Reihe nach, damit mehrere Linien unterscheidbar bleiben. */
   private final static int[][] FARBEN = {
       {0x25, 0x7d, 0xe0}, {0xf4, 0x72, 0x30}, {0x00, 0xb8, 0x94}, {0xf2, 0xa6, 0x00}, {0xee, 0x7f, 0xac}, {0x00, 0x8a, 0x17},
-      {0x6a, 0x4c, 0xe2}, {0xec, 0x46, 0x47}, {0x7f, 0x3c, 0x00}, {0x00, 0x7a, 0x9a}, {0x80, 0x80, 0x80}, {0x40, 0x40, 0x40}};
+      {0x6a, 0x4c, 0xe2}, {0xec, 0x46, 0x47}, {0x7f, 0x3c, 0x00}, {0x00, 0x7a, 0x9a}, {0xa4, 0xc6, 0x39}, {0xc2, 0x18, 0x5b},
+      {0x3f, 0x51, 0xb5}, {0xb0, 0x9c, 0x00}, {0x80, 0x80, 0x80}, {0x40, 0x40, 0x40}};
+
+  /** @return wie viele verschiedene Farben es gibt, danach beginnt es von vorn. */
+  public static int anzahlFarben()
+  {
+    return FARBEN.length;
+  }
 
   /**
    * @param i die laufende Nummer der Linie.
@@ -106,37 +111,6 @@ public class Diagramme
   }
 
   /**
-   * Die Balken fuer {@link BalkenDiagramm}: je Punkt ein Balken mit dem Namen als Beschriftung.
-   * @param punkte die Punkte (Name und Wert).
-   * @return die Balken.
-   */
-  public static ChartData balken(final List<Punkt> punkte)
-  {
-    return new ChartData()
-    {
-      public List getData() throws RemoteException
-      {
-        return punkte;
-      }
-
-      public String getLabel() throws RemoteException
-      {
-        return "";
-      }
-
-      public String getDataAttribute() throws RemoteException
-      {
-        return "wert";
-      }
-
-      public String getLabelAttribute() throws RemoteException
-      {
-        return "name";
-      }
-    };
-  }
-
-  /**
    * Ein Liniendiagramm mit Datum auf der waagerechten Achse. Doppelklick auf einen Legendeneintrag blendet die Linie
    * aus oder ein, das Menue der Legende hat "alle anzeigen" und "alle ausblenden" (beides kommt von Hibiscus).
    */
@@ -145,6 +119,16 @@ public class Diagramme
     private Composite comp = null;
     private LineChart chart = null;
     private String titel = "";
+    private int hoehe = 0;
+
+    /**
+     * @param hoehe feste Hoehe in Pixeln (dann waechst das Diagramm nicht mit); 0 fuellt den verfuegbaren Platz. Vor
+     *          {@link #paint(Composite)} aufrufen.
+     */
+    public void setHoehe(int hoehe)
+    {
+      this.hoehe = hoehe;
+    }
 
     /**
      * @see de.willuhn.jameica.gui.Part#paint(org.eclipse.swt.widgets.Composite)
@@ -152,6 +136,12 @@ public class Diagramme
     public void paint(Composite parent) throws RemoteException
     {
       this.comp = huelle(parent);
+      if (this.hoehe > 0)
+      {
+        GridData gd = new GridData(SWT.FILL, SWT.TOP, true, false);
+        gd.heightHint = this.hoehe;
+        this.comp.setLayoutData(gd);
+      }
       try
       {
         this.chart = new LineChart();
@@ -194,61 +184,7 @@ public class Diagramme
     }
   }
 
-  /**
-   * Ein Balkendiagramm; je Balken eine Beschriftung.
-   */
-  public static class BalkenDiagramm implements Part
-  {
-    private Composite comp = null;
-    private BarChart chart = null;
-    private String titel = "";
-
-    /**
-     * @see de.willuhn.jameica.gui.Part#paint(org.eclipse.swt.widgets.Composite)
-     */
-    public void paint(Composite parent) throws RemoteException
-    {
-      this.comp = huelle(parent);
-      try
-      {
-        this.chart = new BarChart();
-        this.chart.setTitle(this.titel);
-        this.chart.paint(this.comp);
-      }
-      catch (Throwable t)
-      {
-        Logger.error("hibiscus.depot: unable to create bar chart", t);
-        this.chart = null;
-        hinweis(this.comp, t);
-      }
-    }
-
-    /**
-     * Zeigt die Balken. Muss im Oberflaechen-Thread laufen.
-     * @param titel der Titel des Diagramms.
-     * @param punkte die Balken (Name und Wert); Werte unter 0,01 zeichnet Hibiscus nicht.
-     */
-    public void setze(String titel, List<Punkt> punkte)
-    {
-      this.titel = titel != null ? titel : "";
-      if (this.chart == null || this.comp == null || this.comp.isDisposed())
-        return;
-      try
-      {
-        this.chart.removeAllData();
-        this.chart.addData(balken(punkte));
-        this.chart.setTitle(this.titel);
-        this.chart.redraw();
-        this.comp.layout(true, true);
-      }
-      catch (Throwable t)
-      {
-        Logger.error("hibiscus.depot: unable to draw bar chart", t);
-      }
-    }
-  }
-
-  private static Composite huelle(Composite parent)
+  static Composite huelle(Composite parent)
   {
     Composite comp = new Composite(parent, SWT.NONE);
     comp.setLayoutData(new GridData(GridData.FILL_BOTH));
