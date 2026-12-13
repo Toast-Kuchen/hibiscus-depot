@@ -57,7 +57,7 @@ Diese Adressen funktionieren erst, wenn in den Repo-Einstellungen unter *Pages* 
 
 ## Updates
 
-Wie bei hibiscus-auswertung: Jede Änderung auf `main` baut automatisch eine neue Version (`<Version>.<laufende Nummer>`) und veröffentlicht sie über GitHub Pages. Unsignierte Plugins installiert Jameica nach Rückfrage; für vollautomatische Updates kann das Plugin signiert werden (`tools/create-signing-key.sh`, Secret `PLUGIN_SIGNING_KEY`, Zertifikat in `signing/certificate.pem`). Einzelheiten stehen in der README von hibiscus-auswertung.
+Wie bei hibiscus-auswertung: Jede Änderung auf `main` baut automatisch eine neue Version (`<Version>.<laufende Nummer>`) und veröffentlicht sie über GitHub Pages. Unsignierte Plugins installiert Jameica nach Rückfrage; für vollautomatische und gegen Fälschung geschützte Updates kann das Plugin signiert werden (`tools/create-signing-key.sh`, Secret `PLUGIN_SIGNING_KEY`, Zertifikat in `signing/certificate.pem`; ein Schlüssel für beide Plugins). Einzelheiten: [docs/SIGNIEREN.md](docs/SIGNIEREN.md).
 
 ## Entwicklung
 
@@ -67,7 +67,7 @@ Aufbau:
 
 - `plugin/plugin.xml` Plugin-Beschreibung
 - `plugin/src/hibiscus/depot/` Java-Code (nur ASCII, Umlaute als `\uXXXX`), Pakete `model`, `store`, `kurse`, `io`, `gui`
-- `docs/` Konzept und Anleitung Interactive Brokers
+- `docs/` Konzept, Anleitung Interactive Brokers, signierte Updates
 - `test/` Tests der Umwandlungslogik, der Auswertung und des Speichers (H2 im Speicher) mit erfundenen Daten (`tools/run-tests.sh`, braucht `JAMEICA_SRC` und `HIBISCUS_SRC`)
 - `tools/` Build- und Hilfsskripte
 
