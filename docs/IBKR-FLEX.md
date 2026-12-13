@@ -1,6 +1,6 @@
 # Interactive Brokers: Flex Web Service
 
-Stand: 13.12.2026, gebaut in Version 0.14, Anleitung-Knopf seit 0.15. Das Plugin holt Nettovermögen und offene Positionen eines IBKR-Kontos über den Flex Web Service und speichert sie als Stände des Depots „Interactive Brokers“.
+Stand: 13.12.2026, gebaut in Version 0.14, Anleitung-Knopf seit 0.15, Reiter wie bei den anderen Depots seit 0.16 (Zugangsdaten und Anleitung liegen im Reiter „Zugang“). Das Plugin holt Nettovermögen und offene Positionen eines IBKR-Kontos über den Flex Web Service und speichert sie als Stände des Depots „Interactive Brokers“.
 
 ## Warum Flex
 
@@ -34,7 +34,7 @@ Einstellungen → **Flex Web Service**: Dienst aktivieren, **neues Token** erzeu
 
 ### 3. Im Plugin eintragen
 
-Hibiscus → Depot → Ansicht „Interactive Brokers“ (oder Doppelklick auf die Zeile in „Alle Depots“). Token und Query-ID eintragen, **Zugangsdaten speichern**, dann **Abrufen und speichern**. Solange nichts eingerichtet ist, steht oben eine kurze Anleitung; danach ist sie mit dem Knopf **Anleitung** jederzeit ein- und ausblendbar.
+Hibiscus → Depot → Ansicht „Interactive Brokers“ (oder Doppelklick auf die Zeile in „Alle Depots“). Im Reiter **Zugang** Token und Query-ID eintragen, **Zugangsdaten speichern**, dann **Abrufen und speichern** (der Knopf steht auch oben auf jeder Seite des Depots). Solange nichts eingerichtet ist, öffnet sich der Reiter Zugang mit einer kurzen Anleitung; danach ist sie mit dem Knopf **Anleitung** jederzeit ein- und ausblendbar.
 
 Das Plugin legt das Depot „Interactive Brokers“ beim ersten Start selbst an. Ein Konto in Hibiscus braucht es nicht.
 
@@ -50,7 +50,7 @@ Das Plugin legt das Depot „Interactive Brokers“ beim ersten Start selbst an.
 
 Token und Query-ID liegen **verschlüsselt im Wallet von Jameica** auf diesem Rechner (Datei im Konfigurationsordner von Jameica). Sie stehen in keiner Datei des Plugins und des Projekts, werden nicht angezeigt und nicht protokolliert; das Token zeigt nur einmal IBKR selbst. Die Adresse der Anfrage enthält das Token. Deshalb kommt sie in keine Meldung und keinen Log-Eintrag; Fehler werden in eigene Sätze übersetzt. Das Plugin fragt nur dann bei IBKR an, wenn du **Abrufen und speichern** drückst, und nur bei `ndcdyn.interactivebrokers.com` (eine Weiterleitung wird nur innerhalb von interactivebrokers.com befolgt).
 
-Zugangsdaten löschen: Knopf „Zugangsdaten löschen“ auf der Seite. Gespeicherte Stände bleiben.
+Zugangsdaten löschen: Knopf „Zugangsdaten löschen“ im Reiter Zugang. Gespeicherte Stände bleiben.
 
 ## Fehlermeldungen
 

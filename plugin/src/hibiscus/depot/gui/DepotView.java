@@ -16,6 +16,7 @@ import org.eclipse.swt.SWT;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
 import org.eclipse.swt.widgets.Composite;
+import org.eclipse.swt.widgets.Control;
 import org.eclipse.swt.widgets.Event;
 import org.eclipse.swt.widgets.Label;
 import org.eclipse.swt.widgets.Listener;
@@ -58,6 +59,7 @@ import de.willuhn.util.ApplicationException;
 import de.willuhn.util.ProgressMonitor;
 import hibiscus.depot.io.DepotAbrufListener;
 import hibiscus.depot.io.DepotSyncJob;
+import hibiscus.depot.io.FlexLeser;
 import hibiscus.depot.io.ProbeErgebnis;
 import hibiscus.depot.io.UpdDiagnose;
 import hibiscus.depot.model.Auswertung;
@@ -85,6 +87,9 @@ public class DepotView extends AbstractView
   private UebersichtPanel uebersicht = null;
   private PlatzhalterPanel platzhalter = null;
   private FlexPanel flex = null;
+  /** true, solange die Depotseite fuer das Depot bei Interactive Brokers aufgebaut ist (andere Reiter als beim Bankabruf). */
+  private boolean seiteFlex = false;
+  private int zugangIndex = -1;
   private EntwicklungListe entwicklung = null;
   private VerteilungTab verteilung = null;
   private int verteilungIndex = -1;
@@ -170,7 +175,33 @@ public class DepotView extends AbstractView
       }
     });
 
-    this.flex = new FlexPanel(getParent(), this.speicherFehler == null ? this.speicher : null);
+    this.flex = new FlexPanel(this.speicherFehler == null ? this.speicher : null, new FlexPanel.Anzeige()
+    {
+      public void status(String text)
+      {
+        if (!closed && seiteFlex)
+          setStatus(text);
+      }
+
+      public void laeuft(boolean an)
+      {
+        try
+        {
+          if (!closed && seiteFlex && probe != null)
+            probe.setEnabled(!an && speicherFehler == null);
+        }
+        catch (Throwable ignore)
+        {
+          // Seite ist schon weg.
+        }
+      }
+
+      public void neuLaden()
+      {
+        if (!closed && seiteFlex && aktDepot != null && aktDepot.isFlex())
+          ladeGespeichert();
+      }
+    });
 
     this.panelDepot = new Composite(getParent(), SWT.NONE);
     GridLayout gl = new GridLayout(1, false);
@@ -179,13 +210,41 @@ public class DepotView extends AbstractView
     this.panelDepot.setLayout(gl);
     this.panelDepot.setLayoutData(new GridData(GridData.FILL_BOTH));
 
+    baueDepotSeite(false);
+
+    waehleDepot(ALLE);
+  }
+
+  /**
+   * Baut den Inhalt der Depotseite auf und ersetzt dabei den bisherigen. Die Seite hat je nach Depot andere Reiter: beim
+   * Bankabruf Positionen, Verteilung, Gespeicherte Staende, Nachtrag, Kurse und Import; bei Interactive Brokers Positionen,
+   * Verteilung, Gespeicherte Staende und Zugang.
+   * @param flexSeite true fuer das Depot bei Interactive Brokers.
+   */
+  private void baueDepotSeite(boolean flexSeite)
+  {
+    for (Control c : this.panelDepot.getChildren())
+      c.dispose();
+    this.hooks.clear();
+    this.nachtrag = null;
+    this.kurse = null;
+    this.depotnummer = null;
+    this.unterkonto = null;
+    this.saldoBox = null;
+    this.diagnose = null;
+    this.zugangIndex = -1;
+    this.seiteFlex = flexSeite;
+
     Container top = new SimpleContainer(this.panelDepot);
     ButtonArea buttons = new ButtonArea();
     this.probe = new Button("Abrufen und speichern", new Action()
     {
       public void handleAction(Object context) throws ApplicationException
       {
-        startAbruf();
+        if (seiteFlex)
+          flex.abrufen(null, null);
+        else
+          startAbruf();
       }
     }, null, true, "view-refresh.png");
     buttons.addButton(this.probe);
@@ -215,7 +274,7 @@ public class DepotView extends AbstractView
     });
 
     TabGroup tabPositionen = new TabGroup(folder, "Positionen", true);
-    this.table = new TablePart(new ArrayList<Position>(), new Action()
+    this.table = new TablePart(new ArrayList<Position>(), flexSeite ? null : new Action()
     {
       public void handleAction(Object context) throws ApplicationException
       {
@@ -224,28 +283,43 @@ public class DepotView extends AbstractView
       }
     });
     this.table.setSummary(false);
-    this.table.addColumn("ISIN", "isin");
-    this.table.addColumn("WKN", "wkn");
-    this.table.addColumn("Bezeichnung", "name");
-    this.table.addColumn("Bestand", "stueck", new ZahlFormatter(4));
-    this.table.addColumn("Art", "bestandsart");
-    this.table.addColumn("Kurs", "kurs", new ZahlFormatter(4));
-    this.table.addColumn("Einheit", "kursEinheit");
-    this.table.addColumn("Kurswert", "wert", new ZahlFormatter(2));
-    this.table.addColumn("W\u00e4hrung", "wertWaehrung");
-    this.table.addColumn("Einstandskurs", "einstandskurs", new ZahlFormatter(4));
-    this.table.addColumn("Einst.-Einheit", "einstandEinheit");
-    this.table.addColumn("Einstandswert", "einstandswert", new ZahlFormatter(2));
-    this.table.addColumn("Gewinn/Verlust", "gewinn", new ZahlFormatter(2));
-    this.table.addColumn("G/V in %", "gewinnProzent", new ProzentFormatter());
-    this.table.addColumn("Anteil", "anteil", new AnteilFormatter());
-    this.table.addColumn("Kurszeit", "kursZeit", new DatumFormatter());
-    this.table.addColumn("Kursart", "kursArt");
-    tabPositionen.addText("Doppelklick auf eine Position zeigt ihren Kursverlauf.", true);
+    if (flexSeite)
+    {
+      // Interactive Brokers: Kurse in der Handelswaehrung, Werte in Euro umgerechnet; Einstandskurse kennt der Bericht nicht.
+      this.table.addColumn("Bezeichnung", "name");
+      this.table.addColumn("Bestand", "stueck", new ZahlFormatter(4));
+      this.table.addColumn("Kurs", "kurs", new ZahlFormatter(4));
+      this.table.addColumn("Kurs in", "kursEinheit");
+      this.table.addColumn("Kurswert (Euro)", "wert", new ZahlFormatter(2));
+      this.table.addColumn("Anteil", "anteil", new AnteilFormatter());
+      this.table.addColumn("Hinweis", "kursArt");
+      tabPositionen.addText("Die Werte in Fremdw\u00e4hrung hat IBKR zum Berichtstag in Euro umgerechnet. Verkaufte Optionen (Short-Positionen) haben einen negativen Wert.", true);
+    }
+    else
+    {
+      this.table.addColumn("ISIN", "isin");
+      this.table.addColumn("WKN", "wkn");
+      this.table.addColumn("Bezeichnung", "name");
+      this.table.addColumn("Bestand", "stueck", new ZahlFormatter(4));
+      this.table.addColumn("Art", "bestandsart");
+      this.table.addColumn("Kurs", "kurs", new ZahlFormatter(4));
+      this.table.addColumn("Einheit", "kursEinheit");
+      this.table.addColumn("Kurswert", "wert", new ZahlFormatter(2));
+      this.table.addColumn("W\u00e4hrung", "wertWaehrung");
+      this.table.addColumn("Einstandskurs", "einstandskurs", new ZahlFormatter(4));
+      this.table.addColumn("Einst.-Einheit", "einstandEinheit");
+      this.table.addColumn("Einstandswert", "einstandswert", new ZahlFormatter(2));
+      this.table.addColumn("Gewinn/Verlust", "gewinn", new ZahlFormatter(2));
+      this.table.addColumn("G/V in %", "gewinnProzent", new ProzentFormatter());
+      this.table.addColumn("Anteil", "anteil", new AnteilFormatter());
+      this.table.addColumn("Kurszeit", "kursZeit", new DatumFormatter());
+      this.table.addColumn("Kursart", "kursArt");
+      tabPositionen.addText("Doppelklick auf eine Position zeigt ihren Kursverlauf.", true);
+    }
     tabPositionen.addPart(this.table);
 
     TabGroup tabVerteilung = new TabGroup(folder, "Verteilung", true);
-    this.verteilung = new VerteilungTab(this.speicher);
+    this.verteilung = new VerteilungTab(this.speicher, !flexSeite);
     tabVerteilung.addPart(this.verteilung);
     this.verteilungIndex = folder.getItemCount() - 1;
     this.hooks.put(this.verteilungIndex, new Runnable()
@@ -299,65 +373,73 @@ public class DepotView extends AbstractView
     tabStaende.addButtonArea(standButtons);
     tabStaende.addPart(new Geteilt(true, this.staende, this.entwicklung, 40, 60));
 
-    this.nachtrag = new NachtragTab(folder, this.speicher, new java.util.function.Supplier<Konto>()
+    if (flexSeite)
     {
-      public Konto get()
-      {
-        return aktKonto;
-      }
-    }, new Runnable()
+      TabGroup tabZugang = new TabGroup(folder, "Zugang", true);
+      tabZugang.addPart(this.flex);
+      this.zugangIndex = folder.getItemCount() - 1;
+    }
+    else
     {
-      public void run()
+      this.nachtrag = new NachtragTab(folder, this.speicher, new java.util.function.Supplier<Konto>()
       {
-        ladeGespeichert();
-      }
-    });
+        public Konto get()
+        {
+          return aktKonto;
+        }
+      }, new Runnable()
+      {
+        public void run()
+        {
+          ladeGespeichert();
+        }
+      });
 
-    this.kurse = new KurseTab(folder, this.speicher, new java.util.function.Supplier<Konto>()
-    {
-      public Konto get()
+      this.kurse = new KurseTab(folder, this.speicher, new java.util.function.Supplier<Konto>()
       {
-        return aktKonto;
-      }
-    }, new Runnable()
-    {
-      public void run()
+        public Konto get()
+        {
+          return aktKonto;
+        }
+      }, new Runnable()
       {
-        if (nachtrag != null)
-          nachtrag.aktualisiere();
-      }
-    });
+        public void run()
+        {
+          if (nachtrag != null)
+            nachtrag.aktualisiere();
+        }
+      });
 
-    TabGroup tabImport = new TabGroup(folder, "Import", true);
-    tabImport.addText("Die Angaben hier brauchst du nur, wenn die Bank das Depot unter anderen Angaben f\u00fchrt als das Hibiscus-Konto. "
-        + "Meist reicht es, sie leer zu lassen.", true);
-    this.depotnummer = new TextInput("");
-    tabImport.addLabelPair("Depotnummer (nur falls abweichend)", this.depotnummer);
-    this.unterkonto = new TextInput("");
-    tabImport.addLabelPair("Unterkonto (nur mit Depotnummer)", this.unterkonto);
-    this.saldoBox = new CheckboxInput(Einstellungen.saldoSetzen());
-    this.saldoBox.addListener(new Listener()
-    {
-      public void handleEvent(Event event)
+      TabGroup tabImport = new TabGroup(folder, "Import", true);
+      tabImport.addText("Die Angaben hier brauchst du nur, wenn die Bank das Depot unter anderen Angaben f\u00fchrt als das Hibiscus-Konto. "
+          + "Meist reicht es, sie leer zu lassen.", true);
+      this.depotnummer = new TextInput("");
+      tabImport.addLabelPair("Depotnummer (nur falls abweichend)", this.depotnummer);
+      this.unterkonto = new TextInput("");
+      tabImport.addLabelPair("Unterkonto (nur mit Depotnummer)", this.unterkonto);
+      this.saldoBox = new CheckboxInput(Einstellungen.saldoSetzen());
+      this.saldoBox.addListener(new Listener()
       {
-        Einstellungen.setSaldoSetzen(Boolean.TRUE.equals(saldoBox.getValue()));
-      }
-    });
-    tabImport.addLabelPair("Saldo des Kontos in Hibiscus nach dem Abruf auf den Depotwert setzen", this.saldoBox);
-    this.diagnose = new TextAreaInput("");
-    this.diagnose.setHeight(90);
-    tabImport.addLabelPair("Diagnose", this.diagnose);
-    ButtonArea importButtons = new ButtonArea();
-    importButtons.addButton(new Button("Diagnose", new Action()
-    {
-      public void handleAction(Object context) throws ApplicationException
+        public void handleEvent(Event event)
+        {
+          Einstellungen.setSaldoSetzen(Boolean.TRUE.equals(saldoBox.getValue()));
+        }
+      });
+      tabImport.addLabelPair("Saldo des Kontos in Hibiscus nach dem Abruf auf den Depotwert setzen", this.saldoBox);
+      this.diagnose = new TextAreaInput("");
+      this.diagnose.setHeight(90);
+      tabImport.addLabelPair("Diagnose", this.diagnose);
+      ButtonArea importButtons = new ButtonArea();
+      importButtons.addButton(new Button("Diagnose", new Action()
       {
-        zeigeDiagnose();
-      }
-    }, null, false, "dialog-information.png"));
-    tabImport.addButtonArea(importButtons);
-
-    waehleDepot(ALLE);
+        public void handleAction(Object context) throws ApplicationException
+        {
+          zeigeDiagnose();
+        }
+      }, null, false, "dialog-information.png"));
+      tabImport.addButtonArea(importButtons);
+    }
+    this.panelDepot.layout(true, true);
   }
 
   /**
@@ -509,6 +591,8 @@ public class DepotView extends AbstractView
       this.verteilung.zuruecksetzen();
     if (d.isFinTS())
     {
+      if (this.seiteFlex)
+        baueDepotSeite(false);
       this.aktKonto = findeKonto(d.getId());
       zeigePanel(this.panelDepot);
       if (this.probe != null)
@@ -527,11 +611,21 @@ public class DepotView extends AbstractView
     this.aktKonto = null;
     if (d.isFlex())
     {
-      zeigePanel(this.flex.getComposite());
       try
       {
+        if (!this.seiteFlex)
+          baueDepotSeite(true);
+        zeigePanel(this.panelDepot);
         this.flex.setze(d);
-        setStatus(d.getName() + ": Der Abruf geschieht nur, wenn du \u201eAbrufen und speichern\u201c dr\u00fcckst.");
+        if (this.probe != null)
+          this.probe.setEnabled(this.speicherFehler == null && !this.flex.laeuft());
+        ladeGespeichert();
+        if (this.folder != null && !this.folder.isDisposed())
+          this.folder.setSelection(this.flex.eingerichtet() || this.zugangIndex < 0 ? 0 : this.zugangIndex);
+        if (!this.flex.eingerichtet())
+          setStatus(d.getName() + ": Zuerst im Reiter Zugang Token und Query-ID eintragen (dort steht die Anleitung).");
+        else if (this.speicherFehler != null)
+          setStatus("Der Speicher ist nicht verf\u00fcgbar, Abrufe werden nicht gespeichert: " + this.speicherFehler);
       }
       catch (RuntimeException e)
       {
@@ -545,10 +639,10 @@ public class DepotView extends AbstractView
     setStatus(d.getName() + ": Der Import ist noch nicht eingebaut.");
   }
 
-  /** Zeigt eine der vier Seiten und blendet die anderen aus. */
+  /** Zeigt eine der drei Seiten und blendet die anderen aus. */
   private void zeigePanel(Composite sichtbar)
   {
-    Composite[] alle = new Composite[] {this.uebersicht.getComposite(), this.panelDepot, this.platzhalter.getComposite(), this.flex.getComposite()};
+    Composite[] alle = new Composite[] {this.uebersicht.getComposite(), this.panelDepot, this.platzhalter.getComposite()};
     for (Composite p : alle)
     {
       boolean s = p == sichtbar;
@@ -654,7 +748,10 @@ public class DepotView extends AbstractView
       for (Position p : list)
         this.table.addItem(p);
       zeigeSumme(stand.getSumme(), stand.getWaehrung(), list);
-      zeigeGewinn(list);
+      if (this.seiteFlex)
+        setGewinnText("");
+      else
+        zeigeGewinn(list);
       this.verteilung.setze(list);
       Tabellen.spaltenAnpassen(this.folder);
       DateFormat df = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT, Application.getConfig().getLocale());
@@ -663,6 +760,20 @@ public class DepotView extends AbstractView
       if (DepotSpeicher.QUELLE_HAND.equals(stand.getQuelle()))
         text = "Stand von Hand zum " + new TagTextFormatter().format(stand.getTag()) + " (eingetragen am " + df.format(stand.getAbgerufen())
             + "): nur die Summe, keine Positionen.";
+      else if (this.seiteFlex)
+      {
+        int rest = 0;
+        for (Position p : list)
+        {
+          if (FlexLeser.REST_NAME.equals(p.getName()))
+            rest++;
+        }
+        int echt = list.size() - rest;
+        text = "Stand zum " + new TagTextFormatter().format(stand.getTag()) + ", abgerufen am " + df.format(stand.getAbgerufen()) + ": " + echt
+            + (echt == 1 ? " Position" : " Positionen") + (rest > 0 ? " plus Restzeile" : "")
+            + (echt == 0 && rest == 0 ? " (nur das Nettoverm\u00f6gen ist gespeichert)" : "")
+            + ". Werte in Fremdw\u00e4hrung sind mit dem Kurs von IBKR zum Berichtstag in Euro umgerechnet.";
+      }
       else if (DepotSpeicher.QUELLE_NACHTRAG.equals(stand.getQuelle()))
         text = "Nachtrag zum " + new TagTextFormatter().format(stand.getTag()) + " (berechnet am " + df.format(stand.getAbgerufen()) + "): "
             + n + " Position(en), Kurs vorhanden bei " + (n - stand.getOhneKurs()) + " von " + n
@@ -804,7 +915,7 @@ public class DepotView extends AbstractView
   {
     if (this.gesamt == null || this.gesamt.isDisposed())
       return;
-    this.gesamt.setText("Gesamtwert:  " + (text == null || text.length() == 0 ? "noch kein Stand" : text));
+    this.gesamt.setText((this.seiteFlex ? "Nettoverm\u00f6gen:  " : "Gesamtwert:  ") + (text == null || text.length() == 0 ? "noch kein Stand" : text));
     this.gesamt.getParent().layout();
   }
 

@@ -93,6 +93,8 @@ public class VerteilungTab implements Part
   private final static String ART_GESAMT = "Wert\u00e4nderung einschlie\u00dflich K\u00e4ufe und Verk\u00e4ufe";
 
   private final DepotSpeicher speicher;
+  /** false: kein Kursverlauf einzelner Papiere (zum Beispiel bei Interactive Brokers, dort sind die Kurse in Dollar). */
+  private final boolean mitKursverlauf;
   private final TortePart torte = new TortePart();
   private final VerlaufDiagramm gesamtDiagramm = new VerlaufDiagramm(true, Zeitraum.JAHRESBEGINN);
   private final VerlaufDiagramm kursDiagramm = new VerlaufDiagramm(true, Zeitraum.JAHR);
@@ -119,7 +121,17 @@ public class VerteilungTab implements Part
    */
   public VerteilungTab(DepotSpeicher speicher)
   {
+    this(speicher, true);
+  }
+
+  /**
+   * @param speicher der Speicher, aus dem die gespeicherten Kurse kommen.
+   * @param mitKursverlauf true, wenn unten der Kursverlauf der Papiere stehen soll; false zeigt nur den Gesamtverlauf, die Torte und die Liste.
+   */
+  public VerteilungTab(DepotSpeicher speicher, boolean mitKursverlauf)
+  {
     this.speicher = speicher;
+    this.mitKursverlauf = mitKursverlauf;
   }
 
   /**
@@ -157,7 +169,7 @@ public class VerteilungTab implements Part
     this.torte.paint(tortenFeld);
 
     Composite liste = Diagramme.huelle(mitte);
-    this.tabelle = new Table(liste, SWT.CHECK | SWT.FULL_SELECTION | SWT.BORDER | SWT.V_SCROLL | SWT.SINGLE);
+    this.tabelle = new Table(liste, (this.mitKursverlauf ? SWT.CHECK : SWT.NONE) | SWT.FULL_SELECTION | SWT.BORDER | SWT.V_SCROLL | SWT.SINGLE);
     this.tabelle.setLayoutData(new GridData(GridData.FILL_BOTH));
     this.tabelle.setHeaderVisible(true);
     this.tabelle.setData(Tabellen.FEST, Boolean.TRUE);
@@ -218,6 +230,9 @@ public class VerteilungTab implements Part
     kl.marginHeight = 2;
     knoepfe.setLayout(kl);
     knoepfe.setLayoutData(new GridData(GridData.FILL_HORIZONTAL));
+    if (!this.mitKursverlauf)
+      ((GridData) knoepfe.getLayoutData()).exclude = true;
+    knoepfe.setVisible(this.mitKursverlauf);
     Button alle = new Button(knoepfe, SWT.PUSH);
     alle.setText("Alle");
     alle.addSelectionListener(new SelectionAdapter()
@@ -242,6 +257,11 @@ public class VerteilungTab implements Part
     mitte.setWeights(new int[] {34, 66});
 
     // ---- unten: Kursverlauf
+    if (!this.mitKursverlauf)
+    {
+      sash.setWeights(new int[] {45, 55});
+      return;
+    }
     this.kursDiagramm.paint(Diagramme.huelle(sash));
     this.kursDiagramm.setLieferant(new VerlaufDiagramm.Lieferant()
     {
@@ -343,18 +363,22 @@ public class VerteilungTab implements Part
    */
   public void neuZeichnen()
   {
-    try
+    if (this.mitKursverlauf)
     {
-      this.kurse = this.speicher.kurse().values();
-    }
-    catch (Exception e)
-    {
-      Logger.error("hibiscus.depot: unable to read prices for chart", e);
-      this.kurse = new ArrayList<Kurs>();
+      try
+      {
+        this.kurse = this.speicher.kurse().values();
+      }
+      catch (Exception e)
+      {
+        Logger.error("hibiscus.depot: unable to read prices for chart", e);
+        this.kurse = new ArrayList<Kurs>();
+      }
     }
     ladeGesamt();
     this.gesamtDiagramm.aktualisiere();
-    this.kursDiagramm.aktualisiere();
+    if (this.mitKursverlauf)
+      this.kursDiagramm.aktualisiere();
     markierungSetzen();
   }
 
@@ -396,7 +420,8 @@ public class VerteilungTab implements Part
   private void auswahlGeaendert()
   {
     markierungSetzen();
-    this.kursDiagramm.aktualisiere();
+    if (this.mitKursverlauf)
+      this.kursDiagramm.aktualisiere();
   }
 
   /** Markiert die Zeile des angeklickten Papiers und rueckt seine Scheibe heraus. */
