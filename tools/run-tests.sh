@@ -16,10 +16,17 @@ CP="$(find "$HIBISCUS_SRC/lib" -name 'hbci4j-core*.jar' | head -n 1)"
 H2="$(find "$JAMEICA_SRC/lib" -name 'h2-*.jar' | head -n 1)"
 [ -n "$H2" ] || { echo "h2-*.jar nicht gefunden"; exit 1; }
 
+# PDFBox (kommt in Hibiscus mit) fuer den PDF-Import der easybank-Kreditkarte
+PDFBOX="$(find "$HIBISCUS_SRC/lib" \( -name 'pdfbox*.jar' -o -name 'fontbox*.jar' -o -name 'commons-logging*.jar' \) | tr '\n' ':')"
+[ -n "$PDFBOX" ] || { echo "PDFBox in $HIBISCUS_SRC/lib nicht gefunden"; exit 1; }
+if ! find "$HIBISCUS_SRC/lib" -name 'commons-logging*.jar' | grep -q .; then
+  PDFBOX="$PDFBOX$(find "$JAMEICA_SRC/lib" -name 'commons-logging*.jar' | head -n 1 | tr '\n' ':')"
+fi
+
 OUT="$ROOT/build/test-classes"
 rm -rf "$OUT"; mkdir -p "$OUT"
 
-javac -nowarn -encoding ISO-8859-1 --release 11 -cp "$CP:$H2" -d "$OUT" \
+javac -nowarn -encoding ISO-8859-1 --release 11 -cp "$CP:$H2:$PDFBOX" -d "$OUT" \
   "$ROOT/plugin/src/hibiscus/depot/model/Position.java" \
   "$ROOT/plugin/src/hibiscus/depot/model/Anlageklasse.java" \
   "$ROOT/plugin/src/hibiscus/depot/model/Klassen.java" \
@@ -78,6 +85,22 @@ javac -nowarn -encoding ISO-8859-1 --release 11 -cp "$CP:$H2" -d "$OUT" \
   "$ROOT/test/hibiscus/depot/kurse/YahooQuelleTest.java" \
   "$ROOT/test/hibiscus/depot/kurse/KursAbrufTest.java" \
   "$ROOT/test/hibiscus/depot/store/DepotSpeicherTest.java" \
+  "$ROOT/plugin/src/hibiscus/depot/konto/Buchung.java" \
+  "$ROOT/plugin/src/hibiscus/depot/konto/Auszug.java" \
+  "$ROOT/plugin/src/hibiscus/depot/konto/Geld.java" \
+  "$ROOT/plugin/src/hibiscus/depot/konto/AuszugFehler.java" \
+  "$ROOT/plugin/src/hibiscus/depot/konto/AuszugParser.java" \
+  "$ROOT/plugin/src/hibiscus/depot/konto/AuszugKette.java" \
+  "$ROOT/plugin/src/hibiscus/depot/konto/PdfText.java" \
+  "$ROOT/plugin/src/hibiscus/depot/konto/AuszugDatei.java" \
+  "$ROOT/plugin/src/hibiscus/depot/konto/KontoInhalt.java" \
+  "$ROOT/plugin/src/hibiscus/depot/konto/KontoPruefung.java" \
+  "$ROOT/plugin/src/hibiscus/depot/konto/KontoSuche.java" \
+  "$ROOT/plugin/src/hibiscus/depot/konto/AuszugRegister.java" \
+  "$ROOT/plugin/src/hibiscus/depot/konto/Importplan.java" \
+  "$ROOT/test/hibiscus/depot/konto/ImportTest.java" \
+  "$ROOT/test/hibiscus/depot/konto/AuszugTest.java" \
+  "$ROOT/test/hibiscus/depot/konto/KontoTest.java" \
   "$ROOT/test/hibiscus/depot/gui/HilfeTest.java"
 
 java -cp "$OUT:$CP:$H2" hibiscus.depot.io.DepotListMapperTest
@@ -97,4 +120,7 @@ java -cp "$OUT:$CP:$H2" hibiscus.depot.io.TradeRepublicLeserTest
 java -cp "$OUT:$CP:$H2" hibiscus.depot.io.BitpandaLeserTest
 java -cp "$OUT:$CP:$H2" hibiscus.depot.model.CsvRechnerTest
 java -cp "$OUT:$CP:$H2" hibiscus.depot.model.KlassenTest
+java -cp "$OUT:$CP:$H2:$PDFBOX" hibiscus.depot.konto.AuszugTest
+java -cp "$OUT:$CP:$H2:$PDFBOX" hibiscus.depot.konto.KontoTest
+java -cp "$OUT:$CP:$H2:$PDFBOX" hibiscus.depot.konto.ImportTest
 java -cp "$OUT:$CP:$H2" hibiscus.depot.gui.HilfeTest "$ROOT/plugin/src/hibiscus/depot/gui"
