@@ -142,7 +142,7 @@ public class DepotView extends AbstractView
   public void bind() throws Exception
   {
     this.closed = false;
-    GUI.getView().setTitle("Depot");
+    GUI.getView().setTitle("Depot und Kontoimporte");
 
     this.speicher = new DepotSpeicher(new HibiscusSql());
     this.speicherFehler = null;
@@ -157,7 +157,7 @@ public class DepotView extends AbstractView
     }
 
     Container c = new SimpleContainer(getParent());
-    c.addHeadline("Depot");
+    c.addHeadline("Depot und Kontoimporte");
     c.addText("W\u00e4hle oben \"Wertpapiere aller Depots\" f\u00fcr die \u00dcbersicht oder ein einzelnes Depot. Das Cash der Depots steht unter \"Banken und Depot-Cash\". Bei einem Depot mit Bankzugang holt \"Abrufen und speichern\" den Bestand "
         + "\u00fcber Hibiscus (gleiche PIN- und TAN-Abfrage wie sonst) und speichert ihn als Stand in der Hibiscus-Datenbank. Es entstehen keine Ums\u00e4tze. "
         + "Ein zweiter Abruf am selben Tag ersetzt den Stand dieses Tages.", true);
