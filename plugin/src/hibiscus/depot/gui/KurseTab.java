@@ -111,12 +111,14 @@ public class KurseTab
 
     this.verkaufte = new CheckboxInput(false);
     tab.addLabelPair("Auch verkaufte Papiere holen (nur bis zum Verkaufstag)", this.verkaufte);
+    HilfeButton.setze(this.verkaufte.getControl(), "Holt auch f\u00fcr Papiere, die nicht mehr im Depot sind, die Kurse bis zum Verkaufstag.");
 
     this.status = new StatusInput("");
     tab.addLabelPair("Status", this.status);
 
     ButtonArea buttons = new ButtonArea();
-    this.test = new Button("Kurstest", new Action()
+    this.test = new HilfeButton("Kurstest",
+        "Pr\u00fcft f\u00fcr jedes Papier im Depot, ob Yahoo Finance es kennt und zeigt das Ergebnis in der Tabelle. Es werden noch keine Kurse gespeichert.", new Action()
     {
       public void handleAction(Object context) throws ApplicationException
       {
@@ -124,7 +126,9 @@ public class KurseTab
       }
     }, null, false, "view-refresh.png");
     buttons.addButton(this.test);
-    this.holen = new Button("Kurse holen", new Action()
+    this.holen = new HilfeButton("Kurse holen",
+        "Ruft die Tageskurse von Yahoo Finance ab, aktuell direkt von deren Webseite (keine offizielle Schnittstelle), und speichert sie. "
+            + "Kommt f\u00fcr ein Papier kein Kurs, musst du das Symbol selbst suchen und in der Tabelle eintragen.", new Action()
     {
       public void handleAction(Object context) throws ApplicationException
       {
@@ -132,7 +136,8 @@ public class KurseTab
       }
     }, null, true, "document-save.png");
     buttons.addButton(this.holen);
-    buttons.addButton(new Button("Papier l\u00f6schen ...", new Action()
+    buttons.addButton(new HilfeButton("Papier l\u00f6schen ...",
+        "L\u00f6scht das markierte Papier aus dem gew\u00e4hlten Depot, auch ein verkauftes, nach einer R\u00fcckfrage. Kurse, Symbole und Klassen bleiben.", new Action()
     {
       public void handleAction(Object context) throws ApplicationException
       {

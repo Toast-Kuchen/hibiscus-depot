@@ -297,7 +297,11 @@ public class DepotView extends AbstractView
 
     Container top = new SimpleContainer(this.panelDepot);
     ButtonArea buttons = new ButtonArea();
-    this.probe = new Button(csvSeite ? "CSV importieren ..." : "Abrufen und speichern", new Action()
+    this.probe = new HilfeButton(csvSeite ? "CSV importieren ..." : "Abrufen und speichern",
+        csvSeite ? CsvPanel.HILFE_IMPORT
+            : flexSeite ? "Holt den Bericht bei Interactive Brokers mit dem gespeicherten Token und der Query-ID und speichert den Stand."
+                : "Ruft das Depot \u00fcber die Hibiscus-Synchronisierung bei der Bank ab und speichert den Stand mit Positionen und Wert.",
+        new Action()
     {
       public void handleAction(Object context) throws ApplicationException
       {
@@ -310,7 +314,9 @@ public class DepotView extends AbstractView
       }
     }, null, true, csvSeite ? "document-open.png" : "view-refresh.png");
     buttons.addButton(this.probe);
-    buttons.addButton(new Button("Depot leeren ...", new Action()
+    buttons.addButton(new HilfeButton("Depot leeren ...",
+        "Entfernt alle gespeicherten St\u00e4nde, Positionen und importierten Zeilen dieses Depots, nach einer R\u00fcckfrage mit den genauen Zahlen. "
+            + "Das Depot bleibt in der Liste; Kurse, Symbole, Klassen und Zugangsdaten bleiben. Nicht r\u00fcckg\u00e4ngig zu machen.", new Action()
     {
       public void handleAction(Object context) throws ApplicationException
       {
@@ -407,7 +413,8 @@ public class DepotView extends AbstractView
       tabPositionen.addText("Doppelklick auf eine Position zeigt ihren Kursverlauf.", true);
     }
     ButtonArea positionButtons = new ButtonArea();
-    positionButtons.addButton(new Button("Papier l\u00f6schen ...", new Action()
+    positionButtons.addButton(new HilfeButton("Papier l\u00f6schen ...",
+        "L\u00f6scht das markierte Papier aus diesem Depot, nach einer R\u00fcckfrage mit den genauen Zahlen. Kurse, Symbole und Klassen bleiben.", new Action()
     {
       public void handleAction(Object context) throws ApplicationException
       {
@@ -465,14 +472,16 @@ public class DepotView extends AbstractView
     tabStaende.addLabelPair("Stand von Hand: Tag", this.handTag);
     tabStaende.addLabelPair("Stand von Hand: Summe in Euro", this.handSumme);
     ButtonArea standButtons = new ButtonArea();
-    standButtons.addButton(new Button("Stand von Hand eintragen", new Action()
+    standButtons.addButton(new HilfeButton("Stand von Hand eintragen",
+        "Speichert die Summe in Euro als Stand f\u00fcr den eingetragenen Tag, ohne Positionen. Ein echter Abruf am selben Tag geht vor.", new Action()
     {
       public void handleAction(Object context) throws ApplicationException
       {
         handEintragen();
       }
     }));
-    standButtons.addButton(new Button("Markierten Stand l\u00f6schen", new Action()
+    standButtons.addButton(new HilfeButton("Markierten Stand l\u00f6schen",
+        "L\u00f6scht den markierten Stand, wenn er ein Nachtrag oder von Hand eingetragen ist, nach einer R\u00fcckfrage. Ein echter Abruf bleibt immer.", new Action()
     {
       public void handleAction(Object context) throws ApplicationException
       {
@@ -584,7 +593,8 @@ public class DepotView extends AbstractView
       this.diagnose.setHeight(90);
       tabImport.addLabelPair("Diagnose", this.diagnose);
       ButtonArea importButtons = new ButtonArea();
-      importButtons.addButton(new Button("Diagnose", new Action()
+      importButtons.addButton(new HilfeButton("Diagnose",
+        "Zeigt im Feld dar\u00fcber die Kontenliste, die die Bank an Hibiscus gemeldet hat, n\u00fctzlich, wenn ein Abruf das Depot nicht findet.", new Action()
       {
         public void handleAction(Object context) throws ApplicationException
         {

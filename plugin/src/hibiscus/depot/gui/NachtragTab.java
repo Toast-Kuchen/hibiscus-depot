@@ -91,21 +91,24 @@ public class NachtragTab
     tab.addLabelPair("Status", this.status);
 
     ButtonArea buttons = new ButtonArea();
-    buttons.addButton(new Button("Ums\u00e4tze importieren ...", new Action()
+    buttons.addButton(new HilfeButton("Ums\u00e4tze importieren ...",
+        "Liest die Abrechnungsdaten von comdirect (xlsx oder csv) und speichert die neuen Ums\u00e4tze; schon bekannte werden nicht doppelt gespeichert. Die Datei wird nur gelesen.", new Action()
     {
       public void handleAction(Object context) throws ApplicationException
       {
         importieren();
       }
     }, null, false, "document-open.png"));
-    buttons.addButton(new Button("Vorschau berechnen", new Action()
+    buttons.addButton(new HilfeButton("Vorschau berechnen",
+        "Rechnet vom letzten echten Abruf mit den importierten Ums\u00e4tzen den Bestand r\u00fcckw\u00e4rts auf die Monatsenden. Es wird noch nichts gespeichert.", new Action()
     {
       public void handleAction(Object context) throws ApplicationException
       {
         berechneVorschau();
       }
     }, null, false, "view-refresh.png"));
-    buttons.addButton(new Button("Nachtrag speichern", new Action()
+    buttons.addButton(new HilfeButton("Nachtrag speichern",
+        "Speichert die berechnete Vorschau als St\u00e4nde mit der Quelle Nachtrag. Ein echter Abruf am selben Tag geht vor.", new Action()
     {
       public void handleAction(Object context) throws ApplicationException
       {

@@ -6,6 +6,8 @@ Schwesterprojekt von [hibiscus-auswertung](https://github.com/Toast-Kuchen/hibis
 
 ## Stand
 
+Version 0.31: **Hilfezeilen an allen Knöpfen.** Hält man die Maus kurz über einen Knopf, steht dort in ein bis zwei Sätzen, was er tut (zum Beispiel bei „Kurse holen“: Die Kurse kommen direkt von der Webseite von Yahoo Finance; kommt für ein Papier keiner, muss das Symbol selbst gesucht und in der Tabelle eingetragen werden). Auch die Knöpfe im Reiter Verteilung und das Kontrollkästchen für verkaufte Papiere haben jetzt eine Hilfezeile. Ein Test am Quelltext sorgt dafür, dass kein neuer Knopf ohne Hilfezeile entsteht. Außerdem: Der Hinweis im Reiter Verteilung nennt jetzt, dass die Häkchen auch die Torte bestimmen.
+
 Version 0.30: **Die Torte im Reiter „Verteilung“ folgt jetzt den Häkchen.** Ein abgehaktes Papier oder eine abgehakte Anlageklasse verschwindet aus der Torte (vorher steuerten die Häkchen nur die beiden Kurven). Bei einer Klasse mit teilweise gesetzten Häkchen zählen nur die angehakten Papiere. Die Prozente im Tooltip beziehen sich auf die Torte, wie sie gerade ist; die Farben bleiben wie in der Liste, auch wenn Teile fehlen. Die Spalte „Anteil“ in der Liste bezieht sich weiter auf alle Zeilen.
 
 Version 0.29: **Der Menüpunkt heißt jetzt „Depot und Kontoimporte“** (vorher „Depot“), weil hier neben den Depots auch die Importe der Broker-Konten liegen (Trade Republic, Bitpanda, Interactive Brokers). Nur die Beschriftung ändert sich; der technische Name `hibiscus.depot`, das Update und alle Daten bleiben. Das Cash steht seit 0.28 im Plugin „Banken und Depot-Cash“, dort ab Version 0.3 auch als Torte mit der Gesamtsumme.

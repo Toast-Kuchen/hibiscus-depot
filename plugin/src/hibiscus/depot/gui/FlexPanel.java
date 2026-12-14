@@ -139,15 +139,17 @@ public class FlexPanel implements Part
     c.addLabelPair("Query-ID", query);
 
     ButtonArea buttons = new ButtonArea();
-    buttons.addButton("Zugangsdaten speichern", new Action()
+    buttons.addButton(new HilfeButton("Zugangsdaten speichern",
+        "Speichert Token und Query-ID verschl\u00fcsselt im Wallet von Jameica auf diesem Rechner. Das Token wird nie angezeigt.", new Action()
     {
       public void handleAction(Object context) throws ApplicationException
       {
         speichereZugang(token, query);
         setStatus("Zugangsdaten gespeichert.");
       }
-    });
-    this.abrufKnopf = new Button("Abrufen und speichern", new Action()
+    }));
+    this.abrufKnopf = new HilfeButton("Abrufen und speichern",
+        "Holt den Bericht bei Interactive Brokers mit dem gespeicherten (oder oben neu eingetragenen) Token und der Query-ID und speichert den Stand.", new Action()
     {
       public void handleAction(Object context) throws ApplicationException
       {
@@ -155,20 +157,22 @@ public class FlexPanel implements Part
       }
     }, null, true, "view-refresh.png");
     buttons.addButton(this.abrufKnopf);
-    buttons.addButton("Zugangsdaten l\u00f6schen", new Action()
+    buttons.addButton(new HilfeButton("Zugangsdaten l\u00f6schen",
+        "Entfernt Token und Query-ID von diesem Rechner, nach einer R\u00fcckfrage. Gespeicherte St\u00e4nde bleiben; f\u00fcr einen neuen Abruf brauchst du ein neues Token.", new Action()
     {
       public void handleAction(Object context) throws ApplicationException
       {
         loescheZugang();
       }
-    });
-    buttons.addButton("Anleitung", new Action()
+    }));
+    buttons.addButton(new HilfeButton("Anleitung",
+        "Blendet die Anleitung zur Einrichtung bei Interactive Brokers ein oder aus.", new Action()
     {
       public void handleAction(Object context) throws ApplicationException
       {
         schalteAnleitung();
       }
-    });
+    }));
     c.addButtonArea(buttons);
 
     if (this.speicher == null)

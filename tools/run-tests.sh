@@ -77,7 +77,8 @@ javac -nowarn -encoding ISO-8859-1 --release 11 -cp "$CP:$H2" -d "$OUT" \
   "$ROOT/test/hibiscus/depot/model/KlassenTest.java" \
   "$ROOT/test/hibiscus/depot/kurse/YahooQuelleTest.java" \
   "$ROOT/test/hibiscus/depot/kurse/KursAbrufTest.java" \
-  "$ROOT/test/hibiscus/depot/store/DepotSpeicherTest.java"
+  "$ROOT/test/hibiscus/depot/store/DepotSpeicherTest.java" \
+  "$ROOT/test/hibiscus/depot/gui/HilfeTest.java"
 
 java -cp "$OUT:$CP:$H2" hibiscus.depot.io.DepotListMapperTest
 java -cp "$OUT:$CP:$H2" hibiscus.depot.model.AuswertungTest
@@ -96,3 +97,4 @@ java -cp "$OUT:$CP:$H2" hibiscus.depot.io.TradeRepublicLeserTest
 java -cp "$OUT:$CP:$H2" hibiscus.depot.io.BitpandaLeserTest
 java -cp "$OUT:$CP:$H2" hibiscus.depot.model.CsvRechnerTest
 java -cp "$OUT:$CP:$H2" hibiscus.depot.model.KlassenTest
+java -cp "$OUT:$CP:$H2" hibiscus.depot.gui.HilfeTest "$ROOT/plugin/src/hibiscus/depot/gui"

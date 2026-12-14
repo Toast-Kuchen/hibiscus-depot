@@ -348,6 +348,7 @@ public class VerteilungTab implements Part
     knoepfe.setLayoutData(new GridData(GridData.FILL_HORIZONTAL));
     this.zurueckKnopf = new Button(knoepfe, SWT.PUSH);
     this.zurueckKnopf.setText("Zur\u00fcck");
+    HilfeButton.setze(this.zurueckKnopf, "Zur\u00fcck zur Liste der Anlageklassen.");
     this.zurueckKnopf.addSelectionListener(new SelectionAdapter()
     {
       public void widgetSelected(SelectionEvent e)
@@ -357,6 +358,7 @@ public class VerteilungTab implements Part
     });
     this.allePapiereKnopf = new Button(knoepfe, SWT.PUSH);
     this.allePapiereKnopf.setText("Alle Papiere");
+    HilfeButton.setze(this.allePapiereKnopf, "Zeigt alle Papiere des Depots in einer Liste, ohne Anlageklassen.");
     this.allePapiereKnopf.addSelectionListener(new SelectionAdapter()
     {
       public void widgetSelected(SelectionEvent e)
@@ -368,6 +370,7 @@ public class VerteilungTab implements Part
     {
       Button alle = new Button(knoepfe, SWT.PUSH);
       alle.setText("Alle ankreuzen");
+      HilfeButton.setze(alle, "Hakt alle Zeilen an: Torte und beide Kurven zeigen dann alles.");
       alle.addSelectionListener(new SelectionAdapter()
       {
         public void widgetSelected(SelectionEvent e)
@@ -377,6 +380,7 @@ public class VerteilungTab implements Part
       });
       Button keine = new Button(knoepfe, SWT.PUSH);
       keine.setText("Keine");
+      HilfeButton.setze(keine, "Nimmt alle Haken weg: Torte und Kurven bleiben leer, bis du wieder etwas ankreuzt.");
       keine.addSelectionListener(new SelectionAdapter()
       {
         public void widgetSelected(SelectionEvent e)
@@ -386,7 +390,7 @@ public class VerteilungTab implements Part
       });
     }
     Label tipp = new Label(knoepfe, SWT.WRAP);
-    tipp.setText(this.mitKursverlauf ? "Doppelklick \u00f6ffnet eine Klasse; H\u00e4kchen bestimmen beide Kurven." : "Doppelklick \u00f6ffnet eine Klasse.");
+    tipp.setText(this.mitKursverlauf ? "Doppelklick \u00f6ffnet eine Klasse; H\u00e4kchen bestimmen Torte und beide Kurven." : "Doppelklick \u00f6ffnet eine Klasse.");
     tipp.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
 
     // Klasse eines Papiers von Hand zuordnen
@@ -405,6 +409,7 @@ public class VerteilungTab implements Part
     this.klassenWahl.select(0);
     this.zuordnenKnopf = new Button(zuordnen, SWT.PUSH);
     this.zuordnenKnopf.setText("Zuordnen");
+    HilfeButton.setze(this.zuordnenKnopf, "Legt die Klasse des markierten Papiers fest; sie gilt f\u00fcr das Papier in allen Depots. Mit \"automatisch\" gilt wieder die erkannte Klasse.");
     this.zuordnenKnopf.addSelectionListener(new SelectionAdapter()
     {
       public void widgetSelected(SelectionEvent e)

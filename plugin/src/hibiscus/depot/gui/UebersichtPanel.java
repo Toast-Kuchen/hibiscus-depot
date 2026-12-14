@@ -82,13 +82,14 @@ public class UebersichtPanel
 
     Container knoepfe = new SimpleContainer(this.comp);
     ButtonArea buttons = new ButtonArea();
-    buttons.addButton("Aktualisieren", new Action()
+    buttons.addButton(new HilfeButton("Aktualisieren",
+        "Liest die gespeicherten St\u00e4nde aller Depots neu und zeigt sie. Es wird nichts bei den Banken abgerufen.", new Action()
     {
       public void handleAction(Object context) throws ApplicationException
       {
         aktualisiere();
       }
-    });
+    }));
     knoepfe.addButtonArea(buttons);
 
     this.folder = new TabFolder(this.comp, SWT.NONE);

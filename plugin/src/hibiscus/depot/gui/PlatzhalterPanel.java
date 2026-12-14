@@ -60,13 +60,14 @@ public class PlatzhalterPanel
     c.addHeadline(depot.getName());
     c.addText(text(depot), true);
     ButtonArea buttons = new ButtonArea();
-    buttons.addButton("Platzhalter entfernen", new Action()
+    buttons.addButton(new HilfeButton("Platzhalter entfernen",
+        "Entfernt diesen Platzhalter aus der Liste der Depots.", new Action()
     {
       public void handleAction(Object context) throws ApplicationException
       {
         entfernen(depot);
       }
-    });
+    }));
     c.addButtonArea(buttons);
     this.comp.layout(true, true);
   }

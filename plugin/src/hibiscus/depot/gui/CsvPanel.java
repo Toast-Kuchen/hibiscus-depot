@@ -39,6 +39,9 @@ import hibiscus.depot.store.StandInfo;
  */
 public class CsvPanel implements Part
 {
+  /** Die Hilfezeile des Knopfes zum CSV-Import (auch auf der Depotseite benutzt). */
+  static final String HILFE_IMPORT = "Liest die CSV-Datei, die du aus der App oder dem Online-Konto geholt hast, nur auf diesem Rechner. Schon gespeicherte Zeilen werden nicht doppelt angelegt, eine \u00fcberlappende Datei ist unsch\u00e4dlich.";
+
   private final static String HILFE_TRADE_REPUBLIC = "So kommen deine Daten hierher: Trade Republic bietet keinen Abruf f\u00fcr Programme an. Du exportierst deine Transaktionen als CSV-Datei "
       + "aus der App oder dem Web-Konto von Trade Republic (die Men\u00fcnamen k\u00f6nnen je nach Version abweichen) und w\u00e4hlst die Datei hier mit "
       + "\u201eCSV importieren ...\u201c. Beim ersten Mal am besten den ganzen Zeitraum seit Er\u00f6ffnung des Kontos exportieren; sp\u00e4ter gen\u00fcgt der Zeitraum seit dem letzten Import, "
@@ -125,7 +128,7 @@ public class CsvPanel implements Part
     c.addText(q == CsvQuelle.BITPANDA ? HILFE_BITPANDA : HILFE_TRADE_REPUBLIC, true);
 
     ButtonArea buttons = new ButtonArea();
-    this.importKnopf = new Button("CSV importieren ...", new Action()
+    this.importKnopf = new HilfeButton("CSV importieren ...", HILFE_IMPORT, new Action()
     {
       public void handleAction(Object context) throws ApplicationException
       {
@@ -133,7 +136,8 @@ public class CsvPanel implements Part
       }
     }, null, true, "document-open.png");
     buttons.addButton(this.importKnopf);
-    this.bewertenKnopf = new Button("Neu bewerten", new Action()
+    this.bewertenKnopf = new HilfeButton("Neu bewerten",
+        "Rechnet das Depot aus den schon gespeicherten Zeilen neu, mit den neuesten gespeicherten Kursen. Liest keine Datei und holt keine Kurse.", new Action()
     {
       public void handleAction(Object context) throws ApplicationException
       {
