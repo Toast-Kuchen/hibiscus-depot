@@ -218,7 +218,8 @@ public class VerteilungTab implements Part
     this.mitKursverlauf = mitKursverlauf;
     for (Anlageklasse k : Anlageklasse.values())
     {
-      if (!k.istUnbekannt())
+      // Bargeld ist keine Klasse fuer ein Papier: Es steht in keinem Diagramm, ein Papier mit dieser Klasse verschwaende daraus.
+      if (!k.istUnbekannt() && k != Anlageklasse.BARGELD)
         this.wahlKlassen.add(k);
     }
   }
@@ -454,11 +455,12 @@ public class VerteilungTab implements Part
   /**
    * Setzt die Papiere, zeichnet Torte und Liste und liest die Kurse neu. Muss im Oberflaechen-Thread laufen. Was der Benutzer angekreuzt,
    * angeklickt oder geoeffnet hat, bleibt, solange das Papier oder die Klasse noch da ist.
-   * @param positionen die Positionen, deren Verteilung gezeigt wird; ihre Klasse steht in {@link Position#getKlasse()}.
+   * @param positionen die Positionen, deren Verteilung gezeigt wird; ihre Klasse steht in {@link Position#getKlasse()}. Das Bargeld
+   *        gehoert nicht dazu und wird, falls doch dabei, ausgelassen: Es steht in keinem Diagramm.
    */
   public void setze(List<Position> positionen)
   {
-    List<Position> sortiert = new ArrayList<Position>(positionen != null ? positionen : new ArrayList<Position>());
+    List<Position> sortiert = Klassen.ohneBargeld(positionen);
     // Nach Klasse, darin nach Kurswert absteigend, Positionen ohne Kurswert hinten.
     Klassen.sortiere(sortiert);
     this.papiere.clear();

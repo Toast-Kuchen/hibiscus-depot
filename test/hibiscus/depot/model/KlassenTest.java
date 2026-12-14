@@ -108,6 +108,18 @@ public class KlassenTest
     pruefe("Bargeldzeilen von TR, Bitpanda, IBKR werden erkannt", Klassen.istBargeldName(CsvQuelle.TRADE_REPUBLIC.getBargeldName())
         && Klassen.istBargeldName(CsvQuelle.BITPANDA.getBargeldName()) && Klassen.istBargeldName(FlexLeser.REST_NAME) && !Klassen.istBargeldName("Bargeldfonds X")
         && !Klassen.istBargeldName(null));
+    Position barTr = pos(null, CsvQuelle.TRADE_REPUBLIC.getBargeldName(), "5", null);
+    Position barKlasse = pos(null, "Irgendein Konto", "7", Anlageklasse.BARGELD.getName());
+    List<Position> gemischt = new ArrayList<Position>();
+    gemischt.add(mitIsin);
+    gemischt.add(barTr);
+    gemischt.add(barKlasse);
+    gemischt.add(nurName);
+    List<Position> ohneBar = Klassen.ohneBargeld(gemischt);
+    pruefe("Bargeld: erkannt am Namen und an der Klasse des Lesers, ein Papier nicht", Klassen.istBargeld(barTr) && Klassen.istBargeld(barKlasse)
+        && !Klassen.istBargeld(mitIsin) && !Klassen.istBargeld(nurName) && !Klassen.istBargeld(null));
+    pruefe("Bargeld: ohneBargeld laesst die Papiere in ihrer Reihenfolge, die Eingabe bleibt, null ergibt leer",
+        ohneBar.size() == 2 && ohneBar.get(0) == mitIsin && ohneBar.get(1) == nurName && gemischt.size() == 4 && Klassen.ohneBargeld(null).size() == 0);
 
     // ---- Vorrang: von Hand > Quelle > gespeicherte Automatik > Bargeld/Anleihe > nicht zugeordnet
     Map<String, Klassen.Zuordnung> gespeichert = new HashMap<String, Klassen.Zuordnung>();

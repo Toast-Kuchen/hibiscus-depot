@@ -104,6 +104,7 @@ public class Uebersicht
   private final List<Position> proDepot = new ArrayList<Position>();
   private final List<String> hinweise = new ArrayList<String>();
   private BigDecimal summe = null;
+  private BigDecimal bargeld = null;
   private String waehrung = null;
   private Auswertung.GewinnSumme gewinn = null;
   private int inSumme = 0;
@@ -156,7 +157,8 @@ public class Uebersicht
         z.wert = ds.getSumme();
         z.waehrung = ds.getWaehrung();
         z.inSumme = true;
-        if (ds.getPositionen().size() == 0)
+        // Ein Stand, der nur aus Bargeld besteht (Papiere 0), hat Positionen; sie stehen hier nur nicht mehr in der Liste.
+        if (ds.getPositionen().size() == 0 && ds.getBargeld() == null)
           teile.add("nur Summe, ohne Positionen");
         if (ds.getOhneKurs() > 0)
           teile.add(ds.getOhneKurs() + " Position(en) ohne Kurs, nicht im Wert enthalten");
@@ -183,6 +185,12 @@ public class Uebersicht
     for (DepotStand ds : gezaehlt)
       summe = summe.add(ds.getSumme());
     u.inSumme = gezaehlt.size();
+    // Das Bargeld steht nicht im Gesamtwert; hier nur die Summe zur Anzeige daneben (Depots, bei denen es sich nicht trennen laesst, fehlen).
+    for (DepotStand ds : gezaehlt)
+    {
+      if (ds.getBargeld() != null)
+        u.bargeld = (u.bargeld == null ? BigDecimal.ZERO : u.bargeld).add(ds.getBargeld());
+    }
     if (gezaehlt.size() > 0)
     {
       u.summe = summe;
@@ -340,6 +348,12 @@ public class Uebersicht
   public BigDecimal getSumme()
   {
     return this.summe;
+  }
+
+  /** @return das Bargeld der Depots in der Summe (nicht im Gesamtwert enthalten) oder null, wenn bei keinem Depot Bargeld bekannt ist. */
+  public BigDecimal getBargeld()
+  {
+    return this.bargeld;
   }
 
   /** @return die Waehrung der Summe (EUR) oder null. */

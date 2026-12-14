@@ -148,6 +148,18 @@ public class AuswertungTest
     Auswertung.setzeEinstand(kl);
     pruefe("ohne Kurswert: Einstandswert 30, kein Gewinn", new BigDecimal("30.00").compareTo(k1.getEinstandswert()) == 0 && k1.getGewinn() == null);
 
+    // Bargeld: nur die Bargeld-Zeilen in der Waehrung des Standes
+    List<Position> mitBar = new ArrayList<Position>();
+    mitBar.add(pos("Papier", "100", "EUR"));
+    mitBar.add(pos(CsvQuelle.TRADE_REPUBLIC.getBargeldName(), "40.50", "EUR"));
+    mitBar.add(pos("Bargeld und Abgrenzungen", "9.50", "EUR"));
+    mitBar.add(pos("Bargeld und Abgrenzungen", "1000", "USD"));
+    mitBar.add(pos("Bargeld und Abgrenzungen", null, "EUR"));
+    pruefe("Bargeld: Summe der Bargeld-Zeilen in Euro, Papier, Fremdwaehrung und Zeile ohne Wert zaehlen nicht",
+        new BigDecimal("50.00").compareTo(Auswertung.bargeld(mitBar, "EUR")) == 0 && new BigDecimal("50.00").compareTo(Auswertung.bargeld(mitBar, null)) == 0);
+    pruefe("Bargeld: in USD zaehlt nur die Zeile in USD", new BigDecimal("1000").compareTo(Auswertung.bargeld(mitBar, "USD")) == 0);
+    pruefe("Bargeld: ohne Bargeld-Zeile ist es 0, null ergibt 0", Auswertung.bargeld(a, "EUR").signum() == 0 && Auswertung.bargeld(null, "EUR").signum() == 0);
+
     // Leere Liste
     List<Position> e = new ArrayList<Position>();
     pruefe("leer: keine Summe", Auswertung.summe(e) == null);

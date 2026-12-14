@@ -16,6 +16,7 @@ public class DepotStand
   private String waehrung;
   private BigDecimal summe;
   private int ohneKurs;
+  private BigDecimal bargeld;
   private List<Position> positionen = new ArrayList<Position>();
 
   public DepotStand(Depot depot)
@@ -59,6 +60,17 @@ public class DepotStand
   public void setSumme(BigDecimal summe)
   {
     this.summe = summe;
+  }
+
+  /** @return das Bargeld des Standes (nicht in der Summe und nicht unter den Positionen) oder null, wenn es sich nicht trennen laesst. */
+  public BigDecimal getBargeld()
+  {
+    return this.bargeld;
+  }
+
+  public void setBargeld(BigDecimal bargeld)
+  {
+    this.bargeld = bargeld;
   }
 
   /** @return Anzahl der Positionen ohne Kurswert. */

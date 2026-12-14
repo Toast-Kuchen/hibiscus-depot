@@ -53,6 +53,30 @@ public class Auswertung
   }
 
   /**
+   * Die Summe der Bargeld-Zeilen (siehe {@link Klassen#istBargeld(Position)}) in einer Waehrung. Eine Zeile in einer anderen Waehrung oder
+   * ohne Wert zaehlt nicht.
+   * @param list die Positionen.
+   * @param waehrung die Waehrung, in der gesummt wird (die des Standes); null nimmt die Zeilen ohne Waehrungsangabe und die Euro-Zeilen.
+   * @return die Summe, 0, wenn es keine Bargeld-Zeile gibt.
+   */
+  public static BigDecimal bargeld(List<Position> list, String waehrung)
+  {
+    BigDecimal sum = BigDecimal.ZERO;
+    if (list == null)
+      return sum;
+    String soll = waehrung != null ? waehrung.trim() : "EUR";
+    for (Position p : list)
+    {
+      if (!Klassen.istBargeld(p) || p.getWert() == null)
+        continue;
+      String w = p.getWertWaehrung();
+      if (w == null || w.trim().length() == 0 || soll.equals(w.trim()))
+        sum = sum.add(p.getWert());
+    }
+    return sum;
+  }
+
+  /**
    * @param list die Positionen.
    * @return Anzahl der Positionen ohne Kurswert.
    */

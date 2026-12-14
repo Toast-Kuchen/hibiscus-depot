@@ -232,7 +232,9 @@ public class UebersichtPanel
   {
     if (u.getSumme() != null && u.getWaehrung() != null)
       this.gesamt.setText("Gesamtwert:  " + DepotView.ZahlFormatter.zahl(u.getSumme(), 2) + " " + u.getWaehrung() + "   (" + u.getAnzahlInSumme()
-          + (u.getAnzahlInSumme() == 1 ? " Depot)" : " Depots)"));
+          + (u.getAnzahlInSumme() == 1 ? " Depot" : " Depots")
+          + (u.getBargeld() != null && u.getBargeld().signum() != 0 ? ", ohne Bargeld " + DepotView.ZahlFormatter.zahl(u.getBargeld(), 2) + " " + u.getWaehrung() : "")
+          + ")");
     else
       this.gesamt.setText("Gesamtwert:  noch kein Stand");
 

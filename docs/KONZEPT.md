@@ -70,6 +70,16 @@ Eigene Tabellen in der Hibiscus-Datenbank (Martim, 13.12.2026), mit Präfix `hib
 - `hibdepot_symbol`: je ISIN und Kursquelle das Symbol, unter dem die Quelle das Papier führt (aus der Suche oder von Hand).
 - Stände mit Quelle "Nachtrag" sind rückgerechnet. Ein Nachtrag ersetzt nie einen echten Abruf desselben Tages, ein echter Abruf ersetzt einen Nachtrag.
 
+## Bargeld getrennt (Martim, 14.12.2026, umgesetzt in 0.25)
+
+Das Bargeld verfälschte Torte, Verteilung und Kurven (bei Interactive Brokers mehr als 90 Prozent des Depots). Entschieden: Bargeld bleibt in jedem Diagramm des Depot-Plugins **ganz draußen** und lässt sich dafür im Cockpit einzeln an- und abwählen.
+
+- **Speicherung:** `hibdepot_stand` hat die Spalte `bargeld` (Teil von `summe`; `summe` bleibt die Summe mit Bargeld, damit das alte Cockpit gleich rechnet). `null` heißt: nicht trennbar (Stand von Hand, Flex-Bericht nur mit Nettovermögen). Beim Start füllt `bargeldNachtragen()` alte Stände aus ihren Positionen nach (Zeilen mit fester Bargeld-Bezeichnung oder Klasse *Bargeld*, in der Währung des Stands); Stände ohne Positionen bleiben `null`. Nachtrag-Stände (rückgerechnet) haben nie Bargeldzeilen und bekommen 0.
+- **Wertgröße der Diagramme:** `summe − bargeld` (`StandInfo.getSummeOhneBargeld()`). Im Verlauf entfallen Flex- und CSV-Stände ohne Angabe, sobald das Depot mindestens einen Stand mit Angabe hat; hat es keinen, bleiben alle. Stände von Bank (FinTS), von Hand und Nachträge zählen mit ihrer ganzen Summe.
+- **Anzeige:** Positionsliste, Torte, Verteilung, Gewinn und Übersicht ohne Bargeld; neben der Summe der Zusatz mit dem Bargeld. „Bargeld“ ist keine wählbare Klasse mehr.
+- **Cockpit ab 0.5:** liest `bargeld` (fehlt die Spalte, weil das Plugin älter ist, gilt alles als Depot) und legt je Depot mit Bargeld ein zweites Pseudo-Konto vom Typ `DEPOTBARGELD` an (Name „<Depot> Bargeld“, Kontonummern ab 2000000 bzw. 2500001 für Platzhalter). Depot plus Bargeld ergeben an jedem Tag die gespeicherte Summe.
+- **Offen:** Bargeld-Anker (echter Bargeldstand an einem Tag, weil der CSV-Import keinen Anfangsbestand kennt) ist nicht gebaut. Bei Trade Republic und Bitpanda stimmt das Bargeld nur, wenn der Export mit der Kontoeröffnung beginnt.
+
 ## Löschen (Martim, 14.12.2026, umgesetzt in 0.24)
 
 - **Papier löschen** (Reiter *Positionen*, Reiter *Kurse*): entfernt das Papier aus **einem** Depot: seine Positionen in allen Ständen (Summe, Zahl der Positionen und der Papiere ohne Kurs werden angepasst; ein Stand, der danach keine Position mehr hat, entfällt), seine importierten Umsätze und seine CSV-Zeilen. Gefunden wird es über denselben Schlüssel wie bei den Klassen (ISIN, sonst „WKN x“, sonst „Name x“; Kryptowerte: Kürzel). Bei Trade Republic und Bitpanda werden danach Bestand und Bargeld aus den restlichen Zeilen neu gerechnet (bleiben keine Zeilen, entfallen die berechneten Stände). Das Bargeld ändert sich dadurch, weil die Geldwirkung der gelöschten Zeilen fehlt; die Rückfrage sagt das.
@@ -86,7 +96,7 @@ Der angezeigte Saldo des Depotkontos in der Hibiscus-Kontenübersicht war veralt
 - Risiko 1: Die Saldo-Spalte alter, von Hand gebuchter Umsätze auf dem Depotkonto verschiebt sich, weil Hibiscus sie vom aktuellen Saldo rückwärts rechnet.
 - Risiko 2: Ein normaler Hibiscus-Abruf des Kontos kann den Saldo wieder überschreiben. Das Plugin setzt ihn bei jedem eigenen Abruf neu.
 
-## Verbindung zum Cockpit (offene Entscheidung)
+## Verbindung zum Cockpit (offene Entscheidung; das Cockpit liest die Tabellen seit 0.4 direkt, ab 0.5 auch das Bargeld)
 
 Das Cockpit braucht je Tag einen Depotwert. Möglichkeiten: das Cockpit liest die Depot-Tabellen direkt, oder das Depot-Plugin stellt einen kleinen Dienst bereit. Festlegen, sobald beide Seiten mit echten Daten laufen. Das Cockpit ignoriert Depotkonten und Umsätze mit dem Kommentar "Automatisch erzeugt von DepotViewer".
 

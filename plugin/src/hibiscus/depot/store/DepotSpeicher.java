@@ -95,6 +95,7 @@ public class DepotSpeicher
         + "summe decimal(24,6), "
         + "anzahl int not null, "
         + "ohne_kurs int not null, "
+        + "bargeld decimal(24,6), "
         + "primary key (id))");
 
     this.sql.update("create table if not exists hibdepot_position ("
@@ -135,6 +136,15 @@ public class DepotSpeicher
     catch (Exception e)
     {
       this.sql.update("alter table hibdepot_position add column klasse varchar(30)");
+    }
+    // Das Bargeld je Stand (Version 0.25) steht erst in neueren Tabellen; fuer die alten Staende wird es aus den Positionen nachgetragen.
+    try
+    {
+      this.sql.abfrage("select bargeld from hibdepot_stand where 1 = 0");
+    }
+    catch (Exception e)
+    {
+      this.sql.update("alter table hibdepot_stand add column bargeld decimal(24,6)");
     }
 
     this.sql.update("create table if not exists hibdepot_depot ("
@@ -222,6 +232,45 @@ public class DepotSpeicher
     // Trade Republic war bis Version 0.16 ein Platzhalter mit der Quelle "Manuell"; seit 0.19 wird es aus einer CSV-Datei befuellt.
     this.sql.update("update hibdepot_depot set quelle = ? where id = cast(? as int) and quelle = ?",
         Depot.QUELLE_CSV, String.valueOf(Depot.ID_TRADE_REPUBLIC), Depot.QUELLE_MANUELL);
+
+    bargeldNachtragen();
+  }
+
+  /**
+   * Traegt bei Staenden mit Positionen, die noch keine Angabe zum Bargeld haben (gespeichert vor Version 0.25), das Bargeld nach: die Summe
+   * der Bargeld-Zeilen unter den Positionen (siehe {@link Klassen#istBargeld(Position)}), 0, wenn es keine gibt. Ein Stand ohne Positionen
+   * (von Hand, Bericht nur mit Nettovermoegen) bleibt ohne Angabe, denn dort laesst sich das Bargeld nicht trennen. Ein zweiter Lauf
+   * findet nichts mehr und kostet eine Abfrage.
+   */
+  private void bargeldNachtragen() throws Exception
+  {
+    Map<String, String> waehrung = new java.util.LinkedHashMap<String, String>();
+    Map<String, List<Position>> positionen = new java.util.HashMap<String, List<Position>>();
+    for (Object[] r : this.sql.abfrage("select id, waehrung from hibdepot_stand where bargeld is null and anzahl > 0"))
+    {
+      waehrung.put(text(r[0]), text(r[1]));
+      positionen.put(text(r[0]), new ArrayList<Position>());
+    }
+    if (waehrung.isEmpty())
+      return;
+    for (Object[] r : this.sql.abfrage("select p.stand_id, p.name, p.klasse, p.wert, p.waehrung from hibdepot_position p, hibdepot_stand s "
+        + "where p.stand_id = s.id and s.bargeld is null and s.anzahl > 0"))
+    {
+      List<Position> l = positionen.get(text(r[0]));
+      if (l == null)
+        continue;
+      Position p = new Position();
+      p.setName(text(r[1]));
+      p.setKlasse(text(r[2]));
+      p.setWert(zahl(r[3]));
+      p.setWertWaehrung(text(r[4]));
+      l.add(p);
+    }
+    for (Map.Entry<String, String> e : waehrung.entrySet())
+    {
+      BigDecimal b = Auswertung.bargeld(positionen.get(e.getKey()), e.getValue());
+      this.sql.update("update hibdepot_stand set bargeld = cast(? as decimal(24,6)) where id = ?", zahl(b), e.getKey());
+    }
   }
 
   /**
@@ -579,11 +628,13 @@ public class DepotSpeicher
   {
     String id = UUID.randomUUID().toString();
     int ohneKurs = Auswertung.ohneKurs(positionen);
+    // Ohne Positionen (Bericht nur mit Nettovermoegen) laesst sich das Bargeld nicht von der Summe trennen.
+    BigDecimal bargeld = positionen.size() == 0 ? null : Auswertung.bargeld(positionen, waehrung);
 
-    this.sql.update("insert into hibdepot_stand (id,konto_id,tag,abgerufen,bank_zeit,quelle,waehrung,summe,anzahl,ohne_kurs) "
-        + "values (?, cast(? as int), ?, ?, ?, ?, ?, cast(? as decimal(24,6)), cast(? as int), cast(? as int))",
+    this.sql.update("insert into hibdepot_stand (id,konto_id,tag,abgerufen,bank_zeit,quelle,waehrung,summe,anzahl,ohne_kurs,bargeld) "
+        + "values (?, cast(? as int), ?, ?, ?, ?, ?, cast(? as decimal(24,6)), cast(? as int), cast(? as int), cast(? as decimal(24,6)))",
         id, String.valueOf(kontoId), tag, zeit(abgerufen), zeit(bankZeit), quelle, waehrung,
-        zahl(summe), String.valueOf(positionen.size()), String.valueOf(ohneKurs));
+        zahl(summe), String.valueOf(positionen.size()), String.valueOf(ohneKurs), zahl(bargeld));
 
     int nr = 0;
     for (Position p : positionen)
@@ -615,6 +666,7 @@ public class DepotSpeicher
     info.setSumme(summe);
     info.setAnzahl(positionen.size());
     info.setOhneKurs(ohneKurs);
+    info.setBargeld(bargeld);
     return info;
   }
 
@@ -625,7 +677,7 @@ public class DepotSpeicher
    */
   public List<StandInfo> staende(int kontoId) throws Exception
   {
-    List<Object[]> rows = this.sql.abfrage("select id,konto_id,tag,abgerufen,bank_zeit,quelle,waehrung,summe,anzahl,ohne_kurs "
+    List<Object[]> rows = this.sql.abfrage("select id,konto_id,tag,abgerufen,bank_zeit,quelle,waehrung,summe,anzahl,ohne_kurs,bargeld "
         + "from hibdepot_stand where konto_id = cast(? as int) order by tag desc, abgerufen desc", String.valueOf(kontoId));
     List<StandInfo> result = new ArrayList<StandInfo>();
     for (Object[] r : rows)
@@ -641,6 +693,7 @@ public class DepotSpeicher
       s.setSumme(zahl(r[7]));
       s.setAnzahl(((Number) r[8]).intValue());
       s.setOhneKurs(((Number) r[9]).intValue());
+      s.setBargeld(zahl(r[10]));
       result.add(s);
     }
     return result;
@@ -842,8 +895,12 @@ public class DepotSpeicher
       p.setKlasse(text(r[6]));
       p.setKursEinheit(text(r[7]));
       p.setBestandsart(text(r[8]));
-      if (p.getWert() != null && "EUR".equals(p.getWertWaehrung()))
-        a.add(tag, Klassen.schluessel(p), Klassen.bestimme(p, klassen), p.getWert());
+      if (p.getWert() == null || !"EUR".equals(p.getWertWaehrung()))
+        continue;
+      Anlageklasse klasse = Klassen.bestimme(p, klassen);
+      if (klasse == Anlageklasse.BARGELD)
+        continue; // das Bargeld steht in keinem Diagramm; der Tag bleibt (ein Depot nur mit Bargeld ist 0 wert)
+      a.add(tag, Klassen.schluessel(p), klasse, p.getWert());
     }
     return a;
   }
@@ -1492,10 +1549,18 @@ public class DepotSpeicher
   {
     List<StandPunkt> result = new ArrayList<StandPunkt>();
     List<StandInfo> list = staende(depotId);
+    boolean bargeldBekannt = false;
+    for (StandInfo st : list)
+      bargeldBekannt |= st.getBargeld() != null;
     for (int i = list.size() - 1; i >= 0; --i)
     {
       StandInfo st = list.get(i);
-      result.add(new StandPunkt(new SimpleDateFormat(TAG).parse(st.getTag()), st.getSumme(), st.getWaehrung()));
+      // Das Bargeld steht in keinem Diagramm. Wo es sich nicht trennen laesst (Bericht oder Export nur mit der Summe), fehlt der Tag, sobald
+      // das Depot andere Tage mit getrenntem Bargeld hat: sonst gaebe es einen Sprung in Hoehe des Bargelds; nichts wird geschaetzt.
+      // Hat kein Tag eine Angabe (Bericht ohne Positionen), und bei Banken ohne Bargeld (FinTS) und einem Stand von Hand, gilt die ganze Summe.
+      if (bargeldBekannt && st.getBargeld() == null && (Depot.QUELLE_FLEX.equals(st.getQuelle()) || Depot.QUELLE_CSV.equals(st.getQuelle())))
+        continue;
+      result.add(new StandPunkt(new SimpleDateFormat(TAG).parse(st.getTag()), st.getSummeOhneBargeld(), st.getWaehrung()));
     }
     return result;
   }
@@ -1515,7 +1580,7 @@ public class DepotSpeicher
     List<Umsatz> ums = umsaetze(depotId);
     if (ums.size() == 0)
       return Tageskurve.berechne(null, null, null, null, null);
-    return Tageskurve.berechne(positionen(anker), new SimpleDateFormat(TAG).parse(anker.getTag()), ums, kurse(), null);
+    return Tageskurve.berechne(Klassen.ohneBargeld(positionen(anker)), new SimpleDateFormat(TAG).parse(anker.getTag()), ums, kurse(), null);
   }
 
   /**
@@ -1546,9 +1611,10 @@ public class DepotSpeicher
       {
         ds.setAbgerufen(st.getAbgerufen());
         ds.setWaehrung(st.getWaehrung());
-        ds.setSumme(st.getSumme());
+        ds.setSumme(st.getSummeOhneBargeld());
+        ds.setBargeld(st.getBargeld());
         ds.setOhneKurs(st.getOhneKurs());
-        ds.setPositionen(positionen(st));
+        ds.setPositionen(Klassen.ohneBargeld(positionen(st)));
       }
       result.add(ds);
     }

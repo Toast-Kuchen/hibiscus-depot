@@ -188,6 +188,35 @@ public class UebersichtTest
     pruefe("Positionen ohne Summe: Hinweis keine Summe", !Uebersicht.berechne(in8, jetzt).getZeilen().get(0).isInSumme()
         && Uebersicht.berechne(in8, jetzt).getZeilen().get(0).getHinweis().contains("keine Summe"));
 
+    pruefe("ohne Angabe zum Bargeld: keine Bargeld-Summe", u6.getBargeld() == null);
+
+    // Bargeld: steht nicht im Gesamtwert; die Summe der Depots in der Summe wird daneben gezeigt
+    List<DepotStand> in9 = new ArrayList<DepotStand>();
+    DepotStand b1 = stand(new Depot(21, "Depot Eta", "Bank Eta", Depot.QUELLE_CSV, "EUR"), "2030-03-19", "EUR", "800.00", 0,
+        pos("XX0000000101", "Beispiel Welt ETF", "10", "800.00", null));
+    b1.setBargeld(d("200.00"));
+    DepotStand b2 = stand(new Depot(22, "Depot Theta", "Bank Theta", Depot.QUELLE_FLEX, "EUR"), "2030-03-19", "EUR", "500.00", 0);
+    DepotStand b3 = stand(new Depot(23, "Depot Iota", "Bank Iota", Depot.QUELLE_CSV, "EUR"), "2030-03-19", "EUR", "100.00", 0,
+        pos("XX0000000101", "Beispiel Welt ETF", "1", "100.00", null));
+    b3.setBargeld(d("-30.00"));
+    DepotStand b4 = stand(new Depot(24, "Depot Kappa", "Bank Kappa", Depot.QUELLE_CSV, "USD"), "2030-03-19", "USD", "50.00", 0,
+        pos("XX0000000101", "Beispiel Welt ETF", "1", "50.00", null));
+    b4.setBargeld(d("10.00"));
+    in9.add(b1);
+    in9.add(b2);
+    in9.add(b3);
+    in9.add(b4);
+    Uebersicht u9 = Uebersicht.berechne(in9, jetzt);
+    pruefe("Bargeld: Gesamtwert ist die Summe ohne Bargeld (800 + 500 + 100)", u9.getSumme() != null && d("1400.00").compareTo(u9.getSumme()) == 0 && u9.getAnzahlInSumme() == 3);
+    pruefe("Bargeld: Summe daneben 170, ein Depot ohne Angabe und eines in Fremdwaehrung zaehlen nicht", u9.getBargeld() != null && d("170.00").compareTo(u9.getBargeld()) == 0);
+    pruefe("Bargeld: ein Depot ohne Positionen und ohne Angabe zum Bargeld hat den Hinweis, nur Summe", u9.getZeilen().get(1).getHinweis() != null
+        && u9.getZeilen().get(1).getHinweis().contains("ohne Positionen"));
+    DepotStand b5 = stand(new Depot(25, "Depot Lambda", "Bank Lambda", Depot.QUELLE_CSV, "EUR"), "2030-03-19", "EUR", "0.00", 0);
+    b5.setBargeld(d("100.00"));
+    Uebersicht u10 = Uebersicht.berechne(java.util.Arrays.asList(b5), jetzt);
+    pruefe("Bargeld: ein Depot nur mit Bargeld zaehlt mit 0 und hat keinen Hinweis 'ohne Positionen'", u10.getZeilen().get(0).isInSumme()
+        && u10.getZeilen().get(0).getWert().signum() == 0 && u10.getZeilen().get(0).getHinweis() == null);
+
     if (fehler > 0)
     {
       System.out.println(fehler + " Fehler in UebersichtTest");

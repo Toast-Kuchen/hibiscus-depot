@@ -58,7 +58,6 @@ import de.willuhn.util.ApplicationException;
 import de.willuhn.util.ProgressMonitor;
 import hibiscus.depot.io.DepotAbrufListener;
 import hibiscus.depot.io.DepotSyncJob;
-import hibiscus.depot.io.FlexLeser;
 import hibiscus.depot.io.ProbeErgebnis;
 import hibiscus.depot.io.UpdDiagnose;
 import hibiscus.depot.model.Auswertung;
@@ -451,7 +450,8 @@ public class DepotView extends AbstractView
     this.staende.setSummary(false);
     this.staende.addColumn("Tag", "tag", new TagTextFormatter());
     this.staende.addColumn("Berechnet/abgerufen", "abgerufen", new DatumFormatter());
-    this.staende.addColumn("Summe", "summe", new ZahlFormatter(2));
+    this.staende.addColumn("Summe mit Bargeld", "summe", new ZahlFormatter(2));
+    this.staende.addColumn("davon Bargeld", "bargeld", new ZahlFormatter(2));
     this.staende.addColumn("W\u00e4hrung", "waehrung");
     this.staende.addColumn("Positionen", "anzahl");
     this.staende.addColumn("Ohne Kurs", "ohneKurs");
@@ -940,19 +940,19 @@ public class DepotView extends AbstractView
     this.gezeigterStand = stand;
     try
     {
-      List<Position> list = this.speicher.positionen(stand);
-      // Nach Anlageklasse (Bargeld, ETFs, Aktien ...), darin nach Kurswert
+      List<Position> alle = this.speicher.positionen(stand);
+      // Das Bargeld steht nicht in der Liste und in keinem Diagramm; es erscheint neben dem Gesamtwert.
+      List<Position> list = Klassen.ohneBargeld(alle);
+      // Nach Anlageklasse (ETFs, Aktien ...), darin nach Kurswert
       Klassen.sortiere(list);
       Auswertung.setzeAnteile(list);
       Auswertung.setzeEinstand(list);
       this.table.removeAll();
       for (Position p : list)
         this.table.addItem(p);
-      zeigeSumme(stand.getSumme(), stand.getWaehrung(), list);
+      zeigeSumme(stand.getSummeOhneBargeld(), stand.getWaehrung(), list, stand.getBargeld());
       if (this.seiteFlex)
         setGewinnText("");
-      else if (this.seite == Seite.CSV)
-        zeigeGewinn(ohneBargeld(list));
       else
         zeigeGewinn(list);
       this.verteilung.setze(list);
@@ -965,24 +965,19 @@ public class DepotView extends AbstractView
             + "): nur die Summe, keine Positionen.";
       else if (this.seiteFlex)
       {
-        int rest = 0;
-        for (Position p : list)
-        {
-          if (FlexLeser.REST_NAME.equals(p.getName()))
-            rest++;
-        }
-        int echt = list.size() - rest;
+        int rest = alle.size() - list.size();
+        int echt = list.size();
         text = "Stand zum " + new TagTextFormatter().format(stand.getTag()) + ", abgerufen am " + df.format(stand.getAbgerufen()) + ": " + echt
-            + (echt == 1 ? " Position" : " Positionen") + (rest > 0 ? " plus Restzeile" : "")
+            + (echt == 1 ? " Position" : " Positionen") + (rest > 0 ? ", dazu Bargeld und Abgrenzungen (nicht in der Liste und in keinem Diagramm)" : "")
             + (echt == 0 && rest == 0 ? " (nur das Nettoverm\u00f6gen ist gespeichert)" : "")
             + ". Werte in Fremdw\u00e4hrung sind mit dem Kurs von IBKR zum Berichtstag in Euro umgerechnet.";
       }
       else if (this.seite == Seite.CSV)
       {
-        int papiere = ohneBargeld(list).size();
+        int papiere = list.size();
         text = "Stand zum " + new TagTextFormatter().format(stand.getTag()) + ", berechnet am " + df.format(stand.getAbgerufen()) + ": " + papiere
-            + (papiere == 1 ? " Position" : " Positionen") + (papiere < list.size() ? " plus Bargeld" : "")
-            + (papiere == 0 && list.size() == 0 ? " (nur die Summe ist gespeichert, ohne Positionen)" : "")
+            + (papiere == 1 ? " Position" : " Positionen") + (papiere < alle.size() ? " plus Bargeld (steht nicht in der Liste und in keinem Diagramm)" : "")
+            + (papiere == 0 && alle.size() == 0 ? " (nur die Summe ist gespeichert, ohne Positionen)" : "")
             + (stand.getOhneKurs() > 0 ? ", " + stand.getOhneKurs() + " ohne Kurs" : "")
             + ". Bestand und Bargeld sind aus den importierten Zeilen gerechnet, Kurse siehe Spalte Hinweis.";
       }
@@ -1115,18 +1110,6 @@ public class DepotView extends AbstractView
       setStatus(meldung);
   }
 
-  /** Die Positionen ohne die Zeile fuer das Bargeld (Verrechnungskonto, Guthaben); sie hat keine ISIN. */
-  private static List<Position> ohneBargeld(List<Position> list)
-  {
-    List<Position> result = new ArrayList<Position>();
-    for (Position p : list)
-    {
-      if (!CsvQuelle.istBargeld(p.getName()))
-        result.add(p);
-    }
-    return result;
-  }
-
   /** @return der Name der Bank des gewaehlten CSV-Depots, sonst "der Bank". */
   private String csvName()
   {
@@ -1134,10 +1117,28 @@ public class DepotView extends AbstractView
     return q != null ? q.getName() : "der Bank";
   }
 
-  private void zeigeSumme(BigDecimal sum, String waehrung, List<Position> list)
+  /**
+   * Zeigt den Gesamtwert (ohne Bargeld) und, wenn es welches gibt, das Bargeld daneben.
+   * @param sum die Summe der Papiere ohne Bargeld.
+   * @param waehrung die Waehrung.
+   * @param list die gezeigten Positionen.
+   * @param bargeld das Bargeld des Standes oder null, wenn es sich nicht trennen laesst.
+   */
+  private void zeigeSumme(BigDecimal sum, String waehrung, List<Position> list, BigDecimal bargeld)
   {
     if (sum != null && waehrung != null)
-      setSumme(ZahlFormatter.zahl(sum, 2) + " " + waehrung);
+    {
+      String text = ZahlFormatter.zahl(sum, 2) + " " + waehrung;
+      if (bargeld != null && bargeld.signum() != 0)
+      {
+        if (this.seiteFlex)
+          text += "   (Nettoverm\u00f6gen " + ZahlFormatter.zahl(sum.add(bargeld), 2) + " " + waehrung + ", davon Bargeld und Abgrenzungen "
+              + ZahlFormatter.zahl(bargeld, 2) + " " + waehrung + ")";
+        else
+          text += "   (ohne Bargeld " + ZahlFormatter.zahl(bargeld, 2) + " " + waehrung + ")";
+      }
+      setSumme(text);
+    }
     else if (list.size() == 0)
       setSumme("");
     else
@@ -1188,7 +1189,7 @@ public class DepotView extends AbstractView
   {
     if (this.gesamt == null || this.gesamt.isDisposed())
       return;
-    this.gesamt.setText((this.seiteFlex ? "Nettoverm\u00f6gen:  " : "Gesamtwert:  ") + (text == null || text.length() == 0 ? "noch kein Stand" : text));
+    this.gesamt.setText((this.seiteFlex ? "Papiere:  " : "Gesamtwert:  ") + (text == null || text.length() == 0 ? "noch kein Stand" : text));
     this.gesamt.getParent().layout();
   }
 
@@ -1637,14 +1638,15 @@ public class DepotView extends AbstractView
             }
 
             // Nicht gespeichert: Ergebnis trotzdem zeigen, damit nichts verloren wirkt.
-            Auswertung.setzeAnteile(list);
-            Auswertung.setzeEinstand(list);
+            List<Position> ohne = Klassen.ohneBargeld(list);
+            Auswertung.setzeAnteile(ohne);
+            Auswertung.setzeEinstand(ohne);
             table.removeAll();
-            for (Position p : list)
+            for (Position p : ohne)
               table.addItem(p);
-            zeigeSumme(Auswertung.summe(list), Auswertung.waehrung(list), list);
-            zeigeGewinn(list);
-            verteilung.setze(list);
+            zeigeSumme(Auswertung.summe(ohne), Auswertung.waehrung(ohne), ohne, Auswertung.bargeld(list, Auswertung.waehrung(list)));
+            zeigeGewinn(ohne);
+            verteilung.setze(ohne);
             Tabellen.spaltenAnpassen(folder);
             setStatus(n + " Position(en) erhalten, aber nicht gespeichert: " + speicherProblem);
           }

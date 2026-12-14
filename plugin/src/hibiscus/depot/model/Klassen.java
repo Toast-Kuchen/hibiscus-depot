@@ -90,6 +90,33 @@ public final class Klassen
   }
 
   /**
+   * @param p die Position.
+   * @return true, wenn die Position das Bargeld ist: die Zeile mit einem der festen Namen (Trade Republic, Bitpanda, Interactive Brokers)
+   *         oder eine Position, deren Klasse (vom Leser oder gespeichert) Bargeld ist. Das Bargeld ist kein Papier; es steht in keinem Diagramm.
+   */
+  public static boolean istBargeld(Position p)
+  {
+    return p != null && (istBargeldName(p.getName()) || Anlageklasse.BARGELD.getName().equals(p.getKlasse()));
+  }
+
+  /**
+   * @param list die Positionen.
+   * @return eine neue Liste ohne die Bargeld-Zeilen (siehe {@link #istBargeld(Position)}); die Reihenfolge bleibt.
+   */
+  public static List<Position> ohneBargeld(List<Position> list)
+  {
+    List<Position> result = new ArrayList<Position>();
+    if (list == null)
+      return result;
+    for (Position p : list)
+    {
+      if (!istBargeld(p))
+        result.add(p);
+    }
+    return result;
+  }
+
+  /**
    * Bestimmt die Klasse einer Position.
    * @param p die Position.
    * @param gespeichert die gespeicherten Zuordnungen je Schluessel (siehe {@link #schluessel(Position)}); darf null sein.

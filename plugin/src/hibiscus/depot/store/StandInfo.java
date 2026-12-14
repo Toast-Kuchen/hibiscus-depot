@@ -18,6 +18,7 @@ public class StandInfo
   private BigDecimal summe;
   private int anzahl;
   private int ohneKurs;
+  private BigDecimal bargeld;
 
   /** @return die Kennung des Standes. */
   public String getId()
@@ -116,6 +117,30 @@ public class StandInfo
   void setAnzahl(int anzahl)
   {
     this.anzahl = anzahl;
+  }
+
+  /**
+   * @return der Teil der Summe, der Bargeld ist (Verrechnungskonto, Guthaben, Bargeld und Abgrenzungen), in der Waehrung des Standes;
+   *         null, wenn der Stand nur eine Summe hat und sich das Bargeld nicht trennen laesst (Stand von Hand, alter Bericht).
+   */
+  public BigDecimal getBargeld()
+  {
+    return this.bargeld;
+  }
+
+  void setBargeld(BigDecimal bargeld)
+  {
+    this.bargeld = bargeld;
+  }
+
+  /**
+   * @return die Summe ohne das Bargeld; ohne Angabe zum Bargeld die ganze Summe; null, wenn es keine Summe gibt.
+   */
+  public BigDecimal getSummeOhneBargeld()
+  {
+    if (this.summe == null)
+      return null;
+    return this.bargeld != null ? this.summe.subtract(this.bargeld) : this.summe;
   }
 
   /** @return Anzahl der Positionen ohne Kurswert. */

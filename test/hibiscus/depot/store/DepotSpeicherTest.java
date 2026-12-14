@@ -49,6 +49,17 @@ public class DepotSpeicherTest
     }
   }
 
+  /** @return das gespeicherte Bargeld des Standes eines Tages (yyyy-MM-dd) oder null, wenn es keine Angabe gibt. */
+  private static BigDecimal bargeldAm(DepotSpeicher s, int depotId, String tag) throws Exception
+  {
+    for (StandInfo si : s.staende(depotId))
+    {
+      if (tag.equals(si.getTag()))
+        return si.getBargeld();
+    }
+    return null;
+  }
+
   /** Datenbankzugriff ueber JDBC, wie ihn Hibiscus fuer das Plugin bereitstellt (Texte als Parameter, NULL als Types.NULL). */
   private static class Jdbc implements SqlZugriff
   {
@@ -718,7 +729,13 @@ public class DepotSpeicherTest
         ibZaehlt = true;
     }
     pruefe("Flex: Depot zaehlt in der Uebersicht mit dem Nettovermoegen", ibZaehlt);
-    pruefe("Flex: Verlauf hat einen Punkt je Berichtstag", sf.verlauf(Depot.ID_IBKR).size() == 4);
+    // Bargeld: nur der Tag mit Positionen laesst sich trennen (1050.50 Summe, 9050.50 Bargeld und Abgrenzungen waeren 1000 Papiere);
+    // die Tage nur mit Nettovermoegen fehlen im Verlauf, sobald es einen Tag mit getrenntem Bargeld gibt, sonst gaebe es einen Sprung.
+    pruefe("Flex: Verlauf ohne Bargeld hat nur den Tag mit Positionen, Wert 1000", sf.verlauf(Depot.ID_IBKR).size() == 1
+        && new BigDecimal("1000.00").compareTo(sf.verlauf(Depot.ID_IBKR).get(0).getSumme()) == 0);
+    BigDecimal ibBar = bargeldAm(sf, Depot.ID_IBKR, "2030-03-05");
+    pruefe("Flex: Bargeld je Stand gespeichert (Tag mit Positionen 9050.50, Tage nur mit Summe ohne Angabe)", ibBar != null
+        && new BigDecimal("9050.50").compareTo(ibBar) == 0 && bargeldAm(sf, Depot.ID_IBKR, "2030-03-04") == null);
 
     // Kurse aus dem Flex-Bericht: je Position ein Kurs in Euro je Tag, Optionen unter einem Schluessel aus dem Namen
     DepotSpeicher sk = new DepotSpeicher(new Jdbc(DriverManager.getConnection("jdbc:h2:mem:flexkurse;DB_CLOSE_DELAY=-1")));
@@ -892,12 +909,19 @@ public class DepotSpeicherTest
         aufKlasse = tt.getKlasse() == Anlageklasse.ETF && new BigDecimal("72.00").compareTo(tt.getWert()) == 0;
     }
     pruefe("Aufteilung: AAA am neuesten Tag mit der Klasse von Hand und dem Wert 72", aufKlasse);
-    pruefe("Aufteilung: jeder gespeicherte Tag hat seine Aufteilung, ihre Summe ist die Summe des Standes", trAuf.anzahlTage() == 8 && Auswertung.summe(sf.positionen(trK)) != null
-        && Auswertung.summe(sf.positionen(trK)).compareTo(trAuf.summe(new SimpleDateFormat("yyyy-MM-dd").parse("2030-02-01"), null)) == 0);
+    pruefe("Aufteilung: jeder gespeicherte Tag hat seine Aufteilung, ihre Summe ist die Summe des Standes ohne Bargeld", trAuf.anzahlTage() == 8 && Auswertung.summe(sf.positionen(trK)) != null
+        && Auswertung.summe(Klassen.ohneBargeld(sf.positionen(trK))).compareTo(trAuf.summe(new SimpleDateFormat("yyyy-MM-dd").parse("2030-02-01"), null)) == 0);
     boolean alleTageGleich = true;
+    boolean keinBargeldTeil = true;
     for (StandInfo si : sf.staende(Depot.ID_TRADE_REPUBLIC))
-      alleTageGleich &= trAuf.summe(new SimpleDateFormat("yyyy-MM-dd").parse(si.getTag()), null).compareTo(si.getSumme()) == 0;
-    pruefe("Aufteilung: an jedem Tag Summe der Teile gleich Summe des Standes", alleTageGleich);
+    {
+      Date siTag = new SimpleDateFormat("yyyy-MM-dd").parse(si.getTag());
+      alleTageGleich &= trAuf.summe(siTag, null).compareTo(si.getSummeOhneBargeld()) == 0;
+      for (Aufteilung.Teil tt : trAuf.teile(siTag))
+        keinBargeldTeil &= tt.getKlasse() != Anlageklasse.BARGELD;
+    }
+    pruefe("Aufteilung: an jedem Tag Summe der Teile gleich Summe des Standes ohne Bargeld", alleTageGleich);
+    pruefe("Aufteilung: kein Teil hat die Klasse Bargeld", keinBargeldTeil);
     Entwicklung trEnt = sf.entwicklung(Depot.ID_TRADE_REPUBLIC);
     Entwicklung.Gefiltert trAlle = trEnt.gefiltert(new java.util.function.Predicate<Aufteilung.Teil>()
     {
@@ -961,15 +985,18 @@ public class DepotSpeicherTest
       if (ds.getDepot().getId() == Depot.ID_TRADE_REPUBLIC)
         trDs = ds;
     }
-    pruefe("TR: aktueller Stand fuer die Uebersicht ist der neueste", trDs != null && new BigDecimal("1206.00").compareTo(trDs.getSumme()) == 0 && trDs.getPositionen().size() == 3);
+    pruefe("TR: aktueller Stand fuer die Uebersicht ist der neueste, ohne Bargeld: Papiere plus Bargeld sind 1206",
+        trDs != null && trDs.getBargeld() != null && trDs.getBargeld().signum() > 0 && new BigDecimal("1206.00").compareTo(trDs.getSumme().add(trDs.getBargeld())) == 0
+        && trDs.getPositionen().size() == 2 && Klassen.ohneBargeld(trDs.getPositionen()).size() == 2
+        && trDs.getBargeld().compareTo(Auswertung.bargeld(sf.positionen(sf.neuesterAbruf(Depot.ID_TRADE_REPUBLIC)), "EUR")) == 0);
     Uebersicht ut = Uebersicht.berechne(sf.aktuelleStaende(), new Date());
     boolean trZaehlt = false;
     for (Uebersicht.Zeile zz : ut.getZeilen())
     {
-      if (zz.getDepot().getId() == Depot.ID_TRADE_REPUBLIC && zz.isInSumme() && new BigDecimal("1206.00").compareTo(zz.getWert()) == 0)
+      if (zz.getDepot().getId() == Depot.ID_TRADE_REPUBLIC && zz.isInSumme() && trDs != null && trDs.getSumme().compareTo(zz.getWert()) == 0)
         trZaehlt = true;
     }
-    pruefe("TR: Depot zaehlt in der Uebersicht mit", trZaehlt);
+    pruefe("TR: Depot zaehlt in der Uebersicht mit dem Wert ohne Bargeld mit", trZaehlt);
     pruefe("TR: Papiere fuer den Kursabruf: Aktie und Krypto, ohne Bargeld", sf.papiere(Depot.ID_TRADE_REPUBLIC).size() == 2);
     // Bitpanda: dieselbe Rechnung, anderes Depot; dieselbe Muenze wie bei Trade Republic laeuft in der Uebersicht zusammen
     Depot bpd = null;
@@ -1178,6 +1205,112 @@ public class DepotSpeicherTest
     sLo.papierLoeschen(Depot.ID_BITPANDA, "XX0000000088", lheute);
     pruefe("Loeschen CSV: war es das einzige Papier, sind Zeilen und berechnete Staende weg", sLo.csvBuchungen(Depot.ID_BITPANDA).size() == 0
         && sLo.staende(Depot.ID_BITPANDA).size() == 0);
+
+
+    // ---- Bargeld: je Stand getrennt gespeichert, alte Tabellen werden nachgetragen, kein Bargeld in Verlauf, Aufteilung und Uebersicht
+    {
+      Connection cBg = DriverManager.getConnection("jdbc:h2:mem:bargeldalt;DB_CLOSE_DELAY=-1");
+      SqlZugriff dBg = new Jdbc(cBg);
+      // Tabellen aus Version 0.24: der Stand hat die Spalte bargeld noch nicht
+      dBg.update("create table hibdepot_stand (id varchar(36) not null, konto_id int not null, tag varchar(10) not null, abgerufen varchar(19) not null, "
+          + "bank_zeit varchar(19), quelle varchar(30), waehrung varchar(3), summe decimal(24,6), anzahl int not null, ohne_kurs int not null, primary key (id))");
+      dBg.update("create table hibdepot_position (id varchar(36) not null, stand_id varchar(36) not null, nr int not null, isin varchar(12), wkn varchar(10), "
+          + "name varchar(255), stueck decimal(24,6), bestandsart varchar(20), kurs decimal(24,6), kurs_einheit varchar(10), kurs_zeit varchar(19), "
+          + "kurs_art varchar(255), wert decimal(24,6), waehrung varchar(3), einstand decimal(24,6), einstand_einheit varchar(10), klasse varchar(30), primary key (id))");
+      dBg.update("insert into hibdepot_stand values ('sb1', 80, '2030-05-01', '2030-05-01 10:00:00', null, 'Flex', 'EUR', 1500, 2, 0)");
+      dBg.update("insert into hibdepot_position (id,stand_id,nr,isin,name,wert,waehrung,klasse) values ('b11', 'sb1', 0, 'XX0000000091', 'Beispiel Aktie', 1000, 'EUR', 'Aktien')");
+      dBg.update("insert into hibdepot_position (id,stand_id,nr,name,wert,waehrung,klasse) values ('b12', 'sb1', 1, 'Bargeld und Abgrenzungen', 500, 'EUR', 'Bargeld')");
+      dBg.update("insert into hibdepot_stand values ('sb2', 80, '2030-05-02', '2030-05-02 10:00:00', null, 'CSV', 'EUR', 1700, 2, 0)");
+      dBg.update("insert into hibdepot_position (id,stand_id,nr,isin,name,wert,waehrung) values ('b21', 'sb2', 0, 'XX0000000091', 'Beispiel Aktie', 1100, 'EUR')");
+      dBg.update("insert into hibdepot_position (id,stand_id,nr,name,wert,waehrung) values ('b22', 'sb2', 1, 'Verrechnungskonto (Bargeld)', 600, 'EUR')");
+      dBg.update("insert into hibdepot_position (id,stand_id,nr,name,wert,waehrung,klasse) values ('b23', 'sb2', 2, 'Bargeld in Dollar', 90, 'USD', 'Bargeld')");
+      dBg.update("insert into hibdepot_stand values ('sb3', 80, '2030-05-03', '2030-05-03 10:00:00', null, 'Hand', 'EUR', 1800, 0, 0)");
+      dBg.update("insert into hibdepot_stand values ('sb4', 81, '2030-05-01', '2030-05-01 10:00:00', null, 'FinTS', 'EUR', 300, 1, 0)");
+      dBg.update("insert into hibdepot_position (id,stand_id,nr,isin,name,wert,waehrung) values ('b41', 'sb4', 0, 'XX0000000092', 'Beispiel Fonds', 300, 'EUR')");
+      DepotSpeicher sBg = new DepotSpeicher(dBg);
+      sBg.anlegen();
+      pruefe("Bargeld: alter Stand mit Klasse Bargeld: 500 nachgetragen", new BigDecimal("500.00").compareTo(bargeldAm(sBg, 80, "2030-05-01")) == 0);
+      pruefe("Bargeld: alter Stand mit festem Namen ohne Klasse: 600, die Zeile in Dollar zaehlt nicht", new BigDecimal("600.00").compareTo(bargeldAm(sBg, 80, "2030-05-02")) == 0);
+      pruefe("Bargeld: Stand ohne Positionen bleibt ohne Angabe", bargeldAm(sBg, 80, "2030-05-03") == null);
+      pruefe("Bargeld: Stand einer Bank ohne Bargeld-Zeile hat 0", bargeldAm(sBg, 81, "2030-05-01") != null && bargeldAm(sBg, 81, "2030-05-01").signum() == 0);
+      sBg.anlegen();
+      pruefe("Bargeld: zweiter Lauf aendert nichts", new BigDecimal("500.00").compareTo(bargeldAm(sBg, 80, "2030-05-01")) == 0
+          && bargeldAm(sBg, 80, "2030-05-03") == null);
+      pruefe("Bargeld: Summe ohne Bargeld je Stand", new BigDecimal("1000.00").compareTo(sBg.staende(80).get(2).getSummeOhneBargeld()) == 0
+          && new BigDecimal("1100.00").compareTo(sBg.staende(80).get(1).getSummeOhneBargeld()) == 0
+          && new BigDecimal("1800.00").compareTo(sBg.staende(80).get(0).getSummeOhneBargeld()) == 0);
+
+      List<hibiscus.depot.model.StandPunkt> vBg = sBg.verlauf(80);
+      pruefe("Bargeld: Verlauf ohne Bargeld (1000, 1100; der Stand von Hand gilt ganz)", vBg.size() == 3 && new BigDecimal("1000.00").compareTo(vBg.get(0).getSumme()) == 0
+          && new BigDecimal("1100.00").compareTo(vBg.get(1).getSumme()) == 0 && new BigDecimal("1800.00").compareTo(vBg.get(2).getSumme()) == 0);
+      pruefe("Bargeld: Verlauf einer Bank ohne Bargeld ist die Summe", sBg.verlauf(81).size() == 1 && new BigDecimal("300.00").compareTo(sBg.verlauf(81).get(0).getSumme()) == 0);
+
+      Aufteilung aBg = sBg.aufteilung(80);
+      Date tBg = new SimpleDateFormat("yyyy-MM-dd").parse("2030-05-02");
+      pruefe("Bargeld: Aufteilung ohne Bargeld-Zeilen, der Tag bleibt", aBg.hat(tBg) && aBg.teile(tBg).size() == 1
+          && new BigDecimal("1100.00").compareTo(aBg.summe(tBg, null)) == 0 && !aBg.hat(new SimpleDateFormat("yyyy-MM-dd").parse("2030-05-03")));
+
+      // Uebersicht: Depot 80 hat als neuesten echten Abruf den CSV-Stand vom 2. Mai
+      List<Depot> kBg = new ArrayList<Depot>();
+      kBg.add(new Depot(80, "Depot Lambda", "Bank Lambda", Depot.QUELLE_FINTS, "EUR"));
+      kBg.add(new Depot(81, "Depot My", "Bank My", Depot.QUELLE_FINTS, "EUR"));
+      sBg.depotsAbgleichen(kBg);
+      List<DepotStand> dsBg = sBg.aktuelleStaende();
+      DepotStand d80 = null;
+      for (DepotStand ds : dsBg)
+      {
+        if (ds.getDepot().getId() == 80)
+          d80 = ds;
+      }
+      pruefe("Bargeld: aktueller Stand ohne Bargeld: Summe 1100, Bargeld 600, nur das Papier unter den Positionen", d80 != null
+          && new BigDecimal("1100.00").compareTo(d80.getSumme()) == 0 && new BigDecimal("600.00").compareTo(d80.getBargeld()) == 0
+          && d80.getPositionen().size() == 1 && "XX0000000091".equals(d80.getPositionen().get(0).getIsin()));
+      Uebersicht uBg = Uebersicht.berechne(dsBg, new Date());
+      pruefe("Bargeld: Uebersicht zaehlt 1100 + 300 und zeigt 600 Bargeld daneben", uBg.getSumme() != null && new BigDecimal("1400.00").compareTo(uBg.getSumme()) == 0
+          && uBg.getBargeld() != null && new BigDecimal("600.00").compareTo(uBg.getBargeld()) == 0);
+
+      // neu gespeicherter Stand (Abruf): das Bargeld wird beim Schreiben getrennt
+      List<Position> neuBg = new ArrayList<Position>();
+      neuBg.add(pos("XX0000000091", "Beispiel Aktie", "10", "120", "1200.00", "EUR", kursZeit));
+      Position barNeu = new Position();
+      barNeu.setName("Bargeld und Abgrenzungen");
+      barNeu.setWert(new BigDecimal("250.00"));
+      barNeu.setWertWaehrung("EUR");
+      neuBg.add(barNeu);
+      StandInfo siBg = sBg.speichern(81, f.parse("2030-05-04 10:00:00"), null, "FinTS", neuBg);
+      pruefe("Bargeld: beim Speichern getrennt (250), die Summe bleibt die ganze", siBg.getBargeld() != null && new BigDecimal("250.00").compareTo(siBg.getBargeld()) == 0
+          && new BigDecimal("1450.00").compareTo(siBg.getSumme()) == 0 && new BigDecimal("250.00").compareTo(bargeldAm(sBg, 81, "2030-05-04")) == 0);
+      pruefe("Bargeld: Verlauf der Bank nach dem neuen Stand: 300, 1200", sBg.verlauf(81).size() == 2
+          && new BigDecimal("1200.00").compareTo(sBg.verlauf(81).get(1).getSumme()) == 0);
+      // Kurve zwischen den Staenden: das Bargeld des Ankers (letzter Abruf) zaehlt nicht mit
+      List<Position> ankerBg = new ArrayList<Position>();
+      ankerBg.add(pos("XX0000000093", "Beispiel Aktie drei", "10", "120", "1200.00", "EUR", kursZeit));
+      Position barAnker = new Position();
+      barAnker.setName("Bargeld und Abgrenzungen");
+      barAnker.setWert(new BigDecimal("250.00"));
+      barAnker.setWertWaehrung("EUR");
+      ankerBg.add(barAnker);
+      sBg.speichern(82, f.parse("2030-05-10 10:00:00"), null, "FinTS", ankerBg);
+      List<Umsatz> uKurve = new ArrayList<Umsatz>();
+      uKurve.add(umsatz("2030-05-06", "XX0000000093", "Kauf", "10", "100.00", "B1"));
+      sBg.umsaetzeSpeichern(82, uKurve);
+      Kurs kKurve = new Kurs();
+      kKurve.setIsin("XX0000000093");
+      kKurve.setTag(new SimpleDateFormat("yyyy-MM-dd").parse("2030-05-06"));
+      kKurve.setKurs(new BigDecimal("100"));
+      kKurve.setEinheit("EUR");
+      kKurve.setQuelle("Manuell");
+      sBg.kursSpeichern(kKurve);
+      Entwicklung eKurve = sBg.entwicklung(82);
+      boolean nurPapiere = eKurve.getPunkte().size() >= 5;
+      for (hibiscus.depot.model.Punkt pk : eKurve.getPunkte())
+        nurPapiere &= new BigDecimal("1000.00").compareTo(pk.getWert()) == 0 || new BigDecimal("1200.00").compareTo(pk.getWert()) == 0;
+      pruefe("Bargeld: die Kurve zwischen den Staenden hat nur den Wert der Papiere (1000 aus Bestand mal Kurs, 1200 am Stand), nie 1250 oder 1450", nurPapiere);
+      Date tKurve = new SimpleDateFormat("yyyy-MM-dd").parse("2030-05-08");
+      pruefe("Bargeld: die Aufteilung eines gerechneten Tages hat kein Bargeld", eKurve.getAufteilung().hat(tKurve) && eKurve.getAufteilung().teile(tKurve).size() == 1
+          && new BigDecimal("1000.00").compareTo(eKurve.getAufteilung().summe(tKurve, null)) == 0);
+      cBg.close();
+    }
 
     conn.close();
     if (fehler > 0)
