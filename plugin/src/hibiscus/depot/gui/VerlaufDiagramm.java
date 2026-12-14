@@ -249,10 +249,12 @@ public class VerlaufDiagramm implements Part
         hauptlinie = l;
       }
     }
-    boolean fuellen = haupt == 1;
+    // Eine Linie mit nur einem Punkt wird als kurze Strecke gezeichnet (sonst bliebe das Diagramm leer); dann keine Flaeche.
+    boolean einzel = hauptlinie != null && hauptlinie.punkte.size() == 1;
+    boolean fuellen = haupt == 1 && !einzel;
     List<LineChartData> linien = new ArrayList<LineChartData>();
     for (Linie l : d.linien)
-      linien.add(Diagramme.linie(l.name, l.punkte, l.farbe, fuellen && !l.referenz));
+      linien.add(Diagramme.linie(l.name, l.referenz ? l.punkte : Verlauf.sichtbar(l.punkte), l.farbe, fuellen && !l.referenz));
     this.diagramm.setze(d.titel, linien);
     zeileSetzen(haupt == 1 ? aenderungszeile(hauptlinie, d.aenderungsart) : null);
   }

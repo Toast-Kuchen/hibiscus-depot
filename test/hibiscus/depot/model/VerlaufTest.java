@@ -137,6 +137,23 @@ public class VerlaufTest
     nullStart.add(new Punkt(t("2030-01-11"), d("5")));
     pruefe("Aenderung: Start null gibt null", Verlauf.aenderung(nullStart) == null);
 
+    // Ein einzelner Punkt wird zum Zeichnen eine kurze Strecke (derselbe Wert am Tag danach); sonst bleibt die Reihe unveraendert
+    List<Punkt> einer = new ArrayList<Punkt>();
+    einer.add(new Punkt(t("2030-01-31"), d("123.45"), "Beispiel"));
+    List<Punkt> sicht = Verlauf.sichtbar(einer);
+    pruefe("sichtbar: aus einem Punkt werden zwei", sicht.size() == 2 && sicht != einer && einer.size() == 1);
+    pruefe("sichtbar: erster Punkt unveraendert, zweiter am Tag danach mit gleichem Wert", sicht.get(0) == einer.get(0)
+        && sicht.get(1).getTag().equals(t("2030-02-01")) && d("123.45").compareTo(sicht.get(1).getWert()) == 0 && "Beispiel".equals(sicht.get(1).getName()));
+    List<Punkt> keiner = new ArrayList<Punkt>();
+    pruefe("sichtbar: leere Reihe bleibt dieselbe", Verlauf.sichtbar(keiner) == keiner && Verlauf.sichtbar(null) == null);
+    List<Punkt> zwei = new ArrayList<Punkt>();
+    zwei.add(new Punkt(t("2030-01-10"), d("1")));
+    zwei.add(new Punkt(t("2030-01-11"), d("2")));
+    pruefe("sichtbar: zwei Punkte bleiben dieselbe Liste", Verlauf.sichtbar(zwei) == zwei);
+    List<Punkt> ohneWert = new ArrayList<Punkt>();
+    ohneWert.add(new Punkt(t("2030-01-10"), null));
+    pruefe("sichtbar: Punkt ohne Wert wird nicht erfunden", Verlauf.sichtbar(ohneWert) == ohneWert);
+
     if (fehler > 0)
     {
       System.out.println(fehler + " Fehler in VerlaufTest");

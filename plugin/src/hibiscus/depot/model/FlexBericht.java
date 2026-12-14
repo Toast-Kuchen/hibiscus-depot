@@ -18,6 +18,7 @@ public class FlexBericht
     private final BigDecimal nettovermoegen;
     private final String waehrung;
     private final List<Position> positionen = new ArrayList<Position>();
+    private BigDecimal bargeld = null;
 
     public Tag(Date tag, BigDecimal nettovermoegen, String waehrung)
     {
@@ -42,6 +43,20 @@ public class FlexBericht
     public String getWaehrung()
     {
       return this.waehrung;
+    }
+
+    /**
+     * @return das Cash des Tages laut Nettovermoegen-Zeile des Berichts (Feld Cash plus Zins- und Dividendenabgrenzung) in der
+     *         Basiswaehrung, oder null, wenn der Bericht das Feld Cash nicht liefert (bei mehreren Konten: wenn es bei einem fehlt).
+     */
+    public BigDecimal getBargeld()
+    {
+      return this.bargeld;
+    }
+
+    public void setBargeld(BigDecimal bargeld)
+    {
+      this.bargeld = bargeld;
     }
 
     /**

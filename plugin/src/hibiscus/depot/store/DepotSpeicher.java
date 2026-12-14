@@ -423,7 +423,8 @@ public class DepotSpeicher
         if (echt)
           continue;
       }
-      result.add(schreibeStand(depotId, tag, abgerufen, t.getTag(), Depot.QUELLE_FLEX, t.getPositionen(), t.getNettovermoegen(), t.getWaehrung()));
+      result.add(schreibeStand(depotId, tag, abgerufen, t.getTag(), Depot.QUELLE_FLEX, t.getPositionen(), t.getNettovermoegen(), t.getWaehrung(),
+          t.getBargeld()));
       kurseAusFlex(t.getTag(), t.getPositionen());
       for (Position p : t.getPositionen())
       {
@@ -627,10 +628,20 @@ public class DepotSpeicher
   private StandInfo schreibeStand(int kontoId, String tag, Date abgerufen, Date bankZeit, String quelle, List<Position> positionen,
       BigDecimal summe, String waehrung) throws Exception
   {
+    return schreibeStand(kontoId, tag, abgerufen, bankZeit, quelle, positionen, summe, waehrung, null);
+  }
+
+  /**
+   * @param bargeldBericht das Cash laut Bericht fuer einen Tag ohne Positionen (Flex: Cash plus Abgrenzungen), sonst null; mit
+   *        Positionen gilt wie bisher der Rest zwischen Summe und Positionen.
+   */
+  private StandInfo schreibeStand(int kontoId, String tag, Date abgerufen, Date bankZeit, String quelle, List<Position> positionen,
+      BigDecimal summe, String waehrung, BigDecimal bargeldBericht) throws Exception
+  {
     String id = UUID.randomUUID().toString();
     int ohneKurs = Auswertung.ohneKurs(positionen);
-    // Ohne Positionen (Bericht nur mit Nettovermoegen) laesst sich das Bargeld nicht von der Summe trennen.
-    BigDecimal bargeld = positionen.size() == 0 ? null : Auswertung.bargeld(positionen, waehrung);
+    // Ohne Positionen (Bericht nur mit Nettovermoegen) laesst sich das Bargeld nur trennen, wenn der Bericht es selbst liefert.
+    BigDecimal bargeld = positionen.size() == 0 ? bargeldBericht : Auswertung.bargeld(positionen, waehrung);
 
     this.sql.update("insert into hibdepot_stand (id,konto_id,tag,abgerufen,bank_zeit,quelle,waehrung,summe,anzahl,ohne_kurs,bargeld) "
         + "values (?, cast(? as int), ?, ?, ?, ?, ?, cast(? as decimal(24,6)), cast(? as int), cast(? as int), cast(? as decimal(24,6)))",

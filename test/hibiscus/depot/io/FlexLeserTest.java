@@ -127,6 +127,31 @@ public class FlexLeserTest
     Position rest = t2.getPositionen().get(3);
     pruefe("Restzeile: Nettovermoegen minus Positionen (10050,50 - 4600)", FlexLeser.REST_NAME.equals(rest.getName())
         && d("5450.50").compareTo(rest.getWert()) == 0 && "EUR".equals(rest.getWertWaehrung()) && rest.getIsin() == null);
+    // Cash je Berichtstag aus der NAV-Zeile: cash plus Zins- und Dividendenabgrenzung; im Test-Bericht oben steht nur cash="1.00"
+    pruefe("Cash je Tag: nur cash im Bericht, Abgrenzungen zaehlen 0", d("1.00").compareTo(t1.getBargeld()) == 0 && d("1.00").compareTo(t2.getBargeld()) == 0);
+    String mitAbgrenzung = bericht(statement("U0000000",
+        "<EquitySummaryByReportDateInBase accountId=\"U0000000\" currency=\"EUR\" reportDate=\"20300304\" cash=\"1200.50\" stock=\"8000.00\" "
+            + "interestAccruals=\"-3.25\" dividendAccruals=\"10.00\" total=\"9207.25\"/>", ""));
+    FlexBericht.Tag tc = FlexLeser.lies(mitAbgrenzung).neuester();
+    pruefe("Cash je Tag: cash plus Zinsabgrenzung plus Dividendenabgrenzung (1200,50 - 3,25 + 10,00)", d("1207.25").compareTo(tc.getBargeld()) == 0);
+    String ohneCash = bericht(statement("U0000000",
+        "<EquitySummaryByReportDateInBase accountId=\"U0000000\" currency=\"EUR\" reportDate=\"20300304\" stock=\"8000.00\" total=\"9207.25\"/>", ""));
+    pruefe("Cash je Tag: ohne Feld cash bleibt das Cash unbekannt (nichts geschaetzt)", FlexLeser.lies(ohneCash).neuester().getBargeld() == null);
+    String zweiKonten = bericht(statement("U0000000",
+        "<EquitySummaryByReportDateInBase accountId=\"U0000000\" currency=\"EUR\" reportDate=\"20300304\" cash=\"100.00\" total=\"500.00\"/>", "")
+        + statement("U0000001",
+        "<EquitySummaryByReportDateInBase accountId=\"U0000001\" currency=\"EUR\" reportDate=\"20300304\" cash=\"50.50\" total=\"250.00\"/>", ""));
+    FlexBericht.Tag tz = FlexLeser.lies(zweiKonten).neuester();
+    pruefe("Cash je Tag: bei zwei Konten zusammengezaehlt (100,00 + 50,50)", d("150.50").compareTo(tz.getBargeld()) == 0 && d("750.00").compareTo(tz.getNettovermoegen()) == 0);
+    String zweiKontenEinsOhne = bericht(statement("U0000000",
+        "<EquitySummaryByReportDateInBase accountId=\"U0000000\" currency=\"EUR\" reportDate=\"20300304\" cash=\"100.00\" total=\"500.00\"/>", "")
+        + statement("U0000001",
+        "<EquitySummaryByReportDateInBase accountId=\"U0000001\" currency=\"EUR\" reportDate=\"20300304\" total=\"250.00\"/>", ""));
+    pruefe("Cash je Tag: fehlt cash bei einem von zwei Konten, ist der Tag unbekannt", FlexLeser.lies(zweiKontenEinsOhne).neuester().getBargeld() == null);
+    String kaputt = bericht(statement("U0000000",
+        "<EquitySummaryByReportDateInBase accountId=\"U0000000\" currency=\"EUR\" reportDate=\"20300304\" cash=\"abc\" total=\"500.00\"/>", ""));
+    pruefe("Cash je Tag: unlesbare Zahl bricht mit Meldung zum Feld ab", fehlerBei(kaputt) != null && fehlerBei(kaputt).contains("cash"));
+
     BigDecimal summe = BigDecimal.ZERO;
     for (Position p : t2.getPositionen())
       summe = summe.add(p.getWert());

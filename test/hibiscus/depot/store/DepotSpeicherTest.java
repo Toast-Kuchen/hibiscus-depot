@@ -638,6 +638,28 @@ public class DepotSpeicherTest
     pruefe("Flex: neuer Tag nur mit Nettovermoegen wird gespeichert", sf.speichernFlex(Depot.ID_IBKR, f.parse("2030-03-07 11:00:00"), neuerTag).size() == 1
         && sf.staende(Depot.ID_IBKR).size() == 3);
 
+    // Cash je Tag: ein Tag nur mit Nettovermoegen speichert das Cash aus dem Bericht; ohne Angabe bleibt es unbekannt
+    DepotSpeicher sc = new DepotSpeicher(new Jdbc(DriverManager.getConnection("jdbc:h2:mem:flexcash;DB_CLOSE_DELAY=-1")));
+    sc.anlegen();
+    sc.platzhalterAnlegen();
+    Date bt4 = f.parse("2030-03-08 00:00:00");
+    Date bt5 = f.parse("2030-03-09 00:00:00");
+    FlexBericht cashBericht = new FlexBericht();
+    FlexBericht.Tag ct4 = new FlexBericht.Tag(bt4, new BigDecimal("10200.00"), "EUR");
+    ct4.setBargeld(new BigDecimal("1207.25"));
+    cashBericht.getTage().add(ct4);
+    cashBericht.getTage().add(new FlexBericht.Tag(bt5, new BigDecimal("10300.00"), "EUR"));
+    List<StandInfo> cs = sc.speichernFlex(Depot.ID_IBKR, f.parse("2030-03-09 18:00:00"), cashBericht);
+    pruefe("Flex: Tag ohne Positionen mit Cash aus dem Bericht", cs.size() == 2 && cs.get(0).getBargeld() != null && new BigDecimal("1207.25").compareTo(cs.get(0).getBargeld()) == 0
+        && cs.get(1).getBargeld() == null);
+    boolean gelesen = false;
+    for (StandInfo si : sc.staende(Depot.ID_IBKR))
+    {
+      if ("2030-03-08".equals(si.getTag()))
+        gelesen = si.getBargeld() != null && new BigDecimal("1207.25").compareTo(si.getBargeld()) == 0;
+    }
+    pruefe("Flex: das Cash steht auch nach dem Neulesen aus der Datenbank da", gelesen);
+
     Date davor = f.parse("2030-03-03 00:00:00");
     sf.speichernHand(Depot.ID_IBKR, davor, new BigDecimal("5000"));
     FlexBericht ersetzt = new FlexBericht();

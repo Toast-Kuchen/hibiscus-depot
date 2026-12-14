@@ -1209,7 +1209,7 @@ public class VerteilungTab implements Part
     if (this.gesamtOhneAufteilung > 0)
       titel += " \u2013 " + this.gesamtOhneAufteilung + (this.gesamtOhneAufteilung == 1 ? " Tag" : " Tage") + " ohne bekannte Positionen nicht dargestellt";
     if (p.size() < 2)
-      titel += this.gesamtPunkte.size() < 2 ? " \u2013 erst ein Punkt gespeichert, f\u00fcr eine Linie braucht es mindestens zwei"
+      titel += this.gesamtPunkte.size() < 2 ? " \u2013 erst ein Stand gespeichert, die kurze Strecke zeigt nur seine Lage; eine Linie gibt es ab dem zweiten Stand"
           : " \u2013 im Zeitraum weniger als zwei Punkte, einen l\u00e4ngeren Zeitraum w\u00e4hlen";
     List<VerlaufDiagramm.Linie> l = new ArrayList<VerlaufDiagramm.Linie>();
     l.add(new VerlaufDiagramm.Linie(gefiltert ? "Auswahl" : "Gesamtdepot", p, new int[] {0x20, 0x20, 0x20}, false));
@@ -1290,7 +1290,7 @@ public class VerteilungTab implements Part
     }
     String titel = a.name + ": Kurs in " + r.getEinheit();
     if (r.getPunkte().size() < 2)
-      titel += " \u2013 nur ein Kurs im Zeitraum, f\u00fcr eine Linie braucht es mindestens zwei";
+      titel += " \u2013 nur ein Kurs im Zeitraum, die kurze Strecke zeigt nur seine Lage; eine Linie gibt es ab dem zweiten Kurs";
     return new VerlaufDiagramm.Daten(titel, linien, "Kurs\u00e4nderung");
   }
 

@@ -99,6 +99,30 @@ public class Verlauf
   }
 
   /**
+   * Macht eine Reihe mit nur einem Punkt sichtbar. Ein einzelner Punkt ergibt im Liniendiagramm von Hibiscus nichts Sichtbares
+   * (ohne Symbole) und eine Zeitachse ueber Jahrzehnte. Deshalb wird er als kurze waagerechte Strecke gezeichnet: derselbe Wert am
+   * Tag danach. Das ist nur zum Zeichnen; gespeichert und gerechnet wird mit dem einen Punkt, und der Titel des Diagramms sagt, dass
+   * es erst einen Stand gibt. Reihen mit keinem oder mehreren Punkten bleiben, wie sie sind.
+   * @param punkte die Reihe, aufsteigend nach Tag.
+   * @return die Reihe zum Zeichnen (bei einem Punkt eine neue Liste mit zwei Punkten, sonst dieselbe Liste).
+   */
+  public static List<Punkt> sichtbar(List<Punkt> punkte)
+  {
+    if (punkte == null || punkte.size() != 1)
+      return punkte;
+    Punkt p = punkte.get(0);
+    if (p == null || p.getTag() == null || p.getWert() == null)
+      return punkte;
+    java.util.Calendar c = java.util.Calendar.getInstance();
+    c.setTime(p.getTag());
+    c.add(java.util.Calendar.DAY_OF_MONTH, 1);
+    List<Punkt> result = new ArrayList<Punkt>();
+    result.add(p);
+    result.add(new Punkt(c.getTime(), p.getWert(), p.getName()));
+    return result;
+  }
+
+  /**
    * Die Aenderung vom ersten zum letzten Punkt einer Reihe in Prozent.
    * @param punkte die Reihe, aufsteigend nach Tag.
    * @return die Aenderung auf zwei Stellen gerundet oder null, wenn es weniger als zwei Punkte gibt oder der erste Wert nicht

@@ -198,7 +198,7 @@ public class EntwicklungListe implements Part
           if (ohneKurs > 0)
             t += " \u2013 " + ohneKurs + (ohneKurs == 1 ? " Tag" : " Tage") + " ohne vollst\u00e4ndige Kurse nicht dargestellt";
           if (p.size() < 2)
-            t += punkte.size() < 2 ? " \u2013 erst ein Punkt gespeichert, f\u00fcr eine Linie braucht es mindestens zwei"
+            t += punkte.size() < 2 ? " \u2013 erst ein Stand gespeichert, die kurze Strecke zeigt nur seine Lage; eine Linie gibt es ab dem zweiten Stand"
                 : " \u2013 im Zeitraum weniger als zwei Punkte, einen l\u00e4ngeren Zeitraum w\u00e4hlen";
           List<VerlaufDiagramm.Linie> l = new ArrayList<VerlaufDiagramm.Linie>();
           l.add(new VerlaufDiagramm.Linie(name, p, f, false));

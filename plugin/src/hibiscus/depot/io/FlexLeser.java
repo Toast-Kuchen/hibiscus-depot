@@ -121,6 +121,9 @@ public class FlexLeser
 
     // Nettovermoegen je Berichtstag, bei mehreren Konten zusammengezaehlt
     Map<String, BigDecimal> nav = new TreeMap<String, BigDecimal>();
+    // Cash je Berichtstag (Cash plus Zins- und Dividendenabgrenzung); fehlt das Feld Cash bei einem Konto, ist der Tag unbekannt
+    Map<String, BigDecimal> cash = new TreeMap<String, BigDecimal>();
+    Set<String> cashUnbekannt = new HashSet<String>();
     Set<String> gesehen = new HashSet<String>();
     Set<String> konten = new LinkedHashSet<String>();
     String basis = null;
@@ -143,6 +146,14 @@ public class FlexLeser
       String k = schluessel(tag);
       BigDecimal alt = nav.get(k);
       nav.put(k, alt == null ? total : alt.add(total));
+      BigDecimal c = cashTag(e);
+      if (c == null)
+        cashUnbekannt.add(k);
+      else
+      {
+        BigDecimal altCash = cash.get(k);
+        cash.put(k, altCash == null ? c : altCash.add(c));
+      }
     }
     if (nav.size() == 0)
       throw new IOException("Der Bericht enth\u00e4lt keinen Abschnitt \u201eNettoverm\u00f6genswert (NAV) in der Basisw\u00e4hrung\u201c "
@@ -187,6 +198,8 @@ public class FlexLeser
     {
       Date tag = tag(en.getKey(), "reportDate");
       FlexBericht.Tag t = new FlexBericht.Tag(tag, en.getValue(), basis);
+      if (!cashUnbekannt.contains(en.getKey()))
+        t.setBargeld(cash.get(en.getKey()));
       List<Position> l = proTag.remove(en.getKey());
       if (l != null)
       {
@@ -216,6 +229,27 @@ public class FlexLeser
       bericht.getHinweise().add("Positionen vom " + anzeige(tag(en.getKey(), "reportDate"))
           + " ohne Nettoverm\u00f6gen im Bericht wurden nicht \u00fcbernommen.");
     return bericht;
+  }
+
+  /**
+   * Das Cash einer Nettovermoegen-Zeile: Feld cash plus Zinsabgrenzung (interestAccruals) und Dividendenabgrenzung (dividendAccruals),
+   * die zusammen mit dem Cash den Teil des Vermoegens ausmachen, der nicht in Papieren steckt. Fehlt cash, ist das Cash unbekannt;
+   * fehlt eine Abgrenzung, zaehlt sie 0.
+   * @return das Cash oder null.
+   */
+  private static BigDecimal cashTag(Element e) throws IOException
+  {
+    String c = attr(e, "cash");
+    if (c == null)
+      return null;
+    BigDecimal summe = zahl(c, "cash");
+    String zins = attr(e, "interestAccruals");
+    if (zins != null)
+      summe = summe.add(zahl(zins, "interestAccruals"));
+    String div = attr(e, "dividendAccruals");
+    if (div != null)
+      summe = summe.add(zahl(div, "dividendAccruals"));
+    return summe;
   }
 
   private static Position position(Element e, String basis) throws IOException
