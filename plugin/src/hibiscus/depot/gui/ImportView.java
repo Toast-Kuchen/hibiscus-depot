@@ -13,7 +13,7 @@ import de.willuhn.logging.Logger;
 
 /**
  * Die Seite "Importe": ein Reiter je Quelle, aus der das Plugin Daten liest. Bisher gibt es hier den Reiter fuer die monatlichen
- * PDF-Kontoauszuege der easybank-Kreditkarte; weitere Quellen (Trade Republic, Bitpanda, Interactive Brokers, spaeter Openbank
+ * PDF-Kontoauszuege der easybank-Kreditkarte und den Reiter "Konten" (das Offline-Konto je Quelle, auf Knopfdruck angelegt); weitere Quellen (Trade Republic, Bitpanda, Interactive Brokers, spaeter Openbank
  * und ING) kommen als eigene Reiter dazu. Das Plugin liest nur Dateien, Zugangsdaten braucht es hier nie.
  */
 public class ImportView extends AbstractView
@@ -43,6 +43,17 @@ public class ImportView extends AbstractView
     {
       Logger.error("hibiscus.depot: unable to show easybank import", e);
       easybank.addText("Der Reiter konnte nicht erstellt werden: " + e.getMessage(), true);
+    }
+
+    TabGroup konten = new TabGroup(folder, "Konten", true);
+    try
+    {
+      new KontenPanel(konten.getComposite());
+    }
+    catch (Exception e)
+    {
+      Logger.error("hibiscus.depot: unable to show accounts tab", e);
+      konten.addText("Der Reiter konnte nicht erstellt werden: " + e.getMessage(), true);
     }
   }
 }

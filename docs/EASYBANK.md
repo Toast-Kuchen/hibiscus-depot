@@ -26,4 +26,4 @@ Der Plan (`Importplan`) rechnet vor dem Schreiben alles durch und sperrt bei jed
 - Es liest nur lokale PDF-Dateien. Kein Netz, keine Zugangsdaten.
 - Keine KI im Plugin, keine Kosten.
 - Die Oberfläche läuft nur in einem echten Jameica; die Logik hat Tests auf einer Speicher-Datenbank. `KontoAnleger` und `UmsatzSchreiber` sind nur gegen die Quellen von Hibiscus gebaut, nie gelaufen.
-- Kategorien und eine Händler-Merkliste folgen später.
+- Kategorien und eine Händler-Merkliste folgen später, **nicht in diesem Plugin**: Beschluss vom 14.12.2026, die Zuordnung der Kategorien liegt im Plugin „Banken und Depot-Cash“ (liest den Kategoriebaum von Hibiscus live, wie das Steuer-Plugin). Der Import schreibt die Buchungen ohne Kategorie.
