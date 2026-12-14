@@ -172,7 +172,7 @@ public class KursAbrufTest
     pruefe("Euro-Kurs hat Vorrang vor Umrechnung", e2c.isOk() && "CCC.DE".equals(e2c.getSymbol()) && "Test".equals(e2c.getKurse().get(0).getQuelle())
         && !q2c.abgefragt.contains("EURUSD=X"));
 
-    // 2d) Wechselkurs zu alt (mehr als sieben Tage vor dem Kurs): der Tag bleibt aus; Pence werden nicht umgerechnet
+    // 2d) Wechselkurs zu alt (mehr als sieben Tage vor dem Kurs): der Tag bleibt aus
     Attrappe q2d = new Attrappe();
     List<Kursquelle.Treffer> tr2d = new ArrayList<Kursquelle.Treffer>();
     tr2d.add(new Kursquelle.Treffer("DDD", "US", "Beispiel"));
@@ -182,14 +182,46 @@ public class KursAbrufTest
     KursAbruf.Ergebnis e2d = KursAbruf.hole(q2d, ISIN, null, von, bis);
     pruefe("zu alter Wechselkurs: Tag bleibt aus", e2d.isOk() && e2d.getKurse().size() == 1 && F.format(e2d.getKurse().get(0).getTag()).equals("2030-05-03")
         && e2d.getKurse().get(0).getKurs().compareTo(new BigDecimal("3")) == 0);
+    // 2e) Pence (GBp): durch 100 in Pfund, dann mit EURGBP=X in Euro: 900 Pence = 9 Pfund, bei 0,8 Pfund je Euro 11,25 Euro
     Attrappe q2e = new Attrappe();
     List<Kursquelle.Treffer> tr2e = new ArrayList<Kursquelle.Treffer>();
     tr2e.add(new Kursquelle.Treffer("EEE.L", "LSE", "Beispiel"));
     q2e.treffer.put(ISIN, tr2e);
     q2e.verlaeufe.put("EEE.L", verlauf("EEE.L", "GBp", "2030-05-01", "900"));
+    q2e.verlaeufe.put("EURGBP=X", verlauf("EURGBP=X", "GBP", "2030-04-30", "0.8"));
     KursAbruf.Ergebnis e2e = KursAbruf.hole(q2e, ISIN, null, von, bis);
-    pruefe("Pence (GBp) werden nicht umgerechnet", !e2e.isOk() && e2e.getFehler().contains("GBp") && e2e.getFehler().contains("nicht umgerechnet")
-        && !q2e.abgefragt.contains("EURGBp=X"));
+    pruefe("Pence (GBp): umgerechnet in Euro", e2e.isOk() && e2e.getKurse().size() == 1 && e2e.getKurse().get(0).getKurs().compareTo(new BigDecimal("11.25")) == 0
+        && "EUR".equals(e2e.getKurse().get(0).getEinheit()) && "EEE.L".equals(e2e.getSymbol()));
+    pruefe("Pence (GBp): Quelle nennt die Umrechnung", "Test (GBp umgerechnet)".equals(e2e.getKurse().get(0).getQuelle()));
+    pruefe("Pence (GBp): Wechselkurs des Pfunds", q2e.abgefragt.contains("EURGBP=X") && !q2e.abgefragt.contains("EURGBp=X"));
+
+    // 2f) GBX heisst dasselbe wie GBp; ein Kurs in Pfund (GBP) wird nur durch den Wechselkurs geteilt, nicht durch 100
+    Attrappe q2f = new Attrappe();
+    List<Kursquelle.Treffer> tr2f = new ArrayList<Kursquelle.Treffer>();
+    tr2f.add(new Kursquelle.Treffer("FFF.L", "LSE", "Beispiel"));
+    q2f.treffer.put(ISIN, tr2f);
+    q2f.verlaeufe.put("FFF.L", verlauf("FFF.L", "GBX", "2030-05-01", "400"));
+    q2f.verlaeufe.put("EURGBP=X", verlauf("EURGBP=X", "GBP", "2030-04-30", "0.8"));
+    KursAbruf.Ergebnis e2f = KursAbruf.hole(q2f, ISIN, null, von, bis);
+    pruefe("GBX wie GBp", e2f.isOk() && e2f.getKurse().get(0).getKurs().compareTo(new BigDecimal("5")) == 0);
+    Attrappe q2g = new Attrappe();
+    List<Kursquelle.Treffer> tr2g = new ArrayList<Kursquelle.Treffer>();
+    tr2g.add(new Kursquelle.Treffer("GGG.L", "LSE", "Beispiel"));
+    q2g.treffer.put(ISIN, tr2g);
+    q2g.verlaeufe.put("GGG.L", verlauf("GGG.L", "GBP", "2030-05-01", "4.0"));
+    q2g.verlaeufe.put("EURGBP=X", verlauf("EURGBP=X", "GBP", "2030-04-30", "0.8"));
+    KursAbruf.Ergebnis e2g = KursAbruf.hole(q2g, ISIN, null, von, bis);
+    pruefe("Pfund (GBP): nur Wechselkurs, kein Teilen durch 100", e2g.isOk() && e2g.getKurse().get(0).getKurs().compareTo(new BigDecimal("5")) == 0
+        && "Test (GBP umgerechnet)".equals(e2g.getKurse().get(0).getQuelle()));
+
+    // 2h) Pence ohne Wechselkurs: Fehlertext nennt das Symbol des Pfunds
+    Attrappe q2h = new Attrappe();
+    List<Kursquelle.Treffer> tr2h = new ArrayList<Kursquelle.Treffer>();
+    tr2h.add(new Kursquelle.Treffer("HHH.L", "LSE", "Beispiel"));
+    q2h.treffer.put(ISIN, tr2h);
+    q2h.verlaeufe.put("HHH.L", verlauf("HHH.L", "GBp", "2030-05-01", "900"));
+    KursAbruf.Ergebnis e2h = KursAbruf.hole(q2h, ISIN, null, von, bis);
+    pruefe("Pence ohne Wechselkurs: Fehler nennt EURGBP=X", !e2h.isOk() && e2h.getFehler().contains("EURGBP=X"));
 
     // 3) kein Treffer
     KursAbruf.Ergebnis e3 = KursAbruf.hole(new Attrappe(), ISIN, null, von, bis);

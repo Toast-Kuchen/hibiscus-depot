@@ -15,7 +15,8 @@ import hibiscus.depot.model.Kurs;
  * und das erste Symbol genommen, das Kurse in Euro liefert (hoechstens acht Kandidaten, deutsche und Euro-Boersen zuerst).
  * Gibt es nur Kurse in einer Fremdwaehrung (zum Beispiel US-Aktien in USD), werden sie mit dem Wechselkurs desselben Tages
  * der Quelle (Symbol EURUSD=X und so weiter) in Euro umgerechnet; die Quelle der Kurse heisst dann "Yahoo (USD umgerechnet)".
- * Ein Kurs in Euro hat immer Vorrang.
+ * Londoner Papiere fuehrt Yahoo oft in Pence (GBp, auch GBX): Sie werden erst durch 100 in Pfund (GBP) und dann mit EURGBP=X
+ * in Euro umgerechnet. Ein Kurs in Euro hat immer Vorrang.
  */
 public class KursAbruf
 {
@@ -226,21 +227,33 @@ public class KursAbruf
     return erg;
   }
 
-  /** @return true bei einer Waehrung aus drei Grossbuchstaben (USD, CHF, GBP ...); "GBp" (Pence) und Ungewoehnliches nicht. */
+  /** @return true bei einer Waehrung aus drei Grossbuchstaben (USD, CHF, GBP ...) und bei Pence (GBp, GBX); Ungewoehnliches nicht. */
   private static boolean umrechenbar(String waehrung)
   {
-    return waehrung != null && waehrung.matches("[A-Z]{3}") && !"EUR".equals(waehrung);
+    return waehrung != null && ((waehrung.matches("[A-Z]{3}") && !"EUR".equals(waehrung)) || istPence(waehrung));
   }
 
-  /** @return das Symbol des Wechselkurses "Fremdwaehrung je Euro", z.B. EURUSD=X. */
+  /** @return true bei Pence: Yahoo nennt sie "GBp", manche Quellen "GBX". Ein Pfund hat 100 Pence. */
+  private static boolean istPence(String waehrung)
+  {
+    return "GBp".equals(waehrung) || "GBX".equals(waehrung);
+  }
+
+  /** @return die Waehrung, deren Wechselkurs gilt: bei Pence das Pfund (GBP), sonst die Waehrung selbst. */
+  private static String grundWaehrung(String waehrung)
+  {
+    return istPence(waehrung) ? "GBP" : waehrung;
+  }
+
+  /** @return das Symbol des Wechselkurses "Fremdwaehrung je Euro", z.B. EURUSD=X; bei Pence der Kurs des Pfunds (EURGBP=X). */
   private static String fxSymbol(String waehrung)
   {
-    return "EUR" + waehrung + "=X";
+    return "EUR" + grundWaehrung(waehrung) + "=X";
   }
 
   /**
    * Rechnet die Kurse eines Symbols in einer Fremdwaehrung mit dem Wechselkurs desselben Tages in Euro um: Kurs in Euro =
-   * Kurs in Fremdwaehrung geteilt durch den Wechselkurs (Fremdwaehrung je Euro). Fehlt fuer einen Tag ein Wechselkurs, nimmt
+   * Kurs in Fremdwaehrung geteilt durch den Wechselkurs (Fremdwaehrung je Euro); bei Pence zuerst geteilt durch 100. Fehlt fuer einen Tag ein Wechselkurs, nimmt
    * die Umrechnung den letzten davor (hoechstens sieben Tage alt); sonst bleibt der Tag aus.
    * @throws IOException wenn es keine Wechselkurse gibt.
    */
@@ -269,7 +282,10 @@ public class KursAbruf
       Kurs k = new Kurs();
       k.setIsin(isin);
       k.setTag(tag);
-      k.setKurs(v.getKurse().get(i).divide(rate, 6, java.math.RoundingMode.HALF_UP));
+      BigDecimal kursFremd = v.getKurse().get(i);
+      if (istPence(waehrung))
+        kursFremd = kursFremd.divide(new BigDecimal("100"));
+      k.setKurs(kursFremd.divide(rate, 6, java.math.RoundingMode.HALF_UP));
       k.setEinheit("EUR");
       k.setQuelle(name);
       result.add(k);
