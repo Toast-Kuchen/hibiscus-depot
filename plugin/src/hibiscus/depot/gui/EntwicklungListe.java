@@ -36,7 +36,11 @@ public class EntwicklungListe implements Part
 {
   private final static String ART = "Wert\u00e4nderung einschlie\u00dflich K\u00e4ufe und Verk\u00e4ufe";
 
+  private final static String ART_BARGELD = "Ver\u00e4nderung des Cash";
+
   private final DepotSpeicher speicher;
+  /** true, wenn die Liste das Cash der Depots zeigt statt ihres Wertes. */
+  private final boolean bargeld;
   private ZeitLeiste leiste = null;
   private Zeitraum zeitraum = Zeitraum.JAHRESBEGINN;
   private boolean gewaehlt = false;
@@ -51,7 +55,18 @@ public class EntwicklungListe implements Part
    */
   public EntwicklungListe(DepotSpeicher speicher)
   {
+    this(speicher, false);
+  }
+
+  /**
+   * @param speicher der Speicher.
+   * @param bargeld true, wenn die Liste das Cash der Depots zeigt (die gespeicherten Staende mit Angabe zum Bargeld, ohne Tageswerte
+   *          dazwischen), false fuer den Wert der Papiere.
+   */
+  public EntwicklungListe(DepotSpeicher speicher, boolean bargeld)
+  {
     this.speicher = speicher;
+    this.bargeld = bargeld;
   }
 
   /**
@@ -120,7 +135,7 @@ public class EntwicklungListe implements Part
     {
       for (Depot d : this.depots)
       {
-        Entwicklung e = this.speicher.entwicklung(d.getId());
+        Entwicklung e = this.bargeld ? Entwicklung.aus(null, this.speicher.bargeldVerlauf(d.getId())) : this.speicher.entwicklung(d.getId());
         if (e.getPunkte().size() == 0)
           continue;
         namen.add(d.getName());
@@ -137,8 +152,11 @@ public class EntwicklungListe implements Part
 
     if (entw.size() == 0)
     {
-      hinweis(this.depots.size() > 1 ? "Noch kein Depot hat gespeicherte St\u00e4nde. Mit \"Abrufen und speichern\" entsteht der erste."
-          : "Noch kein gespeicherter Stand. Mit \"Abrufen und speichern\" entsteht der erste.");
+      if (this.bargeld)
+        hinweis("Noch kein gespeicherter Stand mit Angabe zum Cash. Ein Abruf oder Import legt einen an; ein Stand von Hand oder ein Bericht nur mit der Summe trennt das Cash nicht.");
+      else
+        hinweis(this.depots.size() > 1 ? "Noch kein Depot hat gespeicherte St\u00e4nde. Mit \"Abrufen und speichern\" entsteht der erste."
+            : "Noch kein gespeicherter Stand. Mit \"Abrufen und speichern\" entsteht der erste.");
       fertig();
       return;
     }
@@ -169,12 +187,13 @@ public class EntwicklungListe implements Part
         alle.add(e.getPunkte());
         ohne += e.getTageOhneKurs();
       }
-      diagramm("Gesamt \u2013 Summe aller Depots (Euro, jeweils letzter bekannter Wert)", ohne, "Gesamt", Verlauf.gesamt(alle), 0, hoehe);
+      diagramm(this.bargeld ? "Gesamt \u2013 Cash aller Depots (Euro, jeweils letzter bekannter Wert)" : "Gesamt \u2013 Summe aller Depots (Euro, jeweils letzter bekannter Wert)",
+          ohne, "Gesamt", Verlauf.gesamt(alle), 0, hoehe);
     }
     for (int i = 0; i < entw.size(); ++i)
     {
       Entwicklung e = entw.get(i);
-      diagramm(namen.get(i) + " (Euro)", e.getTageOhneKurs(), namen.get(i), e.getPunkte(), i + 1, hoehe);
+      diagramm(namen.get(i) + (this.bargeld ? " Cash (Euro)" : " (Euro)"), e.getTageOhneKurs(), namen.get(i), e.getPunkte(), i + 1, hoehe);
     }
     fertig();
   }
@@ -184,6 +203,7 @@ public class EntwicklungListe implements Part
     try
     {
       final int[] f = farbe == 0 ? new int[] {0x20, 0x20, 0x20} : Diagramme.farbe(farbe);
+      final String art = this.bargeld ? ART_BARGELD : ART;
       VerlaufDiagramm d = new VerlaufDiagramm(false, this.zeitraum);
       d.setHoehe(hoehe);
       d.paint(this.inner);
@@ -200,7 +220,7 @@ public class EntwicklungListe implements Part
                 : " \u2013 im Zeitraum weniger als zwei Punkte, einen l\u00e4ngeren Zeitraum w\u00e4hlen";
           List<VerlaufDiagramm.Linie> l = new ArrayList<VerlaufDiagramm.Linie>();
           l.add(new VerlaufDiagramm.Linie(name, p, f, false));
-          return new VerlaufDiagramm.Daten(t, l, ART);
+          return new VerlaufDiagramm.Daten(t, l, art);
         }
       });
       this.diagramme.add(d);

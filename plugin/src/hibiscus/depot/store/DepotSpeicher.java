@@ -12,6 +12,7 @@ import java.util.UUID;
 
 import hibiscus.depot.model.Anlageklasse;
 import hibiscus.depot.model.Aufteilung;
+import hibiscus.depot.model.BargeldStand;
 import hibiscus.depot.model.Auswertung;
 import hibiscus.depot.model.Depot;
 import hibiscus.depot.model.DepotStand;
@@ -21,6 +22,7 @@ import hibiscus.depot.model.Klassen;
 import hibiscus.depot.model.Kurs;
 import hibiscus.depot.model.Papier;
 import hibiscus.depot.model.Position;
+import hibiscus.depot.model.Punkt;
 import hibiscus.depot.model.Rueckrechnung;
 import hibiscus.depot.model.StandPunkt;
 import hibiscus.depot.model.Tageskurve;
@@ -1592,6 +1594,85 @@ public class DepotSpeicher
   public Entwicklung entwicklung(int depotId) throws Exception
   {
     return Entwicklung.aus(tageskurve(depotId), Verlauf.staende(verlauf(depotId)), aufteilung(depotId));
+  }
+
+  /**
+   * Die Nummern der Depots, die Bargeld haben: mindestens ein Stand mit einer Angabe zum Bargeld, die nicht 0 ist. Nur diese Depots
+   * bekommen in der Auswahl der Ansicht einen Eintrag fuer ihr Bargeld, im Cockpit ein Konto.
+   * @return die Nummern der Depots.
+   * @throws Exception
+   */
+  public java.util.Set<Integer> depotsMitBargeld() throws Exception
+  {
+    java.util.Set<Integer> result = new java.util.LinkedHashSet<Integer>();
+    for (Object[] r : this.sql.abfrage("select distinct konto_id from hibdepot_stand where bargeld is not null and bargeld <> 0"))
+      result.add(Integer.valueOf(((Number) r[0]).intValue()));
+    return result;
+  }
+
+  /**
+   * Das Bargeld eines Depots an den Tagen seiner gespeicherten Staende, in Euro, aufsteigend nach Tag, fuer das Diagramm. Es zaehlen nur
+   * Staende mit einer Angabe zum Bargeld; Nachtraege (rueckgerechnet, ohne Bargeldzeilen) und Staende in fremder Waehrung fehlen. Von
+   * mehreren Staenden desselben Tages gilt der letzte.
+   * @param depotId die Nummer des Depots.
+   * @return die Punkte.
+   * @throws Exception
+   */
+  public List<Punkt> bargeldVerlauf(int depotId) throws Exception
+  {
+    List<Punkt> result = new ArrayList<Punkt>();
+    List<StandInfo> list = staende(depotId);
+    for (int i = list.size() - 1; i >= 0; --i)
+    {
+      StandInfo st = list.get(i);
+      if (st.getBargeld() == null || QUELLE_NACHTRAG.equals(st.getQuelle()) || !"EUR".equals(st.getWaehrung()))
+        continue;
+      Date tag = new SimpleDateFormat(TAG).parse(st.getTag());
+      Punkt p = new Punkt(tag, st.getBargeld());
+      int n = result.size();
+      if (n > 0 && result.get(n - 1).getTag().equals(tag))
+        result.set(n - 1, p);
+      else
+        result.add(p);
+    }
+    return result;
+  }
+
+  /**
+   * Alle gespeicherten Staende der Depots mit ihrem Bargeld, neueste zuerst, fuer die Tabelle in der Ansicht des Bargelds. Ein Nachtrag
+   * hat kein Bargeld (es wird dort nicht gerechnet), ebenso ein Stand ohne Angabe.
+   * @param depots die Depots.
+   * @return die Zeilen.
+   * @throws Exception
+   */
+  public List<BargeldStand> bargeldStaende(List<Depot> depots) throws Exception
+  {
+    List<BargeldStand> result = new ArrayList<BargeldStand>();
+    for (Depot d : depots)
+    {
+      String name = d.getName() != null ? d.getName() : "Depot " + d.getId();
+      for (StandInfo st : staende(d.getId()))
+      {
+        java.math.BigDecimal bargeld = QUELLE_NACHTRAG.equals(st.getQuelle()) ? null : st.getBargeld();
+        result.add(new BargeldStand(name, st.getTag(), st.getAbgerufen(), st.getQuelle(), st.getWaehrung(), st.getSumme(), bargeld));
+      }
+    }
+    java.util.Collections.sort(result, new java.util.Comparator<BargeldStand>()
+    {
+      public int compare(BargeldStand a, BargeldStand b)
+      {
+        int c = b.getTag().compareTo(a.getTag());
+        if (c != 0)
+          return c;
+        c = a.getDepot().compareTo(b.getDepot());
+        if (c != 0)
+          return c;
+        if (a.getAbgerufen() == null || b.getAbgerufen() == null)
+          return 0;
+        return b.getAbgerufen().compareTo(a.getAbgerufen());
+      }
+    });
+    return result;
   }
 
   /**

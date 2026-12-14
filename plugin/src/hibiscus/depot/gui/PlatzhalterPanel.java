@@ -76,7 +76,7 @@ public class PlatzhalterPanel
     if (Depot.QUELLE_MANUELL.equals(d.getQuelle()))
       return "F\u00fcr dieses Depot ist die manuelle Erfassung oder der Import einer CSV-Datei vorgesehen, die du aus der App oder dem Online-Konto von "
           + d.getBank() + " holst; sie wird nur auf deinem Rechner gelesen. Das ist noch nicht eingebaut. "
-          + "Bis dahin steht das Depot in der \u00dcbersicht \u201eAlle Depots\u201c mit dem Hinweis, dass noch kein Stand vorliegt, und z\u00e4hlt nicht im Gesamtwert.";
+          + "Bis dahin steht das Depot in der \u00dcbersicht \u201eWertpapiere aller Depots\u201c mit dem Hinweis, dass noch kein Stand vorliegt, und z\u00e4hlt nicht im Gesamtwert.";
     return "F\u00fcr dieses Depot ist noch kein Import eingerichtet.";
   }
 

@@ -65,7 +65,7 @@ public class CsvPanel implements Part
       + "Fehlen Buchungen aus der Zeit vor der ersten Datei, stimmt der Bestand nicht; dann meldet das Plugin, wenn etwas negativ w\u00fcrde. "
       + "Die Kurse stammen aus den Kaufzeilen des Berichts, solange nichts Neueres da ist; neuere Kurse holst du im Reiter Kurse "
       + "(Krypto-Werte als K\u00dcRZEL-EUR, zum Beispiel AAA-EUR, bei Yahoo). Danach wertet \u201eNeu bewerten\u201c den Bestand mit den neuesten Kursen neu aus. "
-      + "Dieselbe M\u00fcnze bei Bitpanda und bei Trade Republic l\u00e4uft in \u201eAlle Depots\u201c als ein Papier zusammen.\n"
+      + "Dieselbe M\u00fcnze bei Bitpanda und bei Trade Republic l\u00e4uft in \u201eWertpapiere aller Depots\u201c als ein Papier zusammen.\n"
       + "\n"
       + "Gespeichert wird nur, was f\u00fcr Bestand und Guthaben n\u00f6tig ist: Datum, Art, Krypto-Wert, Menge, Kurs, Betrag und die Transaktionskennung. "
       + "Das Plugin legt keine Ums\u00e4tze in Hibiscus an und verbindet sich nicht mit Bitpanda. "

@@ -61,6 +61,7 @@ import hibiscus.depot.io.DepotSyncJob;
 import hibiscus.depot.io.ProbeErgebnis;
 import hibiscus.depot.io.UpdDiagnose;
 import hibiscus.depot.model.Auswertung;
+import hibiscus.depot.model.BargeldAnsicht;
 import hibiscus.depot.model.Betrag;
 import hibiscus.depot.model.Depot;
 import hibiscus.depot.model.Entwicklung;
@@ -78,13 +79,14 @@ import hibiscus.depot.store.StandInfo;
  */
 public class DepotView extends AbstractView
 {
-  private final static Depot ALLE = new Depot(Integer.MIN_VALUE, "Alle Depots", "", "", "EUR");
+  private final static Depot ALLE = new Depot(Integer.MIN_VALUE, "Wertpapiere aller Depots", "", "", "EUR");
 
   private SelectInput ansicht = null;
   private Depot aktDepot = null;
   private Konto aktKonto = null;
   private Composite panelDepot = null;
   private UebersichtPanel uebersicht = null;
+  private BargeldPanel bargeld = null;
   private PlatzhalterPanel platzhalter = null;
   private FlexPanel flex = null;
   private CsvPanel csv = null;
@@ -158,7 +160,7 @@ public class DepotView extends AbstractView
 
     Container c = new SimpleContainer(getParent());
     c.addHeadline("Depot");
-    c.addText("W\u00e4hle oben \"Alle Depots\" f\u00fcr die \u00dcbersicht oder ein einzelnes Depot. Bei einem Depot mit Bankzugang holt \"Abrufen und speichern\" den Bestand "
+    c.addText("W\u00e4hle oben \"Wertpapiere aller Depots\" f\u00fcr die \u00dcbersicht, \"Cash aller Depots\" f\u00fcr das Cash, ein einzelnes Depot oder dessen Cash. Bei einem Depot mit Bankzugang holt \"Abrufen und speichern\" den Bestand "
         + "\u00fcber Hibiscus (gleiche PIN- und TAN-Abfrage wie sonst) und speichert ihn als Stand in der Hibiscus-Datenbank. Es entstehen keine Ums\u00e4tze. "
         + "Ein zweiter Abruf am selben Tag ersetzt den Stand dieses Tages.", true);
 
@@ -181,6 +183,14 @@ public class DepotView extends AbstractView
       public void accept(Depot d)
       {
         waehleDepot(d);
+      }
+    });
+
+    this.bargeld = new BargeldPanel(getParent(), this.speicher, new Consumer<Depot>()
+    {
+      public void accept(Depot d)
+      {
+        waehleDepot(new BargeldAnsicht(d));
       }
     });
 
@@ -450,8 +460,8 @@ public class DepotView extends AbstractView
     this.staende.setSummary(false);
     this.staende.addColumn("Tag", "tag", new TagTextFormatter());
     this.staende.addColumn("Berechnet/abgerufen", "abgerufen", new DatumFormatter());
-    this.staende.addColumn("Summe mit Bargeld", "summe", new ZahlFormatter(2));
-    this.staende.addColumn("davon Bargeld", "bargeld", new ZahlFormatter(2));
+    this.staende.addColumn("Summe mit Cash", "summe", new ZahlFormatter(2));
+    this.staende.addColumn("davon Cash", "bargeld", new ZahlFormatter(2));
     this.staende.addColumn("W\u00e4hrung", "waehrung");
     this.staende.addColumn("Positionen", "anzahl");
     this.staende.addColumn("Ohne Kurs", "ohneKurs");
@@ -607,7 +617,7 @@ public class DepotView extends AbstractView
   }
 
   /**
-   * Baut die Auswahl der Ansicht: "Alle Depots" zuerst, dann die Depots. Gleicht dabei die Depots mit den Depotkonten
+   * Baut die Auswahl der Ansicht: "Wertpapiere aller Depots" zuerst, dann "Cash aller Depots", dann die Depots und das Cash der Depots, die welches haben. Gleicht dabei die Depots mit den Depotkonten
    * von Hibiscus ab und legt beim ersten Mal die Platzhalter fuer Interactive Brokers, Trade Republic und Bitpanda an (neue Platzhalter spaeter einmalig dazu).
    */
   private List<Depot> depotAuswahl()
@@ -626,7 +636,16 @@ public class DepotView extends AbstractView
         this.speicher.platzhalterNachruesten(platzhalterBisher);
         Einstellungen.setPlatzhalterVersion(DepotSpeicher.PLATZHALTER_VERSION);
       }
-      items.addAll(this.speicher.depots());
+      List<Depot> depots = this.speicher.depots();
+      items.addAll(depots);
+      // Das Cash der Depots steht in keinem Diagramm der Depots; es hat eigene Eintraege: aller Depots und je Depot, das Cash hat.
+      items.add(1, new BargeldAnsicht());
+      java.util.Set<Integer> mitCash = this.speicher.depotsMitBargeld();
+      for (Depot d : depots)
+      {
+        if (mitCash.contains(Integer.valueOf(d.getId())))
+          items.add(new BargeldAnsicht(d));
+      }
     }
     catch (Exception e)
     {
@@ -740,13 +759,22 @@ public class DepotView extends AbstractView
     if (this.closed)
       return;
     Depot d = (Depot) this.ansicht.getValue();
+    if (d instanceof BargeldAnsicht)
+    {
+      this.aktDepot = null;
+      this.aktKonto = null;
+      zeigePanel(this.bargeld.getComposite());
+      this.bargeld.setze((BargeldAnsicht) d);
+      setStatus("Das Cash steht nicht in den Diagrammen der Depots, hier steht es allein.");
+      return;
+    }
     if (d == null || ALLE.equals(d))
     {
       this.aktDepot = null;
       this.aktKonto = null;
       zeigePanel(this.uebersicht.getComposite());
       this.uebersicht.aktualisiere();
-      setStatus(hatDepotkonto() ? "Alle Depots: Doppelklick auf ein Depot in der Tabelle \u00f6ffnet es."
+      setStatus(hatDepotkonto() ? "Wertpapiere aller Depots: Doppelklick auf ein Depot in der Tabelle \u00f6ffnet es."
           : "Kein Konto mit Kontoart Wertpapierdepot gefunden. In Hibiscus unter Konto-Details die Kontoart des Depots setzen.");
       return;
     }
@@ -836,7 +864,7 @@ public class DepotView extends AbstractView
   /** Zeigt eine der drei Seiten und blendet die anderen aus. */
   private void zeigePanel(Composite sichtbar)
   {
-    Composite[] alle = new Composite[] {this.uebersicht.getComposite(), this.panelDepot, this.platzhalter.getComposite()};
+    Composite[] alle = new Composite[] {this.uebersicht.getComposite(), this.bargeld.getComposite(), this.panelDepot, this.platzhalter.getComposite()};
     for (Composite p : alle)
     {
       boolean s = p == sichtbar;
@@ -976,7 +1004,7 @@ public class DepotView extends AbstractView
       {
         int papiere = list.size();
         text = "Stand zum " + new TagTextFormatter().format(stand.getTag()) + ", berechnet am " + df.format(stand.getAbgerufen()) + ": " + papiere
-            + (papiere == 1 ? " Position" : " Positionen") + (papiere < alle.size() ? " plus Bargeld (steht nicht in der Liste und in keinem Diagramm)" : "")
+            + (papiere == 1 ? " Position" : " Positionen") + (papiere < alle.size() ? " plus Cash (steht nicht in der Liste und in keinem Diagramm)" : "")
             + (papiere == 0 && alle.size() == 0 ? " (nur die Summe ist gespeichert, ohne Positionen)" : "")
             + (stand.getOhneKurs() > 0 ? ", " + stand.getOhneKurs() + " ohne Kurs" : "")
             + ". Bestand und Bargeld sind aus den importierten Zeilen gerechnet, Kurse siehe Spalte Hinweis.";
@@ -1135,7 +1163,7 @@ public class DepotView extends AbstractView
           text += "   (Nettoverm\u00f6gen " + ZahlFormatter.zahl(sum.add(bargeld), 2) + " " + waehrung + ", davon Bargeld und Abgrenzungen "
               + ZahlFormatter.zahl(bargeld, 2) + " " + waehrung + ")";
         else
-          text += "   (ohne Bargeld " + ZahlFormatter.zahl(bargeld, 2) + " " + waehrung + ")";
+          text += "   (ohne Cash " + ZahlFormatter.zahl(bargeld, 2) + " " + waehrung + ")";
       }
       setSumme(text);
     }

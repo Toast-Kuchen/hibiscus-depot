@@ -34,7 +34,7 @@ import hibiscus.depot.model.Uebersicht;
 import hibiscus.depot.store.DepotSpeicher;
 
 /**
- * Die Seite "Alle Depots": Gesamtwert aller Depots, drei Reiter: Depots (eine Zeile je Depot und darunter die Entwicklung jedes
+ * Die Seite "Wertpapiere aller Depots": Gesamtwert aller Depots, drei Reiter: Depots (eine Zeile je Depot und darunter die Entwicklung jedes
  * Depots), Papiere (die Papiere aller Depots zusammengefasst) und Verteilung (Gesamtverlauf, Torte, Papierliste und Kursverlauf). Es zaehlt von
  * jedem Depot der neueste gespeicherte Abruf; ein Depot ohne Stand oder in fremder Waehrung steht mit Hinweis da und zaehlt nicht mit.
  */
@@ -153,7 +153,7 @@ public class UebersichtPanel
     this.papierTabelle.addColumn("G/V in %", "gewinnProzent", new DepotView.ProzentFormatter());
     this.papierTabelle.addColumn("Depots", "depot");
     this.papierTabelle.addColumn("Kursart", "kursArt");
-    tabPapiere.addText("Die Papiere sind nach Anlageklasse sortiert (Bargeld, ETFs/Fonds, Aktien, Anleihen, Krypto ...). Papiere, die in mehreren Depots liegen, stehen einmal mit der Summe. "
+    tabPapiere.addText("Die Papiere sind nach Anlageklasse sortiert (ETFs/Fonds, Aktien, Anleihen, Krypto ...). Papiere, die in mehreren Depots liegen, stehen einmal mit der Summe. "
         + "Doppelklick zeigt den Kursverlauf des Papiers.", true);
     tabPapiere.addPart(this.papierTabelle);
 
@@ -233,7 +233,7 @@ public class UebersichtPanel
     if (u.getSumme() != null && u.getWaehrung() != null)
       this.gesamt.setText("Gesamtwert:  " + DepotView.ZahlFormatter.zahl(u.getSumme(), 2) + " " + u.getWaehrung() + "   (" + u.getAnzahlInSumme()
           + (u.getAnzahlInSumme() == 1 ? " Depot" : " Depots")
-          + (u.getBargeld() != null && u.getBargeld().signum() != 0 ? ", ohne Bargeld " + DepotView.ZahlFormatter.zahl(u.getBargeld(), 2) + " " + u.getWaehrung() : "")
+          + (u.getBargeld() != null && u.getBargeld().signum() != 0 ? ", ohne Cash " + DepotView.ZahlFormatter.zahl(u.getBargeld(), 2) + " " + u.getWaehrung() : "")
           + ")");
     else
       this.gesamt.setText("Gesamtwert:  noch kein Stand");
