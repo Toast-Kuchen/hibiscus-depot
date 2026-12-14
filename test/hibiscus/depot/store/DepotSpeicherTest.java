@@ -1310,40 +1310,6 @@ public class DepotSpeicherTest
       pruefe("Bargeld: die Aufteilung eines gerechneten Tages hat kein Bargeld", eKurve.getAufteilung().hat(tKurve) && eKurve.getAufteilung().teile(tKurve).size() == 1
           && new BigDecimal("1000.00").compareTo(eKurve.getAufteilung().summe(tKurve, null)) == 0);
 
-      // ---- Cash-Ansichten: welche Depots Bargeld haben, sein Verlauf und die Tabelle der Staende
-      List<Position> ohneBargeldZeile = new ArrayList<Position>();
-      ohneBargeldZeile.add(pos("XX0000000094", "Beispiel Aktie vier", "10", "120", "1200.00", "EUR", kursZeit));
-      sBg.speichern(83, f.parse("2030-05-04 10:00:00"), null, "FinTS", ohneBargeldZeile);
-      java.util.Set<Integer> mitCash = sBg.depotsMitBargeld();
-      pruefe("Cash: Depots mit Bargeld sind 80, 81 (neuer Stand mit 250) und 82, nicht 83 mit nur 0", mitCash.size() == 3 && mitCash.contains(Integer.valueOf(80))
-          && mitCash.contains(Integer.valueOf(81)) && mitCash.contains(Integer.valueOf(82)) && !mitCash.contains(Integer.valueOf(83)));
-      // Stand vom 29.4. in Dollar, Nachtrag vom 30.4., zweiter Stand am 2.5. am Abend
-      dBg.update("insert into hibdepot_stand values ('sb5', 80, '2030-04-30', '2030-04-30 10:00:00', null, 'Nachtrag', 'EUR', 900, 1, 0, 0)");
-      dBg.update("insert into hibdepot_stand values ('sb6', 80, '2030-04-29', '2030-04-29 10:00:00', null, 'FinTS', 'USD', 800, 1, 0, 70)");
-      dBg.update("insert into hibdepot_stand values ('sb7', 80, '2030-05-02', '2030-05-02 18:00:00', null, 'CSV', 'EUR', 1750, 0, 0, 650)");
-      List<hibiscus.depot.model.Punkt> cv = sBg.bargeldVerlauf(80);
-      pruefe("Cash: Verlauf mit zwei Tagen (500, 650); ohne Nachtrag, ohne Dollar, ohne Stand von Hand, der spaetere Stand des Tages gilt", cv.size() == 2
-          && new BigDecimal("500.00").compareTo(cv.get(0).getWert()) == 0 && new BigDecimal("650.00").compareTo(cv.get(1).getWert()) == 0
-          && cv.get(0).getTag().before(cv.get(1).getTag()));
-      List<hibiscus.depot.model.Punkt> cv81 = sBg.bargeldVerlauf(81);
-      pruefe("Cash: eine Bank mit Angabe 0 hat 0 und danach 250 im Verlauf", cv81.size() == 2 && cv81.get(0).getWert().signum() == 0
-          && new BigDecimal("250.00").compareTo(cv81.get(1).getWert()) == 0);
-      pruefe("Cash: ein Depot ohne Staende hat keinen Verlauf", sBg.bargeldVerlauf(99).size() == 0);
-
-      List<Depot> cashDepots = new ArrayList<Depot>();
-      cashDepots.add(new Depot(80, "Depot Lambda", "Bank Lambda", Depot.QUELLE_FINTS, "EUR"));
-      List<hibiscus.depot.model.BargeldStand> bs = sBg.bargeldStaende(cashDepots);
-      pruefe("Cash: sechs Staende des Depots, neueste zuerst, am selben Tag der spaetere vor dem fruehen", bs.size() == 6 && "2030-05-03".equals(bs.get(0).getTag())
-          && "2030-05-02".equals(bs.get(1).getTag()) && "2030-05-02".equals(bs.get(2).getTag()) && "2030-04-29".equals(bs.get(5).getTag())
-          && bs.get(1).getAbgerufen().after(bs.get(2).getAbgerufen()));
-      pruefe("Cash: Stand von Hand und Nachtrag haben kein Bargeld, nur die Summe", bs.get(0).getBargeld() == null && bs.get(0).getHinweis() != null
-          && bs.get(4).getBargeld() == null && "2030-04-30".equals(bs.get(4).getTag()) && new BigDecimal("900.00").compareTo(bs.get(4).getSumme()) == 0);
-      pruefe("Cash: Stand mit Bargeld 650 hat Papiere 1100", new BigDecimal("650.00").compareTo(bs.get(1).getBargeld()) == 0
-          && new BigDecimal("1100.00").compareTo(bs.get(1).getPapiere()) == 0 && "Depot Lambda".equals(bs.get(1).getDepot()));
-      cashDepots.add(new Depot(81, "Depot My", "Bank My", Depot.QUELLE_FINTS, "EUR"));
-      List<hibiscus.depot.model.BargeldStand> bs2 = sBg.bargeldStaende(cashDepots);
-      pruefe("Cash: mehrere Depots in einer Tabelle (sechs plus zwei), das juengste ist von Depot My am 4.5.", bs2.size() == 8 && "2030-05-04".equals(bs2.get(0).getTag())
-          && "Depot My".equals(bs2.get(0).getDepot()));
       cBg.close();
     }
 

@@ -61,7 +61,6 @@ import hibiscus.depot.io.DepotSyncJob;
 import hibiscus.depot.io.ProbeErgebnis;
 import hibiscus.depot.io.UpdDiagnose;
 import hibiscus.depot.model.Auswertung;
-import hibiscus.depot.model.BargeldAnsicht;
 import hibiscus.depot.model.Betrag;
 import hibiscus.depot.model.Depot;
 import hibiscus.depot.model.Entwicklung;
@@ -86,7 +85,6 @@ public class DepotView extends AbstractView
   private Konto aktKonto = null;
   private Composite panelDepot = null;
   private UebersichtPanel uebersicht = null;
-  private BargeldPanel bargeld = null;
   private PlatzhalterPanel platzhalter = null;
   private FlexPanel flex = null;
   private CsvPanel csv = null;
@@ -160,7 +158,7 @@ public class DepotView extends AbstractView
 
     Container c = new SimpleContainer(getParent());
     c.addHeadline("Depot");
-    c.addText("W\u00e4hle oben \"Wertpapiere aller Depots\" f\u00fcr die \u00dcbersicht, \"Cash aller Depots\" f\u00fcr das Cash, ein einzelnes Depot oder dessen Cash. Bei einem Depot mit Bankzugang holt \"Abrufen und speichern\" den Bestand "
+    c.addText("W\u00e4hle oben \"Wertpapiere aller Depots\" f\u00fcr die \u00dcbersicht oder ein einzelnes Depot. Das Cash der Depots steht unter \"Banken und Depot-Cash\". Bei einem Depot mit Bankzugang holt \"Abrufen und speichern\" den Bestand "
         + "\u00fcber Hibiscus (gleiche PIN- und TAN-Abfrage wie sonst) und speichert ihn als Stand in der Hibiscus-Datenbank. Es entstehen keine Ums\u00e4tze. "
         + "Ein zweiter Abruf am selben Tag ersetzt den Stand dieses Tages.", true);
 
@@ -183,14 +181,6 @@ public class DepotView extends AbstractView
       public void accept(Depot d)
       {
         waehleDepot(d);
-      }
-    });
-
-    this.bargeld = new BargeldPanel(getParent(), this.speicher, new Consumer<Depot>()
-    {
-      public void accept(Depot d)
-      {
-        waehleDepot(new BargeldAnsicht(d));
       }
     });
 
@@ -617,7 +607,7 @@ public class DepotView extends AbstractView
   }
 
   /**
-   * Baut die Auswahl der Ansicht: "Wertpapiere aller Depots" zuerst, dann "Cash aller Depots", dann die Depots und das Cash der Depots, die welches haben. Gleicht dabei die Depots mit den Depotkonten
+   * Baut die Auswahl der Ansicht: "Wertpapiere aller Depots" zuerst, dann die Depots. Gleicht dabei die Depots mit den Depotkonten
    * von Hibiscus ab und legt beim ersten Mal die Platzhalter fuer Interactive Brokers, Trade Republic und Bitpanda an (neue Platzhalter spaeter einmalig dazu).
    */
   private List<Depot> depotAuswahl()
@@ -638,14 +628,6 @@ public class DepotView extends AbstractView
       }
       List<Depot> depots = this.speicher.depots();
       items.addAll(depots);
-      // Das Cash der Depots steht in keinem Diagramm der Depots; es hat eigene Eintraege: aller Depots und je Depot, das Cash hat.
-      items.add(1, new BargeldAnsicht());
-      java.util.Set<Integer> mitCash = this.speicher.depotsMitBargeld();
-      for (Depot d : depots)
-      {
-        if (mitCash.contains(Integer.valueOf(d.getId())))
-          items.add(new BargeldAnsicht(d));
-      }
     }
     catch (Exception e)
     {
@@ -759,15 +741,6 @@ public class DepotView extends AbstractView
     if (this.closed)
       return;
     Depot d = (Depot) this.ansicht.getValue();
-    if (d instanceof BargeldAnsicht)
-    {
-      this.aktDepot = null;
-      this.aktKonto = null;
-      zeigePanel(this.bargeld.getComposite());
-      this.bargeld.setze((BargeldAnsicht) d);
-      setStatus("Das Cash steht nicht in den Diagrammen der Depots, hier steht es allein.");
-      return;
-    }
     if (d == null || ALLE.equals(d))
     {
       this.aktDepot = null;
@@ -864,7 +837,7 @@ public class DepotView extends AbstractView
   /** Zeigt eine der drei Seiten und blendet die anderen aus. */
   private void zeigePanel(Composite sichtbar)
   {
-    Composite[] alle = new Composite[] {this.uebersicht.getComposite(), this.bargeld.getComposite(), this.panelDepot, this.platzhalter.getComposite()};
+    Composite[] alle = new Composite[] {this.uebersicht.getComposite(), this.panelDepot, this.platzhalter.getComposite()};
     for (Composite p : alle)
     {
       boolean s = p == sichtbar;
