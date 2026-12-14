@@ -45,6 +45,7 @@ import hibiscus.depot.model.Aufteilung;
 import hibiscus.depot.model.Entwicklung;
 import hibiscus.depot.model.Klassen;
 import hibiscus.depot.model.Kurs;
+import hibiscus.depot.model.Auswertung;
 import hibiscus.depot.model.Position;
 import hibiscus.depot.model.Punkt;
 import hibiscus.depot.model.Verlauf;
@@ -57,13 +58,14 @@ import hibiscus.depot.store.DepotSpeicher;
  * <p>
  * Die Liste hat zwei Ebenen. Zuerst zeigt sie die Anlageklassen (Bargeld, ETFs/Fonds, Aktien, Anleihen, Krypto, Optionsscheine, Optionen,
  * Sonstiges, Nicht zugeordnet) mit ihren Summen; ein Doppelklick auf eine Klasse oeffnet ihre Papiere, "Zurueck" geht wieder hinaus,
- * "Alle Papiere" zeigt alle Papiere nach Klassen sortiert. Die Torte zeigt jeweils, was die Liste zeigt. Gibt es nur eine Klasse, steht
- * gleich die Liste der Papiere da.
+ * "Alle Papiere" zeigt alle Papiere nach Klassen sortiert. Die Torte zeigt jeweils die Zeilen der Liste, aber nur mit den angekreuzten
+ * Papieren: Wer ein Papier oder eine Klasse abhakt, nimmt es aus der Torte (die Prozente beziehen sich dann auf die Rest-Torte, die
+ * Farben der Zeilen bleiben). Gibt es nur eine Klasse, steht gleich die Liste der Papiere da.
  * <p>
  * Ein Klick auf eine Zeile oder auf eine Scheibe waehlt sie: Die Zeile ist markiert, die Scheibe herausgerueckt, und unten steht der Kurs
  * des Papiers in seiner eigenen Einheit, mit dem Einstandskurs als waagerechter Linie, wenn er in derselben Einheit vorliegt. Bei einer
  * Klasse steht unten der Vergleich ihrer Papiere. Mit den Haekchen waehlt man, was zaehlt; zuerst ist alles angekreuzt. Die Haekchen
- * steuern beide Kurven: Unten stehen die angekreuzten Papiere im Vergleich (jede Linie am Anfang des Zeitraums auf 100), oben der Gesamtwert
+ * steuern die Torte und beide Kurven: Unten stehen die angekreuzten Papiere im Vergleich (jede Linie am Anfang des Zeitraums auf 100), oben der Gesamtwert
  * nur aus den angekreuzten Papieren, an den Tagen, an denen die Positionen bekannt sind. Das sind reine Verlaeufe, keine Renditen: Kaeufe und
  * Verkaeufe sind oben eingerechnet, unten nicht. Fehlende Kurse werden nicht ergaenzt.
  * <p>
@@ -559,10 +561,8 @@ public class VerteilungTab implements Part
     for (int i = 0; i < nachWert.size(); ++i)
       nachWert.get(i).farbe = i;
     this.maxAnteil = 0d;
-    List<Position> fuerTorte = new ArrayList<Position>();
     for (Eintrag e : this.zeilen)
     {
-      fuerTorte.add(e.pos);
       if (e.anteil != null && e.anteil.doubleValue() > this.maxAnteil)
         this.maxAnteil = e.anteil.doubleValue();
     }
@@ -575,9 +575,46 @@ public class VerteilungTab implements Part
     }
     if (!gueltig)
       this.fokus = nachWert.size() > 0 ? nachWert.get(0).isin : null;
-    this.torte.setze(fuerTorte);
+    torteAktualisieren();
     fuelleTabelle();
     knopfStatus();
+  }
+
+  /**
+   * Zeichnet die Torte aus den angekreuzten Papieren: Ein Papier ohne Haekchen hat keine Scheibe, eine Klasse zaehlt nur mit ihren
+   * angekreuzten Papieren (ohne Haekchen bei allen verschwindet sie). Die Farben bleiben die der Liste, auch wenn Scheiben wegfallen.
+   * Die Prozente im Tooltip beziehen sich auf das, was die Torte zeigt.
+   */
+  private void torteAktualisieren()
+  {
+    List<TortePart.Stueck> stuecke = new ArrayList<TortePart.Stueck>();
+    String waehrung = "";
+    for (Eintrag e : this.zeilen)
+    {
+      BigDecimal wert;
+      String w = e.pos.getWertWaehrung();
+      if (e.istKlasse())
+      {
+        List<Position> angekreuzt = new ArrayList<Position>();
+        for (Eintrag p : papiereDerKlasse(e.klasse))
+        {
+          if (!this.abgewaehlt.contains(p.schluessel))
+            angekreuzt.add(p.pos);
+        }
+        wert = angekreuzt.size() > 0 ? Auswertung.summe(angekreuzt) : null;
+        w = angekreuzt.size() > 0 ? Auswertung.waehrung(angekreuzt) : null;
+      }
+      else
+        wert = this.abgewaehlt.contains(e.schluessel) ? null : e.pos.getWert();
+      if (wert == null || wert.signum() <= 0)
+        continue;
+      if (w != null)
+        waehrung = w;
+      String name = e.pos.getName() != null && e.pos.getName().length() > 0 ? e.pos.getName() : e.pos.getIsin();
+      String schluessel = e.pos.getIsin() != null && e.pos.getIsin().length() > 0 ? e.pos.getIsin() : e.pos.getName();
+      stuecke.add(new TortePart.Stueck(name, schluessel, wert).setFarbe(e.farbe));
+    }
+    this.torte.setzeStuecke(stuecke, waehrung);
   }
 
   private Eintrag eintrag(String isin)
@@ -733,6 +770,7 @@ public class VerteilungTab implements Part
     }
     this.vergleich = true;
     haekchenSetzen();
+    torteAktualisieren();
     gesamtNeu();
     auswahlGeaendert();
   }
@@ -758,6 +796,7 @@ public class VerteilungTab implements Part
     }
     this.vergleich = true;
     haekchenSetzen();
+    torteAktualisieren();
     gesamtNeu();
     auswahlGeaendert();
   }

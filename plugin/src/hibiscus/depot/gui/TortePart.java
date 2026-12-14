@@ -65,6 +65,7 @@ public class TortePart implements Part
     private final String name;
     private final String schluessel;
     private final BigDecimal wert;
+    private int farbe = -1;
 
     /**
      * @param name der Name in Legende und Tooltip.
@@ -77,6 +78,18 @@ public class TortePart implements Part
       this.schluessel = schluessel;
       this.wert = wert;
     }
+
+    /**
+     * Legt die Farbe fest (Nummer in der Farbreihe von {@link Diagramme#farbe(int)}). Ohne Angabe bekommt das Stueck die Farbe seines
+     * Rangs nach Wert; mit Angabe behaelt es sie, auch wenn andere Stuecke wegfallen.
+     * @param farbe die Nummer der Farbe, oder -1 fuer die automatische.
+     * @return dieses Stueck.
+     */
+    public Stueck setFarbe(int farbe)
+    {
+      this.farbe = farbe;
+      return this;
+    }
   }
 
   private static class Scheibe
@@ -85,6 +98,7 @@ public class TortePart implements Part
     private final String schluessel;
     private final BigDecimal wert;
     private final boolean weitere;
+    private int farbe = -1;
     private double von = 0d;
     private double bis = 0d;
 
@@ -258,7 +272,11 @@ public class TortePart implements Part
     {
       Stueck s = alle.get(i);
       if (i < MAX_SCHEIBEN)
-        this.scheiben.add(new Scheibe(s.name != null ? s.name : "", s.schluessel, s.wert, false));
+      {
+        Scheibe sch = new Scheibe(s.name != null ? s.name : "", s.schluessel, s.wert, false);
+        sch.farbe = s.farbe >= 0 ? s.farbe : i;
+        this.scheiben.add(sch);
+      }
       else
         rest = rest.add(s.wert);
     }
@@ -359,7 +377,7 @@ public class TortePart implements Part
       {
         if (!this.scheiben.get(i).weitere)
         {
-          int[] f = Diagramme.farbe(i);
+          int[] f = Diagramme.farbe(this.scheiben.get(i).farbe >= 0 ? this.scheiben.get(i).farbe : i);
           farben[i] = new Color(gc.getDevice(), f[0], f[1], f[2]);
         }
         else
