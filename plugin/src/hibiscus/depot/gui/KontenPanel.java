@@ -28,7 +28,7 @@ import hibiscus.depot.konto.Quelle;
 import hibiscus.depot.konto.QuellenBefund;
 
 /**
- * Der Reiter "Konten" der Seite "Importe": je Quelle (easyBank, Trade Republic, Bitpanda, Interactive Brokers) das Offline-Konto in
+ * Der Reiter "Konten" der Seite "Importe": je Quelle (easyBank, Trade Republic, Bitpanda, Interactive Brokers, Openbank, ING) das Konto in
  * Hibiscus, falls es eines gibt, mit Saldo und Zahl der Umsaetze. Fehlt das Konto eines Brokers, legt der Knopf "Konto anlegen" ein
  * leeres Konto an (nach Rueckfrage). Es werden keine Buchungen geschrieben und nichts aus Hibiscus veraendert ausser dem neuen Konto.
  */
@@ -57,8 +57,8 @@ public class KontenPanel
     this.comp.setLayoutData(new GridData(GridData.FILL_BOTH));
 
     Container text = new SimpleContainer(this.comp);
-    text.addText("Hier steht je Quelle das Offline-Konto in Hibiscus, falls es eines gibt. Fehlt das Konto eines Brokers, legt \"Konto anlegen\" "
-        + "ein leeres Konto an (Girokonto ohne IBAN; Kontoinhaber, Bezeichnung und Nummern kannst du danach in Hibiscus \u00e4ndern). "
+    text.addText("Hier steht je Quelle das Konto in Hibiscus, falls es eines gibt (Offline- oder Online-Konto). Fehlt das Konto einer Quelle au\u00dfer easyBank, legt \"Konto anlegen\" "
+        + "ein leeres Offline-Konto an (Girokonto ohne IBAN; Kontoinhaber, Bezeichnung und Nummern kannst du danach in Hibiscus \u00e4ndern). "
         + "Es werden keine Buchungen eingetragen.", true);
 
     this.meldungen = new Label(this.comp, SWT.WRAP);
@@ -127,13 +127,13 @@ public class KontenPanel
     this.kontenFehler = null;
     try
     {
-      this.konten = OfflineKontenLeser.lesen();
+      this.konten = OfflineKontenLeser.lesenAlle();
     }
     catch (Exception e)
     {
-      Logger.error("hibiscus.depot: unable to read offline accounts", e);
+      Logger.error("hibiscus.depot: unable to read accounts", e);
       this.konten = new ArrayList<KontoInhalt>();
-      this.kontenFehler = "Die Offline-Konten konnten nicht gelesen werden: " + e.getMessage();
+      this.kontenFehler = "Die Konten konnten nicht gelesen werden: " + e.getMessage();
     }
   }
 

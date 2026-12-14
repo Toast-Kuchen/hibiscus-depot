@@ -13,8 +13,8 @@ import de.willuhn.logging.Logger;
 
 /**
  * Die Seite "Importe": ein Reiter je Quelle, aus der das Plugin Daten liest. Bisher gibt es hier den Reiter fuer die monatlichen
- * PDF-Kontoauszuege der easybank-Kreditkarte und den Reiter "Konten" (das Offline-Konto je Quelle, auf Knopfdruck angelegt); weitere Quellen (Trade Republic, Bitpanda, Interactive Brokers, spaeter Openbank
- * und ING) kommen als eigene Reiter dazu. Das Plugin liest nur Dateien, Zugangsdaten braucht es hier nie.
+ * PDF-Kontoauszuege der easybank-Kreditkarte, den Reiter "Konten" (das Konto je Quelle, ein leeres Offline-Konto auf Knopfdruck angelegt) und
+ * zwei Platzhalter fuer Openbank und ING; weitere Quellen (Trade Republic, Bitpanda, Interactive Brokers) kommen als eigene Reiter dazu. Das Plugin liest nur Dateien, Zugangsdaten braucht es hier nie.
  */
 public class ImportView extends AbstractView
 {
@@ -55,5 +55,13 @@ public class ImportView extends AbstractView
       Logger.error("hibiscus.depot: unable to show accounts tab", e);
       konten.addText("Der Reiter konnte nicht erstellt werden: " + e.getMessage(), true);
     }
+
+    TabGroup openbank = new TabGroup(folder, "Openbank", true);
+    openbank.addText("Platzhalter: Der Import f\u00fcr Openbank ist noch nicht gebaut. Ob es in Hibiscus schon ein Konto daf\u00fcr gibt, zeigt der Reiter "
+        + "\"Konten\"; dort l\u00e4sst sich bei Bedarf ein leeres Konto anlegen.", true);
+
+    TabGroup ing = new TabGroup(folder, "ING", true);
+    ing.addText("Platzhalter: Der Import f\u00fcr ING ist noch nicht gebaut. Ob es in Hibiscus schon ein Konto daf\u00fcr gibt, zeigt der Reiter "
+        + "\"Konten\"; dort l\u00e4sst sich bei Bedarf ein leeres Konto anlegen.", true);
   }
 }

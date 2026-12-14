@@ -5,7 +5,8 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Eine Quelle, fuer die in Hibiscus ein Offline-Konto gefuehrt wird (oder werden kann): die easybank-Kreditkarte und die drei Broker.
+ * Eine Quelle, fuer die in Hibiscus ein Konto gefuehrt wird (oder werden kann): die easybank-Kreditkarte, die drei Broker und die
+ * Banken Openbank und ING (diese zwei vorerst nur als Platzhalter, ihr Import ist noch nicht gebaut).
  * Die Klasse sagt, an welchem Namen man das Konto erkennt und wie ein neues Konto heissen soll. Sie rechnet nur, ohne Hibiscus.
  */
 public enum Quelle
@@ -17,7 +18,11 @@ public enum Quelle
   /** Bitpanda (Guthaben). */
   BITPANDA("Bitpanda", "Bitpanda Guthaben", true, "bitpanda"),
   /** Interactive Brokers. */
-  INTERACTIVE_BROKERS("Interactive Brokers", "Interactive Brokers Konto", true, "interactive", "ibkr");
+  INTERACTIVE_BROKERS("Interactive Brokers", "Interactive Brokers Konto", true, "interactive", "ibkr"),
+  /** Openbank (Platzhalter; der Import kommt spaeter). */
+  OPENBANK("Openbank", "Openbank Konto", true, "openbank", "open bank"),
+  /** ING (Platzhalter; der Import kommt spaeter). "ing" steckt in vielen Woertern, darum zaehlt es nur als ganzes Wort ("=" davor). */
+  ING("ING", "ING Konto", true, "=ing", "ingdiba");
 
   /** Platzhalter-Bankleitzahl der angelegten Konten (keine echte Bank, Hibiscus ueberspringt dabei die Pruefziffern). */
   public static final String BLZ = "00000000";
@@ -27,6 +32,7 @@ public enum Quelle
   private final String anzeige;
   private final String bezeichnung;
   private final boolean anlegbar;
+  /** Suchbegriffe; ein "=" davor heisst: nur als ganzes Wort im Namen (getrennt durch Leerzeichen, Bindestrich und aehnliches). */
   private final String[] begriffe;
 
   private Quelle(String anzeige, String bezeichnung, boolean anlegbar, String... begriffe)
@@ -56,7 +62,8 @@ public enum Quelle
   }
 
   /**
-   * @param konten die Offline-Konten von Hibiscus.
+   * @param konten die Konten von Hibiscus (der Reiter "Konten" gibt Offline- und Online-Konten, damit er bei vorhandenem Online-Konto kein
+   *          zweites anbietet).
    * @return die Konten, die zu dieser Quelle gehoeren koennten: Die Bezeichnung enthaelt einen der Suchbegriffe. Wertpapierdepots zaehlen
    *         nicht (sie gehoeren dem Depot-Plugin und haben kein Cash).
    */
@@ -69,9 +76,22 @@ public enum Quelle
       String art = k.getArt() != null ? k.getArt().toLowerCase() : "";
       if (art.contains("depot"))
         continue;
+      String[] woerter = null;
       for (String b : this.begriffe)
       {
-        if (name.contains(b))
+        boolean treffer;
+        if (b.startsWith("="))
+        {
+          if (woerter == null)
+            woerter = name.split("[^\\p{L}\\p{Nd}]+");
+          treffer = false;
+          for (String w : woerter)
+            if (w.equals(b.substring(1)))
+              treffer = true;
+        }
+        else
+          treffer = name.contains(b);
+        if (treffer)
         {
           r.add(k);
           break;

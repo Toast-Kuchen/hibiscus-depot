@@ -65,10 +65,12 @@ public final class QuellenBefund
     }
     if (this.kandidaten.size() == 1)
     {
-      long n = this.kandidaten.get(0).getAnzahl();
+      KontoInhalt k = this.kandidaten.get(0);
+      long n = k.getAnzahl();
+      String wo = k.isOffline() ? "Gefunden" : "Gefunden (Online-Konto)";
       if (n == 0)
-        return "Gefunden, noch leer.";
-      return "Gefunden, enth\u00e4lt schon " + n + (n == 1 ? " Umsatz." : " Ums\u00e4tze.");
+        return wo + ", noch leer.";
+      return wo + ", enth\u00e4lt schon " + n + (n == 1 ? " Umsatz." : " Ums\u00e4tze.");
     }
     StringBuilder sb = new StringBuilder("Mehrere passende Konten (" + this.kandidaten.size() + "): ");
     for (int i = 0; i < this.kandidaten.size(); ++i)

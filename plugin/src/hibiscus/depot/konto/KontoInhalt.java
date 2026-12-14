@@ -17,6 +17,7 @@ public final class KontoInhalt
   private final long anzahl;
   private final LocalDate erster;
   private final LocalDate letzter;
+  private final boolean offline;
 
   /**
    * @param id die Nummer des Kontos in Hibiscus.
@@ -32,6 +33,18 @@ public final class KontoInhalt
   public KontoInhalt(String id, String name, String kontonummer, String iban, String art, Long saldoCent, long anzahl, LocalDate erster,
       LocalDate letzter)
   {
+    this(id, name, kontonummer, iban, art, saldoCent, anzahl, erster, letzter, true);
+  }
+
+  /**
+   * Wie oben, mit der Angabe, ob es ein Offline-Konto ist. Der Reiter "Konten" sucht auch unter den Online-Konten, damit er fuer eine Bank,
+   * bei der es schon ein Online-Konto gibt, kein zweites Konto anbietet.
+   *
+   * @param offline true bei einem Offline-Konto, false bei einem Online-Konto.
+   */
+  public KontoInhalt(String id, String name, String kontonummer, String iban, String art, Long saldoCent, long anzahl, LocalDate erster,
+      LocalDate letzter, boolean offline)
+  {
     this.id = id;
     this.name = name;
     this.kontonummer = kontonummer;
@@ -41,6 +54,7 @@ public final class KontoInhalt
     this.anzahl = anzahl;
     this.erster = erster;
     this.letzter = letzter;
+    this.offline = offline;
   }
 
   public String getId()
@@ -86,5 +100,11 @@ public final class KontoInhalt
   public LocalDate getLetzter()
   {
     return this.letzter;
+  }
+
+  /** @return true bei einem Offline-Konto, false bei einem Online-Konto. */
+  public boolean isOffline()
+  {
+    return this.offline;
   }
 }

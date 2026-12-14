@@ -39,7 +39,7 @@ public class QuellenTest
     for (QuellenBefund b : QuellenBefund.alle(leer))
     {
       pruefe(b.getKandidaten().isEmpty() && b.getKonto() == null, "ohne Konten nichts gefunden: " + b.getQuelle().getAnzeige());
-      pruefe(b.isAnlegenMoeglich() == b.getQuelle().isAnlegbar(), "ohne Konten ist Anlegen nur bei den Brokern moeglich: " + b.getQuelle().getAnzeige());
+      pruefe(b.isAnlegenMoeglich() == b.getQuelle().isAnlegbar(), "ohne Konten ist Anlegen moeglich ausser bei easyBank: " + b.getQuelle().getAnzeige());
     }
     pruefe(QuellenBefund.alle(leer).size() == Quelle.values().length, "ein Befund je Quelle");
     pruefe(!befund(Quelle.EASYBANK, leer).isAnlegenMoeglich(), "easyBank wird hier nie angelegt");
@@ -71,6 +71,41 @@ public class QuellenTest
     QuellenBefund i = befund(Quelle.INTERACTIVE_BROKERS, konten);
     pruefe(i.getKonto() != null && i.getKonto().getId().equals("6"), "Interactive Brokers: altes Konto IB-... gefunden");
     pruefe(i.getUrteil().contains("7 Ums"), "Interactive Brokers: Urteil nennt die Zahl der Umsaetze: " + i.getUrteil());
+
+    // Openbank und ING
+    pruefe(Quelle.values().length == 6, "sechs Quellen: easyBank, drei Broker, Openbank, ING");
+    pruefe(befund(Quelle.OPENBANK, konten).isAnlegenMoeglich(), "Openbank ohne Konto: Anlegen moeglich");
+    pruefe(befund(Quelle.ING, konten).isAnlegenMoeglich(), "ING ohne Konto: Anlegen moeglich (auch wenn ein Name 'ing' enthaelt)");
+
+    List<KontoInhalt> banken = new ArrayList<KontoInhalt>();
+    banken.add(konto("20", "Open Bank Tagesgeld", "Sparkonto", 4));
+    banken.add(konto("21", "ING-DiBa Girokonto", "Kontokorrent-/Girokonto", 9));
+    banken.add(konto("22", "Marketing Konto", "Kontokorrent-/Girokonto", 0));
+    banken.add(konto("23", "Housing Sparing", "Sparkonto", 0));
+    banken.add(konto("24", "Wohnung (Ing)", "Sparkonto", 0));
+    QuellenBefund o = befund(Quelle.OPENBANK, banken);
+    pruefe(o.getKonto() != null && o.getKonto().getId().equals("20"), "Openbank: 'Open Bank' mit Leerzeichen erkannt");
+    pruefe(!o.isAnlegenMoeglich(), "Openbank gefunden: Anlegen aus");
+    QuellenBefund g = befund(Quelle.ING, banken);
+    pruefe(g.getKandidaten().size() == 2, "ING: nur ganze Woerter 'ING' zaehlen (nicht Marketing, Housing, Sparing): " + g.getKandidaten().size());
+    pruefe(g.getUrteil().contains("ING-DiBa Girokonto") && g.getUrteil().contains("Wohnung (Ing)"), "ING: beide Treffer im Urteil");
+    List<KontoInhalt> ingEins = new ArrayList<KontoInhalt>();
+    ingEins.add(konto("25", "ING Extra-Konto", "Sparkonto", 0));
+    pruefe(befund(Quelle.ING, ingEins).getKonto() != null, "ING: 'ING Extra-Konto' erkannt");
+    List<KontoInhalt> ingDiba = new ArrayList<KontoInhalt>();
+    ingDiba.add(konto("26", "IngDiba", "Sparkonto", 0));
+    pruefe(befund(Quelle.ING, ingDiba).getKonto() != null, "ING: 'IngDiba' zusammengeschrieben erkannt");
+    pruefe(befund(Quelle.ING, konten).getKandidaten().isEmpty(), "ING: in den anderen Konten kein Treffer");
+
+    // Online-Konten zaehlen mit und werden als solche genannt
+    List<KontoInhalt> online = new ArrayList<KontoInhalt>();
+    online.add(new KontoInhalt("30", "ING Girokonto", "123", "XX00 0000 0000 0000 00", "Kontokorrent-/Girokonto", Long.valueOf(0L), 12L,
+        LocalDate.of(2030, 1, 2), LocalDate.of(2030, 2, 3), false));
+    QuellenBefund on = befund(Quelle.ING, online);
+    pruefe(on.getKonto() != null && !on.getKonto().isOffline(), "ING: Online-Konto gefunden");
+    pruefe(!on.isAnlegenMoeglich(), "ING mit Online-Konto: kein zweites Konto anbieten");
+    pruefe(on.getUrteil().startsWith("Gefunden (Online-Konto)") && on.getUrteil().contains("12 Ums"), "Urteil nennt das Online-Konto: " + on.getUrteil());
+    pruefe(konto("1", "x", null, 0).isOffline(), "ohne Angabe gilt ein Konto als Offline-Konto");
 
     List<KontoInhalt> nurDepot = new ArrayList<KontoInhalt>();
     nurDepot.add(konto("9", "Bitpanda Depot", "Fonds-Depot bei einer Kapitalanlagegesellschaft", 0));

@@ -15,7 +15,7 @@ import de.willuhn.jameica.hbci.rmi.Konto;
 import de.willuhn.jameica.hbci.rmi.KontoType;
 import hibiscus.depot.konto.KontoInhalt;
 
-/** Liest die Offline-Konten von Hibiscus mit dem, was darin steht (Zahl und Zeitraum der Umsaetze). Es wird nur gelesen. */
+/** Liest die Offline-Konten (auf Wunsch auch die Online-Konten) von Hibiscus mit dem, was darin steht (Zahl und Zeitraum der Umsaetze). Es wird nur gelesen. */
 class OfflineKontenLeser
 {
   private OfflineKontenLeser()
@@ -25,12 +25,24 @@ class OfflineKontenLeser
   /** @return die Offline-Konten ohne die deaktivierten, nach Bezeichnung. */
   static List<KontoInhalt> lesen() throws Exception
   {
+    return lesen(false);
+  }
+
+  /** @return alle Konten ohne die deaktivierten (Offline- und Online-Konten), nach Bezeichnung; nur fuer die Suche im Reiter "Konten". */
+  static List<KontoInhalt> lesenAlle() throws Exception
+  {
+    return lesen(true);
+  }
+
+  private static List<KontoInhalt> lesen(boolean auchOnline) throws Exception
+  {
     List<KontoInhalt> r = new ArrayList<KontoInhalt>();
     DBIterator<Konto> it = Settings.getDBService().createList(Konto.class);
     while (it.hasNext())
     {
       Konto k = it.next();
-      if (!k.hasFlag(Konto.FLAG_OFFLINE) || k.hasFlag(Konto.FLAG_DISABLED))
+      boolean offline = k.hasFlag(Konto.FLAG_OFFLINE);
+      if ((!offline && !auchOnline) || k.hasFlag(Konto.FLAG_DISABLED))
         continue;
       String art = null;
       try
@@ -49,7 +61,7 @@ class OfflineKontenLeser
       long[] anzahl = new long[1];
       LocalDate[] zeitraum = new LocalDate[2];
       statistik(k.getID(), anzahl, zeitraum);
-      r.add(new KontoInhalt(k.getID(), name, k.getKontonummer(), k.getIban(), art, saldo, anzahl[0], zeitraum[0], zeitraum[1]));
+      r.add(new KontoInhalt(k.getID(), name, k.getKontonummer(), k.getIban(), art, saldo, anzahl[0], zeitraum[0], zeitraum[1], offline));
     }
     java.util.Collections.sort(r, new java.util.Comparator<KontoInhalt>()
     {
