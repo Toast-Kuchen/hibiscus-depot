@@ -64,6 +64,7 @@ public class KurseTab
 
   private volatile boolean laeuft = false;
   private volatile boolean closed = false;
+  private Runnable nachLoeschen = null;
 
   /**
    * @param folder die Karteikarten, an die der Reiter gehaengt wird.
@@ -131,6 +132,13 @@ public class KurseTab
       }
     }, null, true, "document-save.png");
     buttons.addButton(this.holen);
+    buttons.addButton(new Button("Papier l\u00f6schen ...", new Action()
+    {
+      public void handleAction(Object context) throws ApplicationException
+      {
+        papierLoeschen();
+      }
+    }));
     tab.addButtonArea(buttons);
 
     this.table = new TablePart(new ArrayList<PapierZeile>(), null);
@@ -155,6 +163,39 @@ public class KurseTab
     tab.addPart(this.table);
 
     aktualisiere();
+  }
+
+  /**
+   * @param nachLoeschen wird aufgerufen, nachdem ein Papier aus dem Depot geloescht wurde (die Seite liest dann ihre Staende neu).
+   */
+  public void setNachLoeschen(Runnable nachLoeschen)
+  {
+    this.nachLoeschen = nachLoeschen;
+  }
+
+  /**
+   * Loescht das markierte Papier aus dem gewaehlten Depot, auch ein verkauftes (mit Rueckfrage). Kurse, Symbole und Klassen bleiben.
+   */
+  private void papierLoeschen() throws ApplicationException
+  {
+    if (this.closed)
+      return;
+    if (this.laeuft)
+      throw new ApplicationException("Bitte warten, bis der laufende Kursabruf fertig ist.");
+    Object sel = this.table.getSelection();
+    if (!(sel instanceof PapierZeile))
+      throw new ApplicationException("Bitte erst ein Papier in der Liste markieren.");
+    Integer gewaehlt = this.depotQuelle.get();
+    if (gewaehlt == null)
+      return;
+    PapierZeile z = (PapierZeile) sel;
+    String meldung = Loeschen.papier(this.speicher, gewaehlt.intValue(), z.getIsin().trim(), z.getName());
+    if (meldung == null)
+      return;
+    aktualisiere();
+    if (this.nachLoeschen != null)
+      this.nachLoeschen.run();
+    this.status.setValue(meldung);
   }
 
   /**

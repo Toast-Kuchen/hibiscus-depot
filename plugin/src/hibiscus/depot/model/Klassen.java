@@ -60,11 +60,24 @@ public final class Klassen
    */
   public static String schluessel(Position p)
   {
-    if (p.getIsin() != null && p.getIsin().trim().length() > 0)
-      return p.getIsin().trim();
-    if (p.getWkn() != null && p.getWkn().trim().length() > 0)
-      return "WKN " + p.getWkn().trim();
-    return "Name " + p.getName();
+    return schluessel(p.getIsin(), p.getWkn(), p.getName());
+  }
+
+  /**
+   * Der Schluessel eines Papiers aus den einzelnen Angaben, wie ihn {@link #schluessel(Position)} bildet; fuer gespeicherte Zeilen, aus denen
+   * keine Position gebaut wird.
+   * @param isin die ISIN (bei Kryptowerten das Kuerzel) oder null.
+   * @param wkn die WKN oder null.
+   * @param name der Name oder null.
+   * @return der Schluessel.
+   */
+  public static String schluessel(String isin, String wkn, String name)
+  {
+    if (isin != null && isin.trim().length() > 0)
+      return isin.trim();
+    if (wkn != null && wkn.trim().length() > 0)
+      return "WKN " + wkn.trim();
+    return "Name " + name;
   }
 
   /**

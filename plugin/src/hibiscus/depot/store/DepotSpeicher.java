@@ -1248,6 +1248,240 @@ public class DepotSpeicher
     this.sql.update("delete from hibdepot_depot where id = cast(? as int)", s);
   }
 
+  /** Was beim Loeschen eines Papiers oder beim Leeren eines Depots entfernt wird (oder entfernt wurde). */
+  public static class LoeschZahlen
+  {
+    private int staende;
+    private int handStaende;
+    private int leereStaende;
+    private int positionen;
+    private int umsaetze;
+    private int buchungen;
+
+    /** @return bei einem Papier die Zahl der Staende, in denen es vorkommt; beim Depot die Zahl aller Staende. */
+    public int getStaende()
+    {
+      return this.staende;
+    }
+
+    /** @return beim Depot: wie viele der Staende von Hand oder als Nachtrag eingetragen sind. */
+    public int getHandStaende()
+    {
+      return this.handStaende;
+    }
+
+    /** @return bei einem Papier: Staende, die ohne das Papier leer waeren und deshalb ganz entfallen. */
+    public int getLeereStaende()
+    {
+      return this.leereStaende;
+    }
+
+    /** @return die Zahl der Positionen. */
+    public int getPositionen()
+    {
+      return this.positionen;
+    }
+
+    /** @return die Zahl der importierten Umsaetze. */
+    public int getUmsaetze()
+    {
+      return this.umsaetze;
+    }
+
+    /** @return die Zahl der gespeicherten Zeilen eines CSV-Exports (Trade Republic, Bitpanda). */
+    public int getBuchungen()
+    {
+      return this.buchungen;
+    }
+
+    /** @return true, wenn nichts zu loeschen ist. */
+    public boolean istLeer()
+    {
+      return this.staende == 0 && this.positionen == 0 && this.umsaetze == 0 && this.buchungen == 0;
+    }
+  }
+
+  /** Die gespeicherten Positionen eines Papiers in einem Depot, mit den Angaben zum Stand: id, stand_id, isin, wkn, name, wert, waehrung, stand-waehrung, stand-summe. */
+  private List<Object[]> papierPositionen(int depotId, String schluessel) throws Exception
+  {
+    List<Object[]> treffer = new ArrayList<Object[]>();
+    for (Object[] r : this.sql.abfrage("select p.id,p.stand_id,p.isin,p.wkn,p.name,p.wert,p.waehrung,s.waehrung,s.summe "
+        + "from hibdepot_position p, hibdepot_stand s where p.stand_id = s.id and s.konto_id = cast(? as int)", String.valueOf(depotId)))
+    {
+      if (schluessel.equals(Klassen.schluessel(text(r[2]), text(r[3]), text(r[4]))))
+        treffer.add(r);
+    }
+    return treffer;
+  }
+
+  /** Die Kennungen der importierten Umsaetze eines Papiers in einem Depot. */
+  private List<String> papierUmsaetze(int depotId, String schluessel) throws Exception
+  {
+    List<String> ids = new ArrayList<String>();
+    for (Object[] r : this.sql.abfrage("select id,isin,wkn,name from hibdepot_umsatz where konto_id = cast(? as int)", String.valueOf(depotId)))
+    {
+      if (schluessel.equals(Klassen.schluessel(text(r[1]), text(r[2]), text(r[3]))))
+        ids.add(text(r[0]));
+    }
+    return ids;
+  }
+
+  /** Die Transaktionskennungen der gespeicherten CSV-Zeilen eines Papiers in einem Depot (Kauf, Verkauf, Dividende, Einlieferung ...). */
+  private List<String> papierBuchungen(int depotId, String schluessel) throws Exception
+  {
+    List<String> ids = new ArrayList<String>();
+    for (CsvBuchung b : csvBuchungen(depotId))
+    {
+      String k = CsvRechner.papierSchluessel(b);
+      if (k != null && schluessel.equals(k.trim()))
+        ids.add(b.getTransaktion());
+    }
+    return ids;
+  }
+
+  /**
+   * Zaehlt, was {@link #papierLoeschen(int, String, Date)} entfernen wuerde, ohne etwas zu aendern.
+   * @param depotId die Nummer des Depots.
+   * @param schluessel der Schluessel des Papiers (siehe {@link Klassen#schluessel(Position)}); bei Kryptowerten das Kuerzel.
+   * @return die Zahlen.
+   * @throws Exception
+   */
+  public LoeschZahlen papierVorschau(int depotId, String schluessel) throws Exception
+  {
+    LoeschZahlen z = new LoeschZahlen();
+    java.util.Set<String> staende = new java.util.HashSet<String>();
+    List<Object[]> pos = papierPositionen(depotId, schluessel);
+    for (Object[] r : pos)
+      staende.add(text(r[1]));
+    z.staende = staende.size();
+    z.positionen = pos.size();
+    z.umsaetze = papierUmsaetze(depotId, schluessel).size();
+    z.buchungen = papierBuchungen(depotId, schluessel).size();
+    return z;
+  }
+
+  /**
+   * Loescht ein Papier aus einem Depot: seine Positionen in allen gespeicherten Staenden (die Summe jedes Standes sinkt um den Wert des Papiers;
+   * ein Stand, der danach keine Position mehr hat, entfaellt), seine importierten Umsaetze und seine CSV-Zeilen. Bei einem CSV-Depot
+   * (Trade Republic, Bitpanda) werden Bestand und Bargeld danach ohne diese Zeilen neu gerechnet. Kurse, Symbole und Klassen des Papiers bleiben,
+   * ebenso alle anderen Papiere und Depots.
+   * @param depotId die Nummer des Depots.
+   * @param schluessel der Schluessel des Papiers (siehe {@link Klassen#schluessel(Position)}); bei Kryptowerten das Kuerzel.
+   * @param jetzt der Zeitpunkt, zu dem ein CSV-Depot neu gerechnet wird.
+   * @return was entfernt wurde.
+   * @throws Exception
+   */
+  public LoeschZahlen papierLoeschen(int depotId, String schluessel, Date jetzt) throws Exception
+  {
+    LoeschZahlen z = new LoeschZahlen();
+    List<Object[]> pos = papierPositionen(depotId, schluessel);
+    List<String> umsaetze = papierUmsaetze(depotId, schluessel);
+    List<String> buchungen = papierBuchungen(depotId, schluessel);
+
+    java.util.Map<String, BigDecimal> abzug = new java.util.HashMap<String, BigDecimal>();
+    java.util.Map<String, BigDecimal> summen = new java.util.LinkedHashMap<String, BigDecimal>();
+    for (Object[] r : pos)
+    {
+      String stand = text(r[1]);
+      BigDecimal wert = zahl(r[5]);
+      // Der Wert zaehlt nur, wenn er in der Waehrung des Standes steht (sonst steckt er nicht in dessen Summe).
+      if (wert != null && (r[6] == null || text(r[6]).equals(text(r[7]))))
+      {
+        BigDecimal alt = abzug.get(stand);
+        abzug.put(stand, alt == null ? wert : alt.add(wert));
+      }
+      summen.put(stand, zahl(r[8]));
+      this.sql.update("delete from hibdepot_position where id = ?", text(r[0]));
+    }
+    for (java.util.Map.Entry<String, BigDecimal> e : summen.entrySet())
+    {
+      String stand = e.getKey();
+      Object[] rest = this.sql.abfrage("select count(*), count(wert) from hibdepot_position where stand_id = ?", stand).get(0);
+      int n = ((Number) rest[0]).intValue();
+      int mitWert = ((Number) rest[1]).intValue();
+      if (n == 0)
+      {
+        this.sql.update("delete from hibdepot_stand where id = ?", stand);
+        ++z.leereStaende;
+        continue;
+      }
+      BigDecimal summe = e.getValue();
+      if (summe != null && abzug.containsKey(stand))
+        summe = summe.subtract(abzug.get(stand));
+      this.sql.update("update hibdepot_stand set summe = cast(? as decimal(24,6)), anzahl = cast(? as int), ohne_kurs = cast(? as int) where id = ?",
+          zahl(summe), String.valueOf(n), String.valueOf(n - mitWert), stand);
+    }
+    z.staende = summen.size();
+    z.positionen = pos.size();
+
+    for (String id : umsaetze)
+      this.sql.update("delete from hibdepot_umsatz where id = ?", id);
+    z.umsaetze = umsaetze.size();
+
+    for (String t : buchungen)
+      this.sql.update("delete from hibdepot_csv_buchung where konto_id = cast(? as int) and transaktion = ?", String.valueOf(depotId), t);
+    z.buchungen = buchungen.size();
+
+    if (buchungen.size() > 0 && CsvQuelle.fuer(depotId) != null)
+    {
+      if (csvBuchungen(depotId).size() == 0)
+        csvStaendeLoeschen(depotId);
+      else
+        csvNeuBewerten(depotId, jetzt);
+    }
+    return z;
+  }
+
+  /** Entfernt die berechneten Staende (Quelle "CSV") eines CSV-Depots samt Positionen; Staende von Hand und Nachtraege bleiben. */
+  private void csvStaendeLoeschen(int depotId) throws Exception
+  {
+    this.sql.update("delete from hibdepot_position where stand_id in "
+        + "(select id from hibdepot_stand where konto_id = cast(? as int) and quelle = ?)", String.valueOf(depotId), Depot.QUELLE_CSV);
+    this.sql.update("delete from hibdepot_stand where konto_id = cast(? as int) and quelle = ?", String.valueOf(depotId), Depot.QUELLE_CSV);
+  }
+
+  /**
+   * Zaehlt, was {@link #depotLeeren(int)} entfernen wuerde, ohne etwas zu aendern.
+   * @param depotId die Nummer des Depots.
+   * @return die Zahlen.
+   * @throws Exception
+   */
+  public LoeschZahlen depotVorschau(int depotId) throws Exception
+  {
+    String s = String.valueOf(depotId);
+    LoeschZahlen z = new LoeschZahlen();
+    for (Object[] r : this.sql.abfrage("select quelle from hibdepot_stand where konto_id = cast(? as int)", s))
+    {
+      ++z.staende;
+      if (!istEchterAbruf(text(r[0])))
+        ++z.handStaende;
+    }
+    z.positionen = ((Number) this.sql.abfrage("select count(*) from hibdepot_position p, hibdepot_stand s "
+        + "where p.stand_id = s.id and s.konto_id = cast(? as int)", s).get(0)[0]).intValue();
+    z.umsaetze = ((Number) this.sql.abfrage("select count(*) from hibdepot_umsatz where konto_id = cast(? as int)", s).get(0)[0]).intValue();
+    z.buchungen = ((Number) this.sql.abfrage("select count(*) from hibdepot_csv_buchung where konto_id = cast(? as int)", s).get(0)[0]).intValue();
+    return z;
+  }
+
+  /**
+   * Leert ein Depot: loescht alle seine Staende mit Positionen (auch die von Hand und die Nachtraege), alle importierten Umsaetze und alle
+   * CSV-Zeilen. Das Depot selbst bleibt in der Liste. Kurse, Symbole und Klassen der Papiere bleiben, weil sie am Papier haengen und andere
+   * Depots sie mitnutzen; ebenso bleiben die Zugangsdaten (Wallet) und die Einstellungen.
+   * @param depotId die Nummer des Depots.
+   * @return was entfernt wurde.
+   * @throws Exception
+   */
+  public LoeschZahlen depotLeeren(int depotId) throws Exception
+  {
+    LoeschZahlen z = depotVorschau(depotId);
+    String s = String.valueOf(depotId);
+    this.sql.update("delete from hibdepot_position where stand_id in (select id from hibdepot_stand where konto_id = cast(? as int))", s);
+    this.sql.update("delete from hibdepot_stand where konto_id = cast(? as int)", s);
+    this.sql.update("delete from hibdepot_umsatz where konto_id = cast(? as int)", s);
+    this.sql.update("delete from hibdepot_csv_buchung where konto_id = cast(? as int)", s);
+    return z;
+  }
+
   /**
    * Alle gespeicherten Staende eines Depots (echte Abrufe und Nachtraege) fuer das Diagramm der Entwicklung.
    * @param depotId die Nummer des Depots.

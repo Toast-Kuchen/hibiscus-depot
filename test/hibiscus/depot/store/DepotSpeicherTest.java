@@ -1028,6 +1028,157 @@ public class DepotSpeicherTest
     pruefe("TR: ohne Import steht in der Uebersicht, dass noch keine CSV-Datei importiert ist", hinweisCsv);
     pruefe("TR: ohne Import gibt es keine Staende", sleer.staende(Depot.ID_TRADE_REPUBLIC).size() == 0 && sleer.csvNeuBewerten(Depot.ID_TRADE_REPUBLIC, new Date()).staende.size() == 0);
 
+    // ---- Loeschen: ein Papier aus einem Depot, ein ganzes Depot leeren
+    DepotSpeicher sLo = new DepotSpeicher(new Jdbc(DriverManager.getConnection("jdbc:h2:mem:loeschen;DB_CLOSE_DELAY=-1")));
+    sLo.anlegen();
+    sLo.platzhalterAnlegen();
+    Date lt1 = dtag.parse("2030-03-01");
+    Date lt2 = dtag.parse("2030-03-05");
+    List<Position> lA = new ArrayList<Position>();
+    lA.add(pos("XX0000000071", "Papier eins", "10", "100", "1000.00", "EUR", lt1));
+    lA.add(pos("XX0000000072", "Papier zwei", "5", "100", "500.00", "EUR", lt1));
+    lA.add(pos("XX0000000073", "Papier drei", "1", null, null, "EUR", lt1));
+    List<Position> lB = new ArrayList<Position>();
+    lB.add(pos("XX0000000071", "Papier eins", "11", "100", "1100.00", "EUR", lt2));
+    sLo.speichern(70, lt1, null, "FinTS", lA);
+    sLo.speichern(70, lt2, null, "FinTS", lB);
+    sLo.speichernHand(70, dtag.parse("2030-02-01"), new BigDecimal("900.00"));
+    sLo.speichern(71, lt1, null, "FinTS", lA); // anderes Depot mit denselben Papieren
+    List<Umsatz> lu = new ArrayList<Umsatz>();
+    lu.add(umsatz("2030-01-10", "XX0000000071", "Kauf", "10", "100.00", "L1"));
+    lu.add(umsatz("2030-01-11", "XX0000000072", "Kauf", "5", "100.00", "L2"));
+    lu.add(umsatz("2030-02-12", "XX0000000072", "Verkauf", "1", "100.00", "L3"));
+    sLo.umsaetzeSpeichern(70, lu);
+    Kurs lk = new Kurs();
+    lk.setIsin("XX0000000071");
+    lk.setTag(lt1);
+    lk.setKurs(new BigDecimal("100"));
+    lk.setEinheit("EUR");
+    lk.setQuelle("Manuell");
+    sLo.kursSpeichern(lk);
+    sLo.klasseManuellSpeichern("XX0000000071", Anlageklasse.AKTIE);
+
+    DepotSpeicher.LoeschZahlen lv = sLo.papierVorschau(70, "XX0000000071");
+    pruefe("Loeschen: Vorschau Papier eins: 2 Staende, 2 Positionen, 1 Umsatz, keine CSV-Zeile",
+        lv.getStaende() == 2 && lv.getPositionen() == 2 && lv.getUmsaetze() == 1 && lv.getBuchungen() == 0 && !lv.istLeer());
+    pruefe("Loeschen: die Vorschau aendert nichts", sLo.staende(70).size() == 3 && sLo.umsaetze(70).size() == 3);
+    pruefe("Loeschen: unbekanntes Papier hat eine leere Vorschau", sLo.papierVorschau(70, "XX9999999999").istLeer());
+    DepotSpeicher.LoeschZahlen lz = sLo.papierLoeschen(70, "XX0000000071", new Date());
+    pruefe("Loeschen: Papier eins: Zahlen wie in der Vorschau, ein Stand entfaellt",
+        lz.getStaende() == 2 && lz.getPositionen() == 2 && lz.getUmsaetze() == 1 && lz.getLeereStaende() == 1);
+    StandInfo ls1 = null;
+    StandInfo lsh = null;
+    for (StandInfo si : sLo.staende(70))
+    {
+      if ("2030-03-01".equals(si.getTag()))
+        ls1 = si;
+      if ("2030-02-01".equals(si.getTag()))
+        lsh = si;
+    }
+    pruefe("Loeschen: zwei Staende bleiben, der Stand vom 5.3. (nur Papier eins) entfaellt", sLo.staende(70).size() == 2 && ls1 != null && lsh != null);
+    pruefe("Loeschen: die Summe sinkt um den Wert des Papiers (1500 auf 500), eine Position weniger, ein Papier ohne Kurs bleibt gezaehlt",
+        ls1 != null && new BigDecimal("500.00").compareTo(ls1.getSumme()) == 0 && ls1.getAnzahl() == 2 && ls1.getOhneKurs() == 1);
+    pruefe("Loeschen: Stand von Hand bleibt, wie er war", lsh != null && new BigDecimal("900.00").compareTo(lsh.getSumme()) == 0);
+    List<Position> lp = ls1 != null ? sLo.positionen(ls1) : new ArrayList<Position>();
+    boolean eins = false;
+    for (Position x : lp)
+    {
+      if ("XX0000000071".equals(x.getIsin()))
+        eins = true;
+    }
+    pruefe("Loeschen: die anderen Papiere bleiben im Stand, Papier eins nicht", lp.size() == 2 && !eins);
+    pruefe("Loeschen: Umsaetze von Papier zwei bleiben, die von Papier eins sind weg", sLo.umsaetze(70).size() == 2);
+    StandInfo l71 = sLo.staende(71).size() == 1 ? sLo.staende(71).get(0) : null;
+    pruefe("Loeschen: das andere Depot mit demselben Papier bleibt unberuehrt",
+        l71 != null && new BigDecimal("1500.00").compareTo(l71.getSumme()) == 0 && sLo.positionen(l71).size() == 3);
+    boolean kursDa = false;
+    for (Kurs x : sLo.kurse().values())
+    {
+      if ("XX0000000071".equals(x.getIsin()))
+        kursDa = true;
+    }
+    pruefe("Loeschen: Kurs und Klasse des Papiers bleiben", kursDa && sLo.klassen().containsKey("XX0000000071"));
+
+    DepotSpeicher.LoeschZahlen dv = sLo.depotVorschau(70);
+    pruefe("Depot leeren: Vorschau: 2 Staende (einer von Hand), 2 Positionen, 2 Umsaetze",
+        dv.getStaende() == 2 && dv.getHandStaende() == 1 && dv.getPositionen() == 2 && dv.getUmsaetze() == 2 && dv.getBuchungen() == 0);
+    DepotSpeicher.LoeschZahlen lDz = sLo.depotLeeren(70);
+    pruefe("Depot leeren: gleiche Zahlen wie in der Vorschau", lDz.getStaende() == 2 && lDz.getHandStaende() == 1 && lDz.getPositionen() == 2 && lDz.getUmsaetze() == 2);
+    pruefe("Depot leeren: nichts mehr da", sLo.staende(70).size() == 0 && sLo.umsaetze(70).size() == 0 && sLo.depotVorschau(70).istLeer());
+    pruefe("Depot leeren: das andere Depot bleibt", sLo.staende(71).size() == 1 && sLo.positionen(sLo.staende(71).get(0)).size() == 3);
+    pruefe("Depot leeren: Kurse und Klassen bleiben", sLo.kurse().size() > 0 && sLo.klassen().containsKey("XX0000000071"));
+
+    // Trade Republic: die CSV-Zeilen eines Papiers gehen mit, Bestand und Bargeld werden danach ohne sie gerechnet
+    Date lheute = dtag.parse("2030-02-01");
+    sLo.csvBuchungenSpeichern(Depot.ID_TRADE_REPUBLIC, TradeRepublicLeser.lies(TradeRepublicLeserTest.beispiel()).buchungen);
+    sLo.csvNeuBewerten(Depot.ID_TRADE_REPUBLIC, lheute);
+    DepotSpeicher.LoeschZahlen tv = sLo.papierVorschau(Depot.ID_TRADE_REPUBLIC, "XX0000000001");
+    pruefe("Loeschen TR: Vorschau: 3 CSV-Zeilen (Kauf, Dividende, Verkauf) und Positionen in mehreren Staenden", tv.getBuchungen() == 3 && tv.getPositionen() > 1 && tv.getStaende() > 1);
+    DepotSpeicher.LoeschZahlen tz = sLo.papierLoeschen(Depot.ID_TRADE_REPUBLIC, "XX0000000001", lheute);
+    pruefe("Loeschen TR: 3 Zeilen entfernt, 4 bleiben", tz.getBuchungen() == 3 && sLo.csvBuchungen(Depot.ID_TRADE_REPUBLIC).size() == 4);
+    boolean aktieNoch = false;
+    for (StandInfo si : sLo.staende(Depot.ID_TRADE_REPUBLIC))
+    {
+      for (Position x : sLo.positionen(si))
+      {
+        if ("XX0000000001".equals(x.getIsin()))
+          aktieNoch = true;
+      }
+    }
+    pruefe("Loeschen TR: die Aktie steht in keinem Stand mehr (auch nicht nach dem Neurechnen)", !aktieNoch && sLo.staende(Depot.ID_TRADE_REPUBLIC).size() > 0);
+    StandInfo ltn = sLo.neuesterAbruf(Depot.ID_TRADE_REPUBLIC);
+    List<Position> ltp = ltn != null ? sLo.positionen(ltn) : new ArrayList<Position>();
+    BigDecimal lbarg = null;
+    boolean muenze = false;
+    for (Position x : ltp)
+    {
+      if ("AAA".equals(x.getIsin()))
+        muenze = true;
+      if (hibiscus.depot.model.CsvQuelle.istBargeld(x.getName()))
+        lbarg = x.getWert();
+    }
+    pruefe("Loeschen TR: neuester Stand hat nur noch die Muenze und das Bargeld", ltp.size() == 2 && muenze);
+    pruefe("Loeschen TR: Bargeld ohne die Buchungen der Aktie gerechnet (1000 - 50 + 2 = 952)", lbarg != null && new BigDecimal("952.00").compareTo(lbarg) == 0);
+    pruefe("Loeschen TR: Kurs-Symbol der Muenze bleibt", "AAA-EUR".equals(sLo.symbole("Yahoo").get("AAA")));
+    DepotSpeicher.LoeschZahlen tm = sLo.papierLoeschen(Depot.ID_TRADE_REPUBLIC, "AAA", lheute);
+    pruefe("Loeschen TR: Muenze (Kryptoschluessel ist das Kuerzel): 2 Zeilen entfernt, Einzahlung und Zinsen bleiben", tm.getBuchungen() == 2 && sLo.csvBuchungen(Depot.ID_TRADE_REPUBLIC).size() == 2);
+    DepotSpeicher.LoeschZahlen tl = sLo.depotLeeren(Depot.ID_TRADE_REPUBLIC);
+    pruefe("Depot leeren TR: Zeilen und Staende weg, das Depot bleibt in der Liste", tl.getBuchungen() == 2 && sLo.csvBuchungen(Depot.ID_TRADE_REPUBLIC).size() == 0
+        && sLo.staende(Depot.ID_TRADE_REPUBLIC).size() == 0 && sLo.depotVorschau(Depot.ID_TRADE_REPUBLIC).istLeer());
+    boolean trListe = false;
+    for (Depot dd : sLo.depots())
+    {
+      if (dd.getId() == Depot.ID_TRADE_REPUBLIC)
+        trListe = true;
+    }
+    pruefe("Depot leeren TR: Trade Republic steht weiter in der Liste der Depots", trListe);
+    pruefe("Depot leeren TR: ein neuer Import danach funktioniert wie beim ersten Mal",
+        sLo.csvBuchungenSpeichern(Depot.ID_TRADE_REPUBLIC, TradeRepublicLeser.lies(TradeRepublicLeserTest.beispiel()).buchungen) == 7
+        && sLo.csvNeuBewerten(Depot.ID_TRADE_REPUBLIC, lheute).staende.size() == 8);
+
+    // Eine Datei, die nur ein einziges Papier enthaelt: nach dem Loeschen ist nichts mehr zu rechnen, die berechneten Staende entfallen
+    CsvBuchung lb = new CsvBuchung();
+    lb.setTransaktion("l-0001");
+    lb.setTag(dtag.parse("2030-01-03"));
+    lb.setZeit("2030-01-03T09:00:00.000Z");
+    lb.setKategorie("TRADING");
+    lb.setArt("BUY");
+    lb.setKlasse("STOCK");
+    lb.setName("Beispiel Einzelwert");
+    lb.setSymbol("XX0000000088");
+    lb.setSchluessel("XX0000000088");
+    lb.setStueck(new BigDecimal("1"));
+    lb.setKurs(new BigDecimal("10.00"));
+    lb.setBetrag(new BigDecimal("-10.00"));
+    List<CsvBuchung> lbl = new ArrayList<CsvBuchung>();
+    lbl.add(lb);
+    sLo.csvBuchungenSpeichern(Depot.ID_BITPANDA, lbl);
+    sLo.csvNeuBewerten(Depot.ID_BITPANDA, lheute);
+    pruefe("Loeschen CSV: vor dem Loeschen gibt es berechnete Staende", sLo.staende(Depot.ID_BITPANDA).size() > 0);
+    sLo.papierLoeschen(Depot.ID_BITPANDA, "XX0000000088", lheute);
+    pruefe("Loeschen CSV: war es das einzige Papier, sind Zeilen und berechnete Staende weg", sLo.csvBuchungen(Depot.ID_BITPANDA).size() == 0
+        && sLo.staende(Depot.ID_BITPANDA).size() == 0);
+
     conn.close();
     if (fehler > 0)
     {

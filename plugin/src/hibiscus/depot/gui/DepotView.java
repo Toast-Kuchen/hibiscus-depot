@@ -311,6 +311,13 @@ public class DepotView extends AbstractView
       }
     }, null, true, csvSeite ? "document-open.png" : "view-refresh.png");
     buttons.addButton(this.probe);
+    buttons.addButton(new Button("Depot leeren ...", new Action()
+    {
+      public void handleAction(Object context) throws ApplicationException
+      {
+        depotLeeren();
+      }
+    }));
     top.addButtonArea(buttons);
 
     this.gesamt = Tabellen.grossesLabel(this.panelDepot);
@@ -400,6 +407,15 @@ public class DepotView extends AbstractView
       this.table.addColumn("Kursart", "kursArt");
       tabPositionen.addText("Doppelklick auf eine Position zeigt ihren Kursverlauf.", true);
     }
+    ButtonArea positionButtons = new ButtonArea();
+    positionButtons.addButton(new Button("Papier l\u00f6schen ...", new Action()
+    {
+      public void handleAction(Object context) throws ApplicationException
+      {
+        papierLoeschen();
+      }
+    }));
+    tabPositionen.addButtonArea(positionButtons);
     tabPositionen.addPart(this.table);
 
     TabGroup tabVerteilung = new TabGroup(folder, "Verteilung", true);
@@ -576,6 +592,16 @@ public class DepotView extends AbstractView
         }
       }, null, false, "dialog-information.png"));
       tabImport.addButtonArea(importButtons);
+    }
+    if (this.kurse != null)
+    {
+      this.kurse.setNachLoeschen(new Runnable()
+      {
+        public void run()
+        {
+          nachLoeschen(null);
+        }
+      });
     }
     this.panelDepot.layout(true, true);
   }
@@ -1045,6 +1071,48 @@ public class DepotView extends AbstractView
       Logger.error("hibiscus.depot: unable to delete state", e);
       throw new ApplicationException("Der Stand konnte nicht gel\u00f6scht werden: " + e.getMessage());
     }
+  }
+
+  /**
+   * Loescht das markierte Papier aus dem gewaehlten Depot (mit Rueckfrage, die nennt, was entfernt wird).
+   */
+  private void papierLoeschen() throws ApplicationException
+  {
+    if (this.speicher == null || this.speicherFehler != null || this.table == null || this.aktDepot == null)
+      return;
+    Object sel = this.table.getSelection();
+    if (!(sel instanceof Position))
+      throw new ApplicationException("Bitte erst ein Papier in der Liste markieren.");
+    Position p = (Position) sel;
+    if (Klassen.istBargeldName(p.getName()))
+      throw new ApplicationException("Bargeld ist kein Papier. Das ganze Depot leerst du mit \"Depot leeren ...\".");
+    String meldung = Loeschen.papier(this.speicher, this.aktDepot.getId(), Klassen.schluessel(p), p.getName());
+    if (meldung != null)
+      nachLoeschen(meldung);
+  }
+
+  /**
+   * Leert das gewaehlte Depot (mit Rueckfrage, die nennt, was entfernt wird).
+   */
+  private void depotLeeren() throws ApplicationException
+  {
+    if (this.speicher == null || this.speicherFehler != null || this.aktDepot == null)
+      return;
+    String meldung = Loeschen.depot(this.speicher, this.aktDepot);
+    if (meldung != null)
+      nachLoeschen(meldung);
+  }
+
+  /** Liest nach einem Loeschen alles neu, was das Depot zeigt, und nennt das Ergebnis in der Statuszeile. */
+  private void nachLoeschen(String meldung)
+  {
+    ladeGespeichert();
+    if (this.kurse != null)
+      this.kurse.aktualisiere();
+    if (this.nachtrag != null)
+      this.nachtrag.aktualisiere();
+    if (meldung != null)
+      setStatus(meldung);
   }
 
   /** Die Positionen ohne die Zeile fuer das Bargeld (Verrechnungskonto, Guthaben); sie hat keine ISIN. */

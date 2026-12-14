@@ -70,6 +70,13 @@ Eigene Tabellen in der Hibiscus-Datenbank (Martim, 13.12.2026), mit Präfix `hib
 - `hibdepot_symbol`: je ISIN und Kursquelle das Symbol, unter dem die Quelle das Papier führt (aus der Suche oder von Hand).
 - Stände mit Quelle "Nachtrag" sind rückgerechnet. Ein Nachtrag ersetzt nie einen echten Abruf desselben Tages, ein echter Abruf ersetzt einen Nachtrag.
 
+## Löschen (Martim, 14.12.2026, umgesetzt in 0.24)
+
+- **Papier löschen** (Reiter *Positionen*, Reiter *Kurse*): entfernt das Papier aus **einem** Depot: seine Positionen in allen Ständen (Summe, Zahl der Positionen und der Papiere ohne Kurs werden angepasst; ein Stand, der danach keine Position mehr hat, entfällt), seine importierten Umsätze und seine CSV-Zeilen. Gefunden wird es über denselben Schlüssel wie bei den Klassen (ISIN, sonst „WKN x“, sonst „Name x“; Kryptowerte: Kürzel). Bei Trade Republic und Bitpanda werden danach Bestand und Bargeld aus den restlichen Zeilen neu gerechnet (bleiben keine Zeilen, entfallen die berechneten Stände). Das Bargeld ändert sich dadurch, weil die Geldwirkung der gelöschten Zeilen fehlt; die Rückfrage sagt das.
+- **Depot leeren** (oben auf der Depot-Seite): löscht alle Stände mit Positionen (auch von Hand und Nachträge), alle Umsätze und alle CSV-Zeilen dieses Depots. Das Depot bleibt in der Liste.
+- **Bleibt immer:** Kurse, Symbole und Klassen (sie hängen am Papier und werden depotübergreifend genutzt), Zugangsdaten (Wallet), Einstellungen, die Hibiscus-Konten. Das Cockpit liest die Tabellen und zeigt danach, was übrig ist.
+- Es gibt kein Rückgängig. Die Rückfrage nennt die Zahlen; weder „Ja“ noch „Nein“ ist vorbelegt, Esc bricht ab. Technik: `DepotSpeicher.papierVorschau/papierLoeschen/depotVorschau/depotLeeren`, Oberfläche `gui/Loeschen`.
+
 ## Saldo des Depotkontos (Martim, 13.12.2026, umgesetzt in 0.9)
 
 Der angezeigte Saldo des Depotkontos in der Hibiscus-Kontenübersicht war veraltet. Das Plugin setzt ihn nach jedem erfolgreichen Abruf auf die Summe des Stands (`Konto.setSaldo`, damit auch das Saldo-Datum). Das Cockpit rechnet seine Monatsendwerte vom aktuellen Kontosaldo rückwärts, deshalb ist der Wert dort wichtig.
