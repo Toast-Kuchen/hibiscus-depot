@@ -80,7 +80,7 @@ public class ImportView extends AbstractView
     TabGroup konten = new TabGroup(folder, "Konten", true);
     try
     {
-      new KontenPanel(konten.getComposite());
+      new KontenPanel(konten.getComposite(), this.speicherFehler == null ? this.speicher : null);
     }
     catch (Exception e)
     {

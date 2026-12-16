@@ -19,9 +19,7 @@
     <include>.*\.class</include>
   </classfinder>
 
-  <navigation>
-    <item id="hibiscus.depot.navi" name="Depot und Kontoimporte" icon-close="hibiscus-depot.png" action="hibiscus.depot.gui.DepotOpen">
-      <item id="hibiscus.depot.navi.importe" name="Importe" icon-close="document-save.png" action="hibiscus.depot.gui.ImportOpen" />
-    </item>
-  </navigation>
+  <!-- Kein eigener Menueeintrag mehr: Seit 0.40 steht "Depot und Kontoimporte" im Zweig myFinance, den das Cockpit
+       (hibiscus.auswertung, ab 0.11) in seiner plugin.xml traegt. Es oeffnet die Seite ueber hibiscus.depot.gui.DepotOpen und hibiscus.depot.gui.ImportOpen
+       und zeigt das Symbol hibiscus-depot.png; beides muss bleiben (Tests pruefen es). -->
 </plugin>

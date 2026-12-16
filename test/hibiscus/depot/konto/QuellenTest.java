@@ -72,6 +72,54 @@ public class QuellenTest
     pruefe(i.getKonto() != null && i.getKonto().getId().equals("6"), "Interactive Brokers: altes Konto IB-... gefunden");
     pruefe(i.getUrteil().contains("7 Ums"), "Interactive Brokers: Urteil nennt die Zahl der Umsaetze: " + i.getUrteil());
 
+    // Zuordnung der Salden: gilt vor der Suche nach dem Namen
+    List<KontoInhalt> paar = new ArrayList<KontoInhalt>();
+    paar.add(konto("40", "Bitpanda Cash Test", "Kontokorrent-/Girokonto", 0));
+    paar.add(konto("41", "Bitpanda Werte Test", "Sonstige (nicht zuordenbar)", 0));
+    paar.add(konto("42", "Interactive Cash Test", "Kontokorrent-/Girokonto", 0));
+    List<hibiscus.depot.model.SpiegelZuordnung> zu = new ArrayList<hibiscus.depot.model.SpiegelZuordnung>();
+    pruefe(befund(Quelle.BITPANDA, paar).getKonto() == null && befund(Quelle.BITPANDA, paar).getKandidaten().size() == 2,
+        "ohne Zuordnung bleiben bei Bitpanda zwei Konten uebrig (wie bisher)");
+
+    zu.add(new hibiscus.depot.model.SpiegelZuordnung(hibiscus.depot.model.Depot.ID_BITPANDA, hibiscus.depot.model.SpiegelZuordnung.CASH, 40));
+    zu.add(new hibiscus.depot.model.SpiegelZuordnung(hibiscus.depot.model.Depot.ID_BITPANDA, hibiscus.depot.model.SpiegelZuordnung.DEPOT, 41));
+    QuellenBefund bz = new QuellenBefund(Quelle.BITPANDA, paar, zu);
+    pruefe(bz.getKonto() != null && bz.getKonto().getId().equals("40"), "Bitpanda mit Zuordnung: das Cash-Konto, nicht das Depotwert-Konto");
+    pruefe(bz.getUrteil().startsWith("Gefunden") && !bz.getUrteil().contains("Mehrere"), "Bitpanda mit Zuordnung: kein 'Mehrere passende Konten': " + bz.getUrteil());
+    pruefe(!bz.isAnlegenMoeglich(), "Bitpanda mit Zuordnung: Anlegen aus");
+
+    List<hibiscus.depot.model.SpiegelZuordnung> nurWert = new ArrayList<hibiscus.depot.model.SpiegelZuordnung>();
+    nurWert.add(new hibiscus.depot.model.SpiegelZuordnung(hibiscus.depot.model.Depot.ID_BITPANDA, hibiscus.depot.model.SpiegelZuordnung.DEPOT, 41));
+    QuellenBefund bw = new QuellenBefund(Quelle.BITPANDA, paar, nurWert);
+    pruefe(bw.getKonto() != null && bw.getKonto().getId().equals("40"), "nur das Depotwert-Konto zugeordnet: das andere Konto bleibt uebrig");
+
+    List<hibiscus.depot.model.SpiegelZuordnung> nurCash = new ArrayList<hibiscus.depot.model.SpiegelZuordnung>();
+    nurCash.add(new hibiscus.depot.model.SpiegelZuordnung(hibiscus.depot.model.Depot.ID_BITPANDA, hibiscus.depot.model.SpiegelZuordnung.CASH, 41));
+    QuellenBefund bc = new QuellenBefund(Quelle.BITPANDA, paar, nurCash);
+    pruefe(bc.getKonto() != null && bc.getKonto().getId().equals("41") && bc.getUrteil().contains("laut Zuordnung"),
+        "nur das Cash-Konto zugeordnet: es entscheidet bei mehreren Konten und das Urteil sagt es: " + bc.getUrteil());
+
+    List<hibiscus.depot.model.SpiegelZuordnung> fremd = new ArrayList<hibiscus.depot.model.SpiegelZuordnung>();
+    fremd.add(new hibiscus.depot.model.SpiegelZuordnung(hibiscus.depot.model.Depot.ID_IBKR, hibiscus.depot.model.SpiegelZuordnung.CASH, 40));
+    pruefe(new QuellenBefund(Quelle.BITPANDA, paar, fremd).getKandidaten().size() == 2,
+        "Cash-Zuordnung eines anderen Depots entscheidet nicht fuer Bitpanda");
+    List<hibiscus.depot.model.SpiegelZuordnung> ausserhalb = new ArrayList<hibiscus.depot.model.SpiegelZuordnung>();
+    ausserhalb.add(new hibiscus.depot.model.SpiegelZuordnung(hibiscus.depot.model.Depot.ID_BITPANDA, hibiscus.depot.model.SpiegelZuordnung.CASH, 99));
+    pruefe(new QuellenBefund(Quelle.BITPANDA, paar, ausserhalb).getKandidaten().size() == 2,
+        "zugeordnetes Konto nicht unter den Treffern: nichts wird geraten");
+
+    List<KontoInhalt> nurWertKonto = new ArrayList<KontoInhalt>();
+    nurWertKonto.add(konto("41", "Bitpanda Werte Test", "Sonstige (nicht zuordenbar)", 0));
+    QuellenBefund kw = new QuellenBefund(Quelle.BITPANDA, nurWertKonto, nurWert);
+    pruefe(kw.getKandidaten().isEmpty() && kw.isAnlegenMoeglich(), "gibt es nur das Depotwert-Konto, fehlt das Cash-Konto der Quelle");
+
+    pruefe(QuellenBefund.alle(paar, zu).size() == Quelle.values().length, "alle(): ein Befund je Quelle auch mit Zuordnung");
+    for (QuellenBefund x : QuellenBefund.alle(paar, zu))
+      if (x.getQuelle() == Quelle.BITPANDA)
+        pruefe(x.getKonto() != null && x.getKonto().getId().equals("40"), "alle(): Bitpanda mit Zuordnung ist das Cash-Konto");
+      else if (x.getQuelle() == Quelle.INTERACTIVE_BROKERS)
+        pruefe(x.getKonto() != null && x.getKonto().getId().equals("42"), "alle(): Interactive Brokers bleibt unberuehrt");
+
     // Openbank und ING
     pruefe(Quelle.values().length == 6, "sechs Quellen: easyBank, drei Broker, Openbank, ING");
     pruefe(befund(Quelle.OPENBANK, konten).isAnlegenMoeglich(), "Openbank ohne Konto: Anlegen moeglich");

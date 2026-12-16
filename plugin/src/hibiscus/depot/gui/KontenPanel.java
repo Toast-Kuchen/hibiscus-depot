@@ -26,6 +26,8 @@ import de.willuhn.util.ApplicationException;
 import hibiscus.depot.konto.KontoInhalt;
 import hibiscus.depot.konto.Quelle;
 import hibiscus.depot.konto.QuellenBefund;
+import hibiscus.depot.model.SpiegelZuordnung;
+import hibiscus.depot.store.DepotSpeicher;
 
 /**
  * Der Reiter "Konten" der Seite "Importe": je Quelle (easyBank, Trade Republic, Bitpanda, Interactive Brokers, Openbank, ING) das Konto in
@@ -40,15 +42,21 @@ public class KontenPanel
   private final TablePart tabelle;
   private final HilfeButton anlegenKnopf;
 
+  private final DepotSpeicher speicher;
   private List<KontoInhalt> konten = new ArrayList<KontoInhalt>();
+  private List<SpiegelZuordnung> zuordnungen = new ArrayList<SpiegelZuordnung>();
   private String kontenFehler = null;
   private String letzteMeldung = null;
   private Quelle gewaehlt = null;
   private boolean neuAufbau = false;
 
-  /** @param parent das Element, in das der Reiter kommt (Gittermuster mit einer Spalte). */
-  public KontenPanel(Composite parent)
+  /**
+   * @param parent das Element, in das der Reiter kommt (Gittermuster mit einer Spalte).
+   * @param speicher der Speicher des Plugins; daraus kommt die Zuordnung der Salden (darf null sein, dann gilt nur der Name).
+   */
+  public KontenPanel(Composite parent, DepotSpeicher speicher)
   {
+    this.speicher = speicher;
     this.comp = new Composite(parent, SWT.NONE);
     GridLayout gl = new GridLayout(1, false);
     gl.marginWidth = 0;
@@ -135,6 +143,23 @@ public class KontenPanel
       this.konten = new ArrayList<KontoInhalt>();
       this.kontenFehler = "Die Konten konnten nicht gelesen werden: " + e.getMessage();
     }
+    zuordnungLesen();
+  }
+
+  /** Liest die Zuordnung der Salden neu; kann sie nicht gelesen werden, zaehlt nur der Name des Kontos. */
+  private void zuordnungLesen()
+  {
+    this.zuordnungen = new ArrayList<SpiegelZuordnung>();
+    if (this.speicher == null)
+      return;
+    try
+    {
+      this.zuordnungen = this.speicher.spiegel();
+    }
+    catch (Exception e)
+    {
+      Logger.warn("hibiscus.depot: unable to read balance mapping for accounts tab: " + e);
+    }
   }
 
   private void neuLesen()
@@ -146,7 +171,7 @@ public class KontenPanel
 
   private QuellenBefund befund(Quelle q)
   {
-    return new QuellenBefund(q, this.konten);
+    return new QuellenBefund(q, this.konten, this.zuordnungen);
   }
 
   private void anlegen() throws ApplicationException
@@ -215,7 +240,7 @@ public class KontenPanel
       this.tabelle.removeAll();
       QuellenZeile erstesFehlendes = null;
       QuellenZeile wiederGewaehlt = null;
-      for (QuellenBefund b : QuellenBefund.alle(this.konten))
+      for (QuellenBefund b : QuellenBefund.alle(this.konten, this.zuordnungen))
       {
         QuellenZeile z = new QuellenZeile(b);
         zeile(this.tabelle, z);

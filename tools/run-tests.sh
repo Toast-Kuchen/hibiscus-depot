@@ -112,6 +112,7 @@ javac -nowarn -encoding ISO-8859-1 --release 11 -cp "$CP:$H2:$PDFBOX" -d "$OUT" 
   "$ROOT/test/hibiscus/depot/konto/ImportTest.java" \
   "$ROOT/test/hibiscus/depot/konto/AuszugTest.java" \
   "$ROOT/test/hibiscus/depot/konto/KontoTest.java" \
+  "$ROOT/test/hibiscus/depot/MenueVertragTest.java" \
   "$ROOT/test/hibiscus/depot/gui/HilfeTest.java"
 
 java -cp "$OUT:$CP:$H2" hibiscus.depot.io.DepotListMapperTest
@@ -138,4 +139,5 @@ java -cp "$OUT:$CP:$H2:$PDFBOX" hibiscus.depot.konto.AuszugTest
 java -cp "$OUT:$CP:$H2:$PDFBOX" hibiscus.depot.konto.KontoTest
 java -cp "$OUT:$CP:$H2:$PDFBOX" hibiscus.depot.konto.ImportTest
 java -cp "$OUT:$CP:$H2:$PDFBOX" hibiscus.depot.konto.QuellenTest
+java -cp "$OUT" hibiscus.depot.MenueVertragTest "$ROOT"
 java -cp "$OUT:$CP:$H2" hibiscus.depot.gui.HilfeTest "$ROOT/plugin/src/hibiscus/depot/gui"

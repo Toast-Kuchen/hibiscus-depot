@@ -6,6 +6,8 @@ Schwesterprojekt von [hibiscus-auswertung](https://github.com/Toast-Kuchen/hibis
 
 ## Stand
 
+Version 0.40: **Menü.** Das Plugin hat keinen eigenen Menüeintrag mehr; „Depot und Kontoimporte“ (mit „Importe“) steht seit dem Cockpit 0.11 im Zweig „myFinance“, den das Cockpit trägt. Die Seiten (`DepotOpen`, `ImportOpen`) und das Symbol `hibiscus-depot.png` müssen bleiben, das Cockpit öffnet sie darüber; `MenueVertragTest` prüft es. Dazu: Der Reiter „Konten“ liest die **Zuordnung der Salden** (Reiter „Salden in Hibiscus“). Ein Konto, das dort nur den Depotwert eines Depots bekommt, gilt nicht als Konto der Quelle, und sind trotzdem mehrere Konten übrig, gilt das Cash-Konto aus der Zuordnung. Vorher meldete der Reiter bei Bitpanda „Mehrere passende Konten“, obwohl die Zuordnung eindeutig war.
+
 Geändert (nach 0.39, gleiche Versionsnummer, höhere Laufnummer): Auf der Seite „Importe“ steht der Reiter **„Konten“ ganz vorn** (Martim, 16.12.2026), danach Interactive Brokers, Trade Republic, Bitpanda, easyBank (PDF), Openbank, ING und zuletzt „Salden in Hibiscus“.
 
 Behoben (nach 0.39, gleiche Versionsnummer, höhere Laufnummer): Der Abgleich mit der alten Tabelle `hibbankimport_auszug` des Plugins „Banken und Depot-Cash“ (easyBank-Import) fragt diese nur noch ab, wenn es sie gibt (vorher Nachsehen in `information_schema`). Fehlte sie, fing das Plugin den Fehler zwar ab, aber Jameica protokollierte ihn und legte danach beim Beenden keine automatische Sicherung an.
