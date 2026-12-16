@@ -26,6 +26,22 @@ public class Einstellungen
   }
 
   /**
+   * @return true, wenn im Reiter Kurse die verkauften Papiere aus der Liste ausgeblendet sind (nur die Anzeige; Voreinstellung: ja).
+   */
+  public static boolean verkaufteAusblenden()
+  {
+    return SETTINGS.getBoolean("kurse.verkaufte.ausblenden", true);
+  }
+
+  /**
+   * @param ja true, wenn die verkauften Papiere im Reiter Kurse ausgeblendet werden sollen.
+   */
+  public static void setVerkaufteAusblenden(boolean ja)
+  {
+    SETTINGS.setAttribute("kurse.verkaufte.ausblenden", ja);
+  }
+
+  /**
    * @return bis zu welcher Version die Platzhalter-Depots (1: Interactive Brokers und Trade Republic, 2: dazu Bitpanda) schon
    *         einmal angelegt wurden. Was bis dahin angelegt war, legt das Plugin nicht von selbst wieder an, auch wenn du es
    *         entfernt hast. 0: noch nie. Eine Installation, die nur das fruehere Merkmal "angelegt" kennt, zaehlt als Version 1.

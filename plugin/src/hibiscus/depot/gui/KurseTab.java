@@ -54,6 +54,7 @@ public class KurseTab
   private final static String ANLEIHE_TEXT = "Anleihe: wird nicht \u00fcber Yahoo geholt, der Wert kommt aus dem Abrechnungskurs (in Prozent).";
 
   private CheckboxInput verkaufte = null;
+  private CheckboxInput ausblenden = null;
   private StatusInput status = null;
   private TablePart table = null;
   private Button test = null;
@@ -103,7 +104,7 @@ public class KurseTab
         + "Fremdw\u00e4hrung, rechnet das Plugin sie mit dem Wechselkurs von Yahoo desselben Tages in Euro um und vermerkt das bei der Quelle; "
         + "Symbol und WKN lassen sich in der Tabelle eintragen), 2. \"Kurse holen\" speichert die Tageskurse. Papiere, die nicht mehr im Depot sind, "
         + "werden nicht geholt; f\u00fcr deren Monatsenden im Nachtrag gilt dann die N\u00e4herung aus der Abrechnung, es sei denn, du setzt das H\u00e4kchen "
-        + "unten (dann holt das Plugin ihre Kurse bis zum Verkaufstag). Beim Nachtrag haben gespeicherte Kurse Vorrang vor der N\u00e4herung. "
+        + "unten (dann holt das Plugin ihre Kurse bis zum Verkaufstag). Mit dem K\u00e4stchen \"Verkaufte Papiere ausblenden\" verschwinden sie nur aus der Liste. Beim Nachtrag haben gespeicherte Kurse Vorrang vor der N\u00e4herung. "
         + "Von Hand eingegebene Kurse werden nie \u00fcberschrieben.", true);
 
     this.ab = new DateInput();
@@ -112,6 +113,31 @@ public class KurseTab
     this.verkaufte = new CheckboxInput(false);
     tab.addLabelPair("Auch verkaufte Papiere holen (nur bis zum Verkaufstag)", this.verkaufte);
     HilfeButton.setze(this.verkaufte.getControl(), "Holt auch f\u00fcr Papiere, die nicht mehr im Depot sind, die Kurse bis zum Verkaufstag.");
+
+    // Nur die Anzeige: die Papiere bleiben in this.zeilen, Kurstest und Kurse holen arbeiten wie immer mit der ganzen Liste.
+    this.ausblenden = new CheckboxInput(Einstellungen.verkaufteAusblenden());
+    this.ausblenden.addListener(new org.eclipse.swt.widgets.Listener()
+    {
+      public void handleEvent(org.eclipse.swt.widgets.Event event)
+      {
+        try
+        {
+          if (closed)
+            return;
+          Einstellungen.setVerkaufteAusblenden(Boolean.TRUE.equals(ausblenden.getValue()));
+          zeigeAn();
+          if (!laeuft)
+            setStatus(statusText());
+        }
+        catch (Throwable ignore)
+        {
+          // Seite ist schon weg.
+        }
+      }
+    });
+    tab.addLabelPair("Verkaufte Papiere ausblenden (nur die Anzeige)", this.ausblenden);
+    HilfeButton.setze(this.ausblenden.getControl(),
+        "Blendet die Papiere, die nicht mehr im Depot sind, in der Liste aus. Es \u00e4ndert nichts am Holen der Kurse; das steuert das H\u00e4kchen dar\u00fcber. Das H\u00e4kchen wird gemerkt.");
 
     this.status = new StatusInput("");
     tab.addLabelPair("Status", this.status);
@@ -137,7 +163,7 @@ public class KurseTab
     }, null, true, "document-save.png");
     buttons.addButton(this.holen);
     buttons.addButton(new HilfeButton("Papier l\u00f6schen ...",
-        "L\u00f6scht das markierte Papier aus dem gew\u00e4hlten Depot, auch ein verkauftes, nach einer R\u00fcckfrage. Kurse, Symbole und Klassen bleiben.", new Action()
+        "L\u00f6scht das markierte Papier aus dem gew\u00e4hlten Depot, auch ein verkauftes, nach einer R\u00fcckfrage. Kurse, Symbole und Klassen bleiben. Verkaufte Papiere stehen nur in der Liste, wenn \"Verkaufte Papiere ausblenden\" nicht angekreuzt ist.", new Action()
     {
       public void handleAction(Object context) throws ApplicationException
       {
@@ -230,7 +256,6 @@ public class KurseTab
       Map<String, Kurs> letzte = letzteKurse(this.speicher.kurse());
       DateFormat df = DateFormat.getDateInstance(DateFormat.MEDIUM, Application.getConfig().getLocale());
       List<Papier> papiere = this.speicher.papiere(id);
-      int imDepot = 0;
       // Papiere im Depot zuerst, dann die verkauften, jeweils nach Bezeichnung
       for (int durchgang = 0; durchgang < 2; ++durchgang)
       {
@@ -254,21 +279,54 @@ public class KurseTab
           else if (erg == null && !p.isImDepot())
             erg = "nicht abgerufen (nicht mehr im Depot)";
           z.setErgebnis(erg);
-          if (p.isImDepot())
-            imDepot++;
           this.zeilen.add(z);
-          this.table.addItem(z);
         }
       }
-      Tabellen.spaltenAnpassen(this.folder);
-      setStatus(this.zeilen.size() == 0 ? "Noch keine Papiere. Zuerst einen Abruf speichern oder Abrechnungen importieren."
-          : imDepot + " Papier(e) im Depot, " + (this.zeilen.size() - imDepot) + " verkauft.");
+      zeigeAn();
+      setStatus(statusText());
     }
     catch (Exception e)
     {
       Logger.error("hibiscus.depot: unable to read securities", e);
       setStatus("Die Papiere konnten nicht gelesen werden: " + e.getMessage());
     }
+  }
+
+  /**
+   * Zeigt die Papiere aus this.zeilen in der Tabelle, bei gesetztem Haekchen "Verkaufte Papiere ausblenden" ohne die verkauften.
+   * Liest nichts neu und aendert this.zeilen nicht.
+   */
+  private void zeigeAn()
+  {
+    boolean aus = Boolean.TRUE.equals(this.ausblenden.getValue());
+    this.table.removeAll();
+    for (PapierZeile z : this.zeilen)
+    {
+      if (aus && !z.isImDepot())
+        continue;
+      try
+      {
+        this.table.addItem(z);
+      }
+      catch (Exception e)
+      {
+        Logger.warn("hibiscus.depot: unable to add row: " + e.getMessage());
+      }
+    }
+    Tabellen.spaltenAnpassen(this.folder);
+  }
+
+  private String statusText()
+  {
+    if (this.zeilen.size() == 0)
+      return "Noch keine Papiere. Zuerst einen Abruf speichern oder Abrechnungen importieren.";
+    int imDepot = 0;
+    for (PapierZeile z : this.zeilen)
+      if (z.isImDepot())
+        imDepot++;
+    int verkauft = this.zeilen.size() - imDepot;
+    boolean aus = Boolean.TRUE.equals(this.ausblenden.getValue());
+    return imDepot + " Papier(e) im Depot, " + verkauft + " verkauft" + (aus && verkauft > 0 ? " (ausgeblendet)" : "") + ".";
   }
 
   private static Map<String, Kurs> letzteKurse(Map<String, Kurs> alle)
