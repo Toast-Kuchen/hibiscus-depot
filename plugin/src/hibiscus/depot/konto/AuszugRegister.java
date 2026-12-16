@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Set;
 
 import hibiscus.depot.store.SqlZugriff;
+import hibiscus.depot.store.Tabellen;
 
 /**
  * Merkt sich, welche Auszuege (Konto und Abrechnungszeitraum) schon in ein Konto eingetragen wurden, damit derselbe Auszug nie zweimal
@@ -49,6 +50,10 @@ public final class AuszugRegister
     // Bis Version 0.31 stand dieser Import im Plugin "Banken und Depot-Cash" (Tabelle hibbankimport_auszug). Wer dort schon Auszuege
     // eingetragen hat, soll sie hier nicht noch einmal eintragen. Die alte Tabelle wird nur gelesen, nie angelegt oder veraendert;
     // gibt es sie nicht, zaehlt das nicht als Fehler.
+    // Vorher nachsehen, ob es die Tabelle gibt: ein gescheiterter Befehl wird von Jameica als Fehler protokolliert und verhindert die
+    // automatische Sicherung beim Beenden.
+    if (!Tabellen.tabelleDa(this.sql, "hibbankimport_auszug"))
+      return r;
     try
     {
       for (Object[] row : this.sql.abfrage("select von, bis from hibbankimport_auszug where konto_id = ?", String.valueOf(kontoId)))
