@@ -21,7 +21,7 @@ import hibiscus.depot.store.HibiscusSql;
 /**
  * Die Seite "Importe": ein Reiter je Quelle, aus der das Plugin Daten liest. Es gibt Reiter fuer Interactive Brokers (Abruf per Flex Web
  * Service), Trade Republic (CSV-Datei), die monatlichen PDF-Kontoauszuege der easybank-Kreditkarte, zwei Platzhalter fuer Openbank und ING
- * und am Ende den Reiter "Konten" (das Konto je Quelle, ein leeres Offline-Konto auf Knopfdruck angelegt). Bitpanda importierst du noch
+ * und, ganz vorn, den Reiter "Konten" (das Konto je Quelle, ein leeres Offline-Konto auf Knopfdruck angelegt). Bitpanda importierst du noch
  * im Depot. Die Reiter von Interactive Brokers und Trade Republic sind dieselben Bausteine wie die Reiter Zugang und Import auf der
  * Depotseite (FlexPanel, CsvPanel); beide Seiten schreiben in dieselben Tabellen. Das Plugin liest nur Dateien, Zugangsdaten braucht es
  * hier nie (das IBKR-Token liegt verschluesselt im Jameica-Wallet).
@@ -76,6 +76,18 @@ public class ImportView extends AbstractView
       }
     });
 
+    // Der Reiter "Konten" steht ganz vorn (Martim, 16.12.2026); die Reihenfolge der Reiter ist die Reihenfolge ihrer Erzeugung.
+    TabGroup konten = new TabGroup(folder, "Konten", true);
+    try
+    {
+      new KontenPanel(konten.getComposite());
+    }
+    catch (Exception e)
+    {
+      Logger.error("hibiscus.depot: unable to show accounts tab", e);
+      konten.addText("Der Reiter konnte nicht erstellt werden: " + e.getMessage(), true);
+    }
+
     depotReiter(folder, Depot.ID_IBKR, "Interactive Brokers", true);
     depotReiter(folder, Depot.ID_TRADE_REPUBLIC, "Trade Republic", false);
     depotReiter(folder, Depot.ID_BITPANDA, "Bitpanda", false);
@@ -100,17 +112,6 @@ public class ImportView extends AbstractView
     TabGroup ing = new TabGroup(folder, "ING", true);
     ing.addText("Platzhalter: Der Import f\u00fcr ING ist noch nicht gebaut. Ob es in Hibiscus schon ein Konto daf\u00fcr gibt, zeigt der Reiter "
         + "\"Konten\"; dort l\u00e4sst sich bei Bedarf ein leeres Konto anlegen.", true);
-
-    TabGroup konten = new TabGroup(folder, "Konten", true);
-    try
-    {
-      new KontenPanel(konten.getComposite());
-    }
-    catch (Exception e)
-    {
-      Logger.error("hibiscus.depot: unable to show accounts tab", e);
-      konten.addText("Der Reiter konnte nicht erstellt werden: " + e.getMessage(), true);
-    }
 
     TabGroup salden = new TabGroup(folder, "Salden in Hibiscus", true);
     try
