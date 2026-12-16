@@ -250,6 +250,8 @@ public class KontenPanel
       this.meldungenDaten.exclude = sb.length() == 0;
       this.meldungen.setVisible(sb.length() > 0);
       this.comp.layout(true, true);
+      // Jameica bestimmt die Spaltenbreiten nur bei leerer Tabelle: nach dem Fuellen auf den Inhalt anpassen.
+      Tabellen.spaltenAnpassen(this.comp);
     }
     finally
     {

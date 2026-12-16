@@ -2,7 +2,10 @@ package hibiscus.depot.gui;
 
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.layout.GridData;
+import org.eclipse.swt.widgets.Event;
+import org.eclipse.swt.widgets.Listener;
 import org.eclipse.swt.widgets.TabFolder;
+import org.eclipse.swt.widgets.TabItem;
 
 import de.willuhn.jameica.gui.AbstractView;
 import de.willuhn.jameica.gui.GUI;
@@ -10,27 +13,71 @@ import de.willuhn.jameica.gui.util.Container;
 import de.willuhn.jameica.gui.util.SimpleContainer;
 import de.willuhn.jameica.gui.util.TabGroup;
 import de.willuhn.logging.Logger;
+import de.willuhn.util.ApplicationException;
+import hibiscus.depot.model.Depot;
+import hibiscus.depot.store.DepotSpeicher;
+import hibiscus.depot.store.HibiscusSql;
 
 /**
- * Die Seite "Importe": ein Reiter je Quelle, aus der das Plugin Daten liest. Bisher gibt es hier den Reiter fuer die monatlichen
- * PDF-Kontoauszuege der easybank-Kreditkarte, den Reiter "Konten" (das Konto je Quelle, ein leeres Offline-Konto auf Knopfdruck angelegt) und
- * zwei Platzhalter fuer Openbank und ING; weitere Quellen (Trade Republic, Bitpanda, Interactive Brokers) kommen als eigene Reiter dazu. Das Plugin liest nur Dateien, Zugangsdaten braucht es hier nie.
+ * Die Seite "Importe": ein Reiter je Quelle, aus der das Plugin Daten liest. Es gibt Reiter fuer Interactive Brokers (Abruf per Flex Web
+ * Service), Trade Republic (CSV-Datei), die monatlichen PDF-Kontoauszuege der easybank-Kreditkarte, zwei Platzhalter fuer Openbank und ING
+ * und am Ende den Reiter "Konten" (das Konto je Quelle, ein leeres Offline-Konto auf Knopfdruck angelegt). Bitpanda importierst du noch
+ * im Depot. Die Reiter von Interactive Brokers und Trade Republic sind dieselben Bausteine wie die Reiter Zugang und Import auf der
+ * Depotseite (FlexPanel, CsvPanel); beide Seiten schreiben in dieselben Tabellen. Das Plugin liest nur Dateien, Zugangsdaten braucht es
+ * hier nie (das IBKR-Token liegt verschluesselt im Jameica-Wallet).
  */
 public class ImportView extends AbstractView
 {
+  private volatile boolean closed = false;
+  private DepotSpeicher speicher = null;
+  private String speicherFehler = null;
+
   /**
    * @see de.willuhn.jameica.gui.AbstractView#bind()
    */
   public void bind() throws Exception
   {
+    this.closed = false;
     GUI.getView().setTitle("Importe");
 
-    Container c = new SimpleContainer(getParent());
-    c.addText("Hier stehen die Importe, ein Reiter je Quelle. Trade Republic, Bitpanda und Interactive Brokers importierst du noch "
-        + "im jeweiligen Depot (Reiter Import oder Zugang); sie ziehen sp\u00e4ter hierher.", true);
+    this.speicher = new DepotSpeicher(new HibiscusSql());
+    this.speicherFehler = null;
+    try
+    {
+      this.speicher.anlegen();
+      // Wie auf der Depotseite: die Platzhalter-Depots (Interactive Brokers, Trade Republic, Bitpanda) einmalig anlegen, falls es sie noch nicht gibt.
+      int bisher = Einstellungen.platzhalterVersion();
+      if (bisher < DepotSpeicher.PLATZHALTER_VERSION)
+      {
+        this.speicher.platzhalterNachruesten(bisher);
+        Einstellungen.setPlatzhalterVersion(DepotSpeicher.PLATZHALTER_VERSION);
+      }
+    }
+    catch (Exception e)
+    {
+      Logger.error("hibiscus.depot: unable to prepare tables", e);
+      this.speicherFehler = e.getMessage();
+    }
 
-    TabFolder folder = new TabFolder(getParent(), SWT.NONE);
+    Container c = new SimpleContainer(getParent());
+    c.addText("Hier stehen die Importe, ein Reiter je Quelle. Interactive Brokers und Trade Republic importierst du hier; Bitpanda "
+        + "importierst du noch im jeweiligen Depot (Reiter Import).", true);
+
+    final TabFolder folder = new TabFolder(getParent(), SWT.NONE);
     folder.setLayoutData(new GridData(GridData.FILL_BOTH));
+    // Die Tabellen von Jameica bestimmen die Spaltenbreiten nur bei noch leerer Tabelle: beim Wechsel des Reiters auf den Inhalt anpassen.
+    folder.addListener(SWT.Selection, new Listener()
+    {
+      public void handleEvent(Event event)
+      {
+        TabItem[] sel = folder.getSelection();
+        if (sel.length > 0)
+          Tabellen.spaltenAnpassen(sel[0].getControl());
+      }
+    });
+
+    depotReiter(folder, Depot.ID_IBKR, "Interactive Brokers", true);
+    depotReiter(folder, Depot.ID_TRADE_REPUBLIC, "Trade Republic", false);
 
     TabGroup easybank = new TabGroup(folder, "easyBank (PDF)", true);
     easybank.addText("Hier liest das Plugin die monatlichen PDF-Kontoausz\u00fcge der easybank-Kreditkarte, rechnet die Summen nach und zeigt alle Buchungen. "
@@ -45,6 +92,14 @@ public class ImportView extends AbstractView
       easybank.addText("Der Reiter konnte nicht erstellt werden: " + e.getMessage(), true);
     }
 
+    TabGroup openbank = new TabGroup(folder, "Openbank", true);
+    openbank.addText("Platzhalter: Der Import f\u00fcr Openbank ist noch nicht gebaut. Ob es in Hibiscus schon ein Konto daf\u00fcr gibt, zeigt der Reiter "
+        + "\"Konten\"; dort l\u00e4sst sich bei Bedarf ein leeres Konto anlegen.", true);
+
+    TabGroup ing = new TabGroup(folder, "ING", true);
+    ing.addText("Platzhalter: Der Import f\u00fcr ING ist noch nicht gebaut. Ob es in Hibiscus schon ein Konto daf\u00fcr gibt, zeigt der Reiter "
+        + "\"Konten\"; dort l\u00e4sst sich bei Bedarf ein leeres Konto anlegen.", true);
+
     TabGroup konten = new TabGroup(folder, "Konten", true);
     try
     {
@@ -56,12 +111,100 @@ public class ImportView extends AbstractView
       konten.addText("Der Reiter konnte nicht erstellt werden: " + e.getMessage(), true);
     }
 
-    TabGroup openbank = new TabGroup(folder, "Openbank", true);
-    openbank.addText("Platzhalter: Der Import f\u00fcr Openbank ist noch nicht gebaut. Ob es in Hibiscus schon ein Konto daf\u00fcr gibt, zeigt der Reiter "
-        + "\"Konten\"; dort l\u00e4sst sich bei Bedarf ein leeres Konto anlegen.", true);
+    // Der erste Reiter ist schon sichtbar, ohne dass ein Wechsel stattfindet.
+    Tabellen.spaltenAnpassen(folder);
+  }
 
-    TabGroup ing = new TabGroup(folder, "ING", true);
-    ing.addText("Platzhalter: Der Import f\u00fcr ING ist noch nicht gebaut. Ob es in Hibiscus schon ein Konto daf\u00fcr gibt, zeigt der Reiter "
-        + "\"Konten\"; dort l\u00e4sst sich bei Bedarf ein leeres Konto anlegen.", true);
+  /**
+   * @see de.willuhn.jameica.gui.AbstractView#unbind()
+   */
+  public void unbind() throws ApplicationException
+  {
+    this.closed = true;
+  }
+
+  /**
+   * Baut den Reiter fuer ein Depot, das nicht ueber Hibiscus abgerufen wird: Interactive Brokers (Zugang und Abruf) oder Trade Republic
+   * (CSV-Datei). Der Inhalt ist der gleiche wie auf der Depotseite; ueber der Anleitung steht eine Statuszeile.
+   * @param folder die Karteikarten.
+   * @param depotId die Nummer des Depots.
+   * @param titel die Beschriftung des Reiters.
+   * @param flex true bei Interactive Brokers (Abruf), false bei der CSV-Datei.
+   */
+  private void depotReiter(TabFolder folder, int depotId, String titel, boolean flex)
+  {
+    TabGroup tab = new TabGroup(folder, titel, true);
+    try
+    {
+      Depot depot = null;
+      if (this.speicher != null && this.speicherFehler == null)
+      {
+        for (Depot d : this.speicher.depots())
+        {
+          if (d.getId() == depotId)
+          {
+            depot = d;
+            break;
+          }
+        }
+      }
+      if (depot == null)
+      {
+        tab.addText(this.speicherFehler != null
+            ? "Der Speicher ist nicht verf\u00fcgbar, ein Import w\u00fcrde nichts speichern: " + this.speicherFehler
+            : "Das Depot \"" + titel + "\" steht nicht mehr in der Liste der Depots, deshalb gibt es hier keinen Import.", true);
+        return;
+      }
+
+      final StatusInput status = new StatusInput("");
+      tab.addLabelPair("Status", status);
+      FlexPanel.Anzeige anzeige = new FlexPanel.Anzeige()
+      {
+        public void status(String text)
+        {
+          if (closed)
+            return;
+          try
+          {
+            status.setValue(text);
+          }
+          catch (Throwable ignore)
+          {
+            // Seite ist schon weg.
+          }
+        }
+
+        public void laeuft(boolean an)
+        {
+          // Die Knoepfe des Reiters sperren sich selbst.
+        }
+
+        public void neuLaden()
+        {
+          // Hier steht nichts, was neu gelesen werden muesste; die Depotseite liest beim Oeffnen neu.
+        }
+      };
+
+      if (flex)
+      {
+        FlexPanel panel = new FlexPanel(this.speicher, anzeige);
+        tab.addPart(panel);
+        panel.setze(depot);
+        if (!panel.eingerichtet())
+          anzeige.status("Zuerst Token und Query-ID eintragen (unten steht die Anleitung), dann \"Abrufen und speichern\".");
+      }
+      else
+      {
+        CsvPanel panel = new CsvPanel(this.speicher, anzeige);
+        tab.addPart(panel);
+        panel.setze(depot);
+        anzeige.status("Mit \"CSV importieren ...\" liest du die Datei von " + titel + " ein. Positionen und Verteilung stehen danach auf der Depotseite.");
+      }
+    }
+    catch (Exception e)
+    {
+      Logger.error("hibiscus.depot: unable to show import tab " + titel, e);
+      tab.addText("Der Reiter konnte nicht erstellt werden: " + e.getMessage(), true);
+    }
   }
 }
