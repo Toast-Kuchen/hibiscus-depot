@@ -21,7 +21,7 @@
 
   <navigation>
     <item id="hibiscus.depot.navi" name="Depot und Kontoimporte" icon-close="hibiscus-depot.png" action="hibiscus.depot.gui.DepotOpen">
-      <item id="hibiscus.depot.navi.importe" name="Importe" icon-close="hibiscus-depot.png" action="hibiscus.depot.gui.ImportOpen" />
+      <item id="hibiscus.depot.navi.importe" name="Importe" icon-close="document-save.png" action="hibiscus.depot.gui.ImportOpen" />
     </item>
   </navigation>
 </plugin>
