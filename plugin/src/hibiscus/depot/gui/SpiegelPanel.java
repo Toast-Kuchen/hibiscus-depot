@@ -323,7 +323,8 @@ public class SpiegelPanel
       }
     }
     Quelle q = Quelle.fuerDepot(d.getId());
-    if (q == null)
+    // Bitpanda ist zu den Akten gelegt: kein Vorschlag, damit nichts versehentlich gemerkt wird.
+    if (q == null || q == Quelle.BITPANDA)
       return null;
     List<KontoInhalt> offline = new ArrayList<KontoInhalt>();
     for (KontoInhalt k : this.konten)
