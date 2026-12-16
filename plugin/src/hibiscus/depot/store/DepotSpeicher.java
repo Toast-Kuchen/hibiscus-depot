@@ -23,6 +23,7 @@ import hibiscus.depot.model.Papier;
 import hibiscus.depot.model.Position;
 import hibiscus.depot.model.Punkt;
 import hibiscus.depot.model.Rueckrechnung;
+import hibiscus.depot.model.SpiegelZuordnung;
 import hibiscus.depot.model.StandPunkt;
 import hibiscus.depot.model.Tageskurve;
 import hibiscus.depot.model.CsvQuelle;
@@ -221,6 +222,14 @@ public class DepotSpeicher
         + "gebuehr decimal(24,6), "
         + "steuer decimal(24,6), "
         + "primary key (id))");
+
+    // Welches Konto in Hibiscus den Absolutwert (Cash oder Depotwert) eines Depots als Saldo bekommt (Version 0.39). Cockpit und "Banken und Depot-Cash"
+    // lesen diese Tabelle nur und zaehlen die Konten darin nicht noch einmal (Tabellenvertrag: depot_id, art, konto_id).
+    this.sql.update("create table if not exists hibdepot_spiegel ("
+        + "depot_id int not null, "
+        + "art varchar(5) not null, "
+        + "konto_id int not null, "
+        + "primary key (depot_id, art))");
 
     // Ohne Indizes sucht jede Abfrage die ganze Tabelle durch; das Speichern vieler Kurse und die Tageskurve werden dann sehr langsam.
     index("hibdepot_kurs_isin_tag", "hibdepot_kurs", "isin, tag");
@@ -1318,7 +1327,51 @@ public class DepotSpeicher
     if (this.sql.abfrage("select id from hibdepot_stand where konto_id = cast(? as int)", s).size() > 0
         || this.sql.abfrage("select id from hibdepot_umsatz where konto_id = cast(? as int)", s).size() > 0)
       throw new Exception("Zu diesem Depot sind Daten gespeichert, deshalb wird es nicht entfernt.");
+    this.sql.update("delete from hibdepot_spiegel where depot_id = cast(? as int)", s);
     this.sql.update("delete from hibdepot_depot where id = cast(? as int)", s);
+  }
+
+  /**
+   * @return alle Zuordnungen von Depots zu Konten in Hibiscus, die Konten bekommen deren Absolutwerte als Saldo; nach Depot und Art.
+   * @throws Exception
+   */
+  public List<SpiegelZuordnung> spiegel() throws Exception
+  {
+    List<SpiegelZuordnung> result = new ArrayList<SpiegelZuordnung>();
+    for (Object[] r : this.sql.abfrage("select depot_id, art, konto_id from hibdepot_spiegel order by depot_id, art"))
+      result.add(new SpiegelZuordnung(((Number) r[0]).intValue(), text(r[1]), ((Number) r[2]).intValue()));
+    return result;
+  }
+
+  /**
+   * Ordnet einem Depot ein Konto in Hibiscus zu (Cash oder Depotwert). Eine fruehere Zuordnung derselben Art wird ersetzt. Ein Konto kann nur
+   * einmal vergeben sein, sonst wuerde ein Wert den anderen ueberschreiben.
+   * @param depotId die Nummer des Depots.
+   * @param art {@link SpiegelZuordnung#CASH} oder {@link SpiegelZuordnung#DEPOT}.
+   * @param kontoId die Nummer des Kontos in Hibiscus.
+   * @throws Exception wenn das Konto schon einem anderen Depot oder einer anderen Art zugeordnet ist.
+   */
+  public void spiegelSetzen(int depotId, String art, int kontoId) throws Exception
+  {
+    new SpiegelZuordnung(depotId, art, kontoId); // prueft die Art
+    List<Object[]> belegt = this.sql.abfrage("select depot_id, art from hibdepot_spiegel where konto_id = cast(? as int) "
+        + "and not (depot_id = cast(? as int) and art = ?)", String.valueOf(kontoId), String.valueOf(depotId), art);
+    if (belegt.size() > 0)
+      throw new Exception("Dieses Konto ist schon einem anderen Eintrag zugeordnet. Ein Konto kann nur einen Wert bekommen.");
+    this.sql.update("delete from hibdepot_spiegel where depot_id = cast(? as int) and art = ?", String.valueOf(depotId), art);
+    this.sql.update("insert into hibdepot_spiegel (depot_id, art, konto_id) values (cast(? as int), ?, cast(? as int))",
+        String.valueOf(depotId), art, String.valueOf(kontoId));
+  }
+
+  /**
+   * Nimmt die Zuordnung eines Depots zu einem Konto zurueck. Der Saldo des Kontos bleibt, wie er ist.
+   * @param depotId die Nummer des Depots.
+   * @param art {@link SpiegelZuordnung#CASH} oder {@link SpiegelZuordnung#DEPOT}.
+   * @throws Exception
+   */
+  public void spiegelEntfernen(int depotId, String art) throws Exception
+  {
+    this.sql.update("delete from hibdepot_spiegel where depot_id = cast(? as int) and art = ?", String.valueOf(depotId), art);
   }
 
   /** Was beim Loeschen eines Papiers oder beim Leeren eines Depots entfernt wird (oder entfernt wurde). */

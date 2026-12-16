@@ -125,6 +125,17 @@ public class QuellenTest
     pruefe(Quelle.freieKontonummer(belegt).matches("\\d{1,16}"), "nur Ziffern, nicht zu lang");
     pruefe(Quelle.BLZ.matches("\\d{8}"), "Platzhalter-BLZ hat acht Ziffern");
 
+    // Vorschlag fuer die Konten des Spiegels: Cash-Konten und Depot-Konten getrennt nach der Art
+    pruefe(Quelle.TRADE_REPUBLIC.kandidaten(konten, true).size() == 1 && Quelle.TRADE_REPUBLIC.kandidaten(konten, true).get(0).getId().equals("3"),
+        "Depot-Konto: nur das Wertpapierdepot der Quelle");
+    pruefe(Quelle.TRADE_REPUBLIC.kandidaten(konten, false).size() == 1 && Quelle.TRADE_REPUBLIC.kandidaten(konten, false).get(0).getId().equals("2"),
+        "Cash-Konto: das Depot gehoert nicht dazu");
+    pruefe(Quelle.INTERACTIVE_BROKERS.kandidaten(konten, true).isEmpty(), "kein Wertpapierdepot der Quelle: kein Vorschlag");
+    pruefe(Quelle.fuerDepot(hibiscus.depot.model.Depot.ID_IBKR) == Quelle.INTERACTIVE_BROKERS, "Depot -1 ist Interactive Brokers");
+    pruefe(Quelle.fuerDepot(hibiscus.depot.model.Depot.ID_TRADE_REPUBLIC) == Quelle.TRADE_REPUBLIC, "Depot -2 ist Trade Republic");
+    pruefe(Quelle.fuerDepot(hibiscus.depot.model.Depot.ID_BITPANDA) == Quelle.BITPANDA, "Depot -3 ist Bitpanda");
+    pruefe(Quelle.fuerDepot(5) == null && Quelle.fuerDepot(-7) == null, "andere Depots gehoeren zu keiner Quelle");
+
     for (Quelle q : Quelle.values())
       pruefe(q.getAnzeige().length() <= 27, "Anzeigename passt als Kontoinhaber (hoechstens 27 Zeichen): " + q.getAnzeige());
 

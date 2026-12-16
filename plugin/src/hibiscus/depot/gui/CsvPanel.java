@@ -194,6 +194,7 @@ public class CsvPanel implements Part
         sb.append(ergebnis(lauf));
         for (String h : erg.hinweise)
           sb.append(' ').append(h);
+        sb.append(SpiegelSchreiber.nachAbruf(sp));
         return sb.toString();
       }
     });
@@ -220,7 +221,7 @@ public class CsvPanel implements Part
         DepotSpeicher.CsvLauf lauf = sp.csvNeuBewerten(ziel.getId(), new Date());
         if (lauf.buchungen == 0)
           return "Es ist noch nichts importiert. Zuerst \u201eCSV importieren ...\u201c.";
-        return "Neu bewertet. " + ergebnis(lauf);
+        return "Neu bewertet. " + ergebnis(lauf) + SpiegelSchreiber.nachAbruf(sp);
       }
     });
   }

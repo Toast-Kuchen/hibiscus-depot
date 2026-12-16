@@ -317,7 +317,7 @@ public class FlexPanel implements Part
           String xml = FlexAbruf.standard().bericht(token, query);
           FlexBericht bericht = FlexLeser.lies(xml);
           List<StandInfo> geschrieben = sp.speichernFlex(ziel.getId(), new Date(), bericht);
-          meldung = erfolg(bericht, geschrieben);
+          meldung = erfolg(bericht, geschrieben) + SpiegelSchreiber.nachAbruf(sp);
         }
         catch (IOException e)
         {

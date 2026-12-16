@@ -69,12 +69,23 @@ public enum Quelle
    */
   public List<KontoInhalt> kandidaten(List<KontoInhalt> konten)
   {
+    return kandidaten(konten, false);
+  }
+
+  /**
+   * @param konten die Konten von Hibiscus.
+   * @param depotKonten false: Konten, die kein Depot sind (Cash und Verrechnungskonto); true: nur Konten der Art Wertpapierdepot oder Fondsdepot
+   *          (fuer den Vorschlag des Kontos, das den Depotwert bekommt).
+   * @return die Konten, deren Bezeichnung einen der Suchbegriffe enthaelt und die zur gewuenschten Art passen.
+   */
+  public List<KontoInhalt> kandidaten(List<KontoInhalt> konten, boolean depotKonten)
+  {
     List<KontoInhalt> r = new ArrayList<KontoInhalt>();
     for (KontoInhalt k : konten)
     {
       String name = k.getName() != null ? k.getName().toLowerCase() : "";
       String art = k.getArt() != null ? k.getArt().toLowerCase() : "";
-      if (art.contains("depot"))
+      if (art.contains("depot") != depotKonten)
         continue;
       String[] woerter = null;
       for (String b : this.begriffe)
@@ -111,5 +122,20 @@ public enum Quelle
     while (belegt.contains(String.valueOf(n)))
       ++n;
     return String.valueOf(n);
+  }
+
+  /**
+   * @param depotId die Nummer eines Depots des Plugins.
+   * @return die Quelle, zu der das Depot gehoert (Interactive Brokers, Trade Republic, Bitpanda), sonst null.
+   */
+  public static Quelle fuerDepot(int depotId)
+  {
+    if (depotId == hibiscus.depot.model.Depot.ID_IBKR)
+      return INTERACTIVE_BROKERS;
+    if (depotId == hibiscus.depot.model.Depot.ID_TRADE_REPUBLIC)
+      return TRADE_REPUBLIC;
+    if (depotId == hibiscus.depot.model.Depot.ID_BITPANDA)
+      return BITPANDA;
+    return null;
   }
 }

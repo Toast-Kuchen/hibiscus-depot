@@ -44,6 +44,8 @@ javac -nowarn -encoding ISO-8859-1 --release 11 -cp "$CP:$H2:$PDFBOX" -d "$OUT" 
   "$ROOT/plugin/src/hibiscus/depot/model/Verlauf.java" \
   "$ROOT/plugin/src/hibiscus/depot/model/Performance.java" \
   "$ROOT/plugin/src/hibiscus/depot/model/Betrag.java" \
+  "$ROOT/plugin/src/hibiscus/depot/model/SpiegelZuordnung.java" \
+  "$ROOT/plugin/src/hibiscus/depot/model/SpiegelWerte.java" \
   "$ROOT/plugin/src/hibiscus/depot/model/Tageskurve.java" \
   "$ROOT/plugin/src/hibiscus/depot/model/Entwicklung.java" \
   "$ROOT/plugin/src/hibiscus/depot/model/Rueckrechnung.java" \
@@ -69,6 +71,8 @@ javac -nowarn -encoding ISO-8859-1 --release 11 -cp "$CP:$H2:$PDFBOX" -d "$OUT" 
   "$ROOT/plugin/src/hibiscus/depot/store/SqlZugriff.java" \
   "$ROOT/plugin/src/hibiscus/depot/store/StandInfo.java" \
   "$ROOT/plugin/src/hibiscus/depot/store/DepotSpeicher.java" \
+  "$ROOT/plugin/src/hibiscus/depot/store/SpiegelEintrag.java" \
+  "$ROOT/test/hibiscus/depot/store/SpiegelTest.java" \
   "$ROOT/test/hibiscus/depot/io/DepotListMapperTest.java" \
   "$ROOT/test/hibiscus/depot/model/AuswertungTest.java" \
   "$ROOT/test/hibiscus/depot/model/RueckrechnungTest.java" \
@@ -111,6 +115,7 @@ javac -nowarn -encoding ISO-8859-1 --release 11 -cp "$CP:$H2:$PDFBOX" -d "$OUT" 
 java -cp "$OUT:$CP:$H2" hibiscus.depot.io.DepotListMapperTest
 java -cp "$OUT:$CP:$H2" hibiscus.depot.model.AuswertungTest
 java -cp "$OUT:$CP:$H2" hibiscus.depot.store.DepotSpeicherTest
+java -cp "$OUT:$CP:$H2" hibiscus.depot.store.SpiegelTest
 java -cp "$OUT:$CP:$H2" hibiscus.depot.model.RueckrechnungTest
 java -cp "$OUT:$CP:$H2" hibiscus.depot.io.AbrechnungLeserTest
 java -cp "$OUT:$CP:$H2" hibiscus.depot.io.JsonTest

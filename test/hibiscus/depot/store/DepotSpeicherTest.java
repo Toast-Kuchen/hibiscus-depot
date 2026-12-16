@@ -61,7 +61,7 @@ public class DepotSpeicherTest
   }
 
   /** Datenbankzugriff ueber JDBC, wie ihn Hibiscus fuer das Plugin bereitstellt (Texte als Parameter, NULL als Types.NULL). */
-  private static class Jdbc implements SqlZugriff
+  static class Jdbc implements SqlZugriff
   {
     private final Connection conn;
 

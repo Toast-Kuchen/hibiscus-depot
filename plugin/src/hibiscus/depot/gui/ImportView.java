@@ -112,6 +112,17 @@ public class ImportView extends AbstractView
       konten.addText("Der Reiter konnte nicht erstellt werden: " + e.getMessage(), true);
     }
 
+    TabGroup salden = new TabGroup(folder, "Salden in Hibiscus", true);
+    try
+    {
+      new SpiegelPanel(salden.getComposite(), this.speicher, this.speicherFehler);
+    }
+    catch (Exception e)
+    {
+      Logger.error("hibiscus.depot: unable to show balances tab", e);
+      salden.addText("Der Reiter konnte nicht erstellt werden: " + e.getMessage(), true);
+    }
+
     // Der erste Reiter ist schon sichtbar, ohne dass ein Wechsel stattfindet.
     Tabellen.spaltenAnpassen(folder);
   }
