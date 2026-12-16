@@ -931,6 +931,13 @@ public class DepotSpeicherTest
         aufKlasse = tt.getKlasse() == Anlageklasse.ETF && new BigDecimal("72.00").compareTo(tt.getWert()) == 0;
     }
     pruefe("Aufteilung: AAA am neuesten Tag mit der Klasse von Hand und dem Wert 72", aufKlasse);
+    boolean aufMenge = false;
+    for (Aufteilung.Teil tt : trAuf.teile(new SimpleDateFormat("yyyy-MM-dd").parse("2030-02-01")))
+    {
+      if ("AAA".equals(tt.getSchluessel()))
+        aufMenge = tt.getMenge() != null && tt.getMenge().signum() > 0;
+    }
+    pruefe("Aufteilung: AAA am neuesten Tag hat die Menge aus dem gespeicherten Bestand", aufMenge);
     pruefe("Aufteilung: jeder gespeicherte Tag hat seine Aufteilung, ihre Summe ist die Summe des Standes ohne Bargeld", trAuf.anzahlTage() == 8 && Auswertung.summe(sf.positionen(trK)) != null
         && Auswertung.summe(Klassen.ohneBargeld(sf.positionen(trK))).compareTo(trAuf.summe(new SimpleDateFormat("yyyy-MM-dd").parse("2030-02-01"), null)) == 0);
     boolean alleTageGleich = true;

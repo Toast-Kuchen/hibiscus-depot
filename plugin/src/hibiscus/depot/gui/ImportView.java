@@ -60,8 +60,8 @@ public class ImportView extends AbstractView
     }
 
     Container c = new SimpleContainer(getParent());
-    c.addText("Hier stehen die Importe, ein Reiter je Quelle. Interactive Brokers und Trade Republic importierst du hier; Bitpanda "
-        + "importierst du noch im jeweiligen Depot (Reiter Import).", true);
+    c.addText("Hier stehen die Importe, ein Reiter je Quelle. Interactive Brokers, Trade Republic und Bitpanda importierst du hier; "
+        + "Positionen, Verteilung und Kurse siehst du danach auf der Depotseite (dort gibt es die Reiter Zugang und Import weiterhin, beide schreiben in dieselben Tabellen).", true);
 
     final TabFolder folder = new TabFolder(getParent(), SWT.NONE);
     folder.setLayoutData(new GridData(GridData.FILL_BOTH));
@@ -78,6 +78,7 @@ public class ImportView extends AbstractView
 
     depotReiter(folder, Depot.ID_IBKR, "Interactive Brokers", true);
     depotReiter(folder, Depot.ID_TRADE_REPUBLIC, "Trade Republic", false);
+    depotReiter(folder, Depot.ID_BITPANDA, "Bitpanda", false);
 
     TabGroup easybank = new TabGroup(folder, "easyBank (PDF)", true);
     easybank.addText("Hier liest das Plugin die monatlichen PDF-Kontoausz\u00fcge der easybank-Kreditkarte, rechnet die Summen nach und zeigt alle Buchungen. "
@@ -125,7 +126,7 @@ public class ImportView extends AbstractView
 
   /**
    * Baut den Reiter fuer ein Depot, das nicht ueber Hibiscus abgerufen wird: Interactive Brokers (Zugang und Abruf) oder Trade Republic
-   * (CSV-Datei). Der Inhalt ist der gleiche wie auf der Depotseite; ueber der Anleitung steht eine Statuszeile.
+   * und Bitpanda (CSV-Datei). Der Inhalt ist der gleiche wie auf der Depotseite; ueber der Anleitung steht eine Statuszeile.
    * @param folder die Karteikarten.
    * @param depotId die Nummer des Depots.
    * @param titel die Beschriftung des Reiters.

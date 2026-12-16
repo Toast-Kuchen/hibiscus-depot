@@ -892,7 +892,7 @@ public class DepotSpeicher
     Aufteilung a = new Aufteilung();
     Map<String, Klassen.Zuordnung> klassen = klassen();
     SimpleDateFormat f = new SimpleDateFormat(TAG);
-    for (Object[] r : this.sql.abfrage("select s.tag,p.isin,p.wkn,p.name,p.wert,p.waehrung,p.klasse,p.kurs_einheit,p.bestandsart "
+    for (Object[] r : this.sql.abfrage("select s.tag,p.isin,p.wkn,p.name,p.wert,p.waehrung,p.klasse,p.kurs_einheit,p.bestandsart,p.stueck,p.kurs_art "
         + "from hibdepot_position p, hibdepot_stand s where p.stand_id = s.id and s.konto_id = cast(? as int)", String.valueOf(depotId)))
     {
       Date tag = f.parse(text(r[0]));
@@ -907,12 +907,16 @@ public class DepotSpeicher
       p.setKlasse(text(r[6]));
       p.setKursEinheit(text(r[7]));
       p.setBestandsart(text(r[8]));
+      p.setStueck(zahl(r[9]));
       if (p.getWert() == null || !"EUR".equals(p.getWertWaehrung()))
         continue;
       Anlageklasse klasse = Klassen.bestimme(p, klassen);
       if (klasse == Anlageklasse.BARGELD)
         continue; // das Bargeld steht in keinem Diagramm; der Tag bleibt (ein Depot nur mit Bargeld ist 0 wert)
-      a.add(tag, Klassen.schluessel(p), klasse, p.getWert());
+      // Die Menge zaehlt nur bei einem echten Kurs; ein aus der Abrechnung genaeherter Kurs gibt der Performance keine Grundlage.
+      String kursArt = text(r[10]);
+      BigDecimal menge = kursArt != null && kursArt.startsWith("N\u00e4herung") ? null : p.getStueck();
+      a.add(tag, Klassen.schluessel(p), klasse, p.getWert(), menge);
     }
     return a;
   }

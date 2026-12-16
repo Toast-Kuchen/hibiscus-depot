@@ -23,12 +23,32 @@ public class Aufteilung
     private final String schluessel;
     private final Anlageklasse klasse;
     private final BigDecimal wert;
+    private final BigDecimal menge;
 
     public Teil(String schluessel, Anlageklasse klasse, BigDecimal wert)
+    {
+      this(schluessel, klasse, wert, null);
+    }
+
+    /**
+     * @param schluessel der Schluessel des Papiers.
+     * @param klasse die Klasse.
+     * @param wert der Wert in Euro.
+     * @param menge der Bestand (Stueck oder Nennwert) oder null, wenn er nicht bekannt oder nicht verlaesslich ist (zum Beispiel
+     *        bei einem Kurs, der nur aus der Abrechnung genaehert ist). Ohne Menge zaehlt das Papier nicht in der Performance.
+     */
+    public Teil(String schluessel, Anlageklasse klasse, BigDecimal wert, BigDecimal menge)
     {
       this.schluessel = schluessel;
       this.klasse = klasse != null ? klasse : Anlageklasse.UNBEKANNT;
       this.wert = wert;
+      this.menge = menge;
+    }
+
+    /** @return der Bestand (Stueck oder Nennwert) oder null, wenn er nicht bekannt oder nicht verlaesslich ist. */
+    public BigDecimal getMenge()
+    {
+      return this.menge;
     }
 
     /** @return der Schluessel des Papiers (siehe {@link Klassen#schluessel(Position)}). */
@@ -65,6 +85,20 @@ public class Aufteilung
    */
   public void add(Date tag, String schluessel, Anlageklasse klasse, BigDecimal wert)
   {
+    add(tag, schluessel, klasse, wert, null);
+  }
+
+  /**
+   * Nimmt den Wert und den Bestand eines Papiers an einem Tag auf. Dasselbe Papier am selben Tag wird addiert; ist die Menge
+   * einer der beiden Teile unbekannt, ist sie es danach auch.
+   * @param tag der Tag.
+   * @param schluessel der Schluessel des Papiers.
+   * @param klasse die Klasse des Papiers.
+   * @param wert der Wert in Euro.
+   * @param menge der Bestand oder null, wenn er nicht bekannt oder nicht verlaesslich ist.
+   */
+  public void add(Date tag, String schluessel, Anlageklasse klasse, BigDecimal wert, BigDecimal menge)
+  {
     if (tag == null || schluessel == null || wert == null)
       return;
     LocalDate t = lokal(tag);
@@ -75,7 +109,8 @@ public class Aufteilung
       this.tage.put(t, m);
     }
     Teil alt = m.get(schluessel);
-    m.put(schluessel, alt == null ? new Teil(schluessel, klasse, wert) : new Teil(schluessel, alt.klasse, alt.wert.add(wert)));
+    BigDecimal summeMenge = alt == null ? menge : (alt.menge != null && menge != null ? alt.menge.add(menge) : null);
+    m.put(schluessel, alt == null ? new Teil(schluessel, klasse, wert, menge) : new Teil(schluessel, alt.klasse, alt.wert.add(wert), summeMenge));
   }
 
   /**
@@ -142,7 +177,7 @@ public class Aufteilung
       return;
     this.tage.put(lokal(tag), new java.util.LinkedHashMap<String, Teil>());
     for (Teil t : quelle.teile(tag))
-      add(tag, t.schluessel, t.klasse, t.wert);
+      add(tag, t.schluessel, t.klasse, t.wert, t.menge);
     leererTag(tag);
   }
 

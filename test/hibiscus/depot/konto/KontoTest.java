@@ -85,6 +85,21 @@ public class KontoTest
     pruefe(KontoSuche.kandidaten(Arrays.asList(alle.get(0), alle.get(4)), liste).isEmpty(), "keine Treffer: leere Liste (dann darf das Konto angelegt werden)");
     pruefe(KontoSuche.kandidaten(new ArrayList<KontoInhalt>(), liste).isEmpty(), "ohne Konten: leere Liste");
 
+    // Anzeige im Reiter Konten der easyBank-Seite: Kreditkartenkonten und passende Konten, nicht die Bargeldkasse
+    KontoInhalt kasse = new KontoInhalt("9", "Kasse", "9001", null, "Girokonto", Long.valueOf(0), 0, null, null);
+    KontoInhalt karte = new KontoInhalt("8", "Zweitkarte", "7", null, "Kreditkartenkonto", Long.valueOf(0), 0, null, null);
+    KontoInhalt easy = new KontoInhalt("7", "easy Giro", "5", null, "Girokonto", Long.valueOf(0), 0, null, null);
+    KontoInhalt nummer = new KontoInhalt("6", "Sonstiges", "1234567890", null, "Sonstige", Long.valueOf(0), 0, null, null);
+    KontoInhalt ohneArt = new KontoInhalt("5", "Ohne Art", "42", null, null, Long.valueOf(0), 0, null, null);
+    List<KontoInhalt> viele = Arrays.asList(kasse, karte, easy, nummer, ohneArt);
+    List<KontoInhalt> z1 = KontoSuche.zeigen(viele, keine);
+    pruefe(z1.size() == 2 && z1.contains(karte) && z1.contains(easy), "ohne PDF: Kreditkartenkonto und Konto mit easy im Namen: " + z1.size());
+    pruefe(!z1.contains(kasse) && !z1.contains(ohneArt), "ohne PDF: Bargeldkasse und Konto ohne Art stehen nicht in der Liste");
+    List<KontoInhalt> z2 = KontoSuche.zeigen(viele, liste);
+    pruefe(z2.size() == 3 && z2.contains(nummer) && !z2.contains(kasse), "mit PDF kommt das Konto mit gleicher Kontonummer dazu, die Kasse nicht: " + z2.size());
+    pruefe(KontoSuche.zeigen(new ArrayList<KontoInhalt>(), liste).isEmpty(), "ohne Konten: leere Anzeige");
+    pruefe(KontoSuche.zeigen(Arrays.asList(kasse), liste).isEmpty(), "nur die Bargeldkasse: leere Anzeige");
+
     if (fehler > 0)
     {
       System.out.println(fehler + " Fehler");

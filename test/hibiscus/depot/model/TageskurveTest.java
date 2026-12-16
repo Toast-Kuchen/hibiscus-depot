@@ -128,6 +128,12 @@ public class TageskurveTest
     pruefe("aufsteigend", e.getPunkte().get(0).getTag().before(e.getPunkte().get(e.getPunkte().size() - 1).getTag()));
 
     // ab-Datum
+    // Die Aufteilung der berechneten Tage kennt den Bestand (Grundlage der Performance): am 2030-03-10 sind es 100 Stueck A
+    boolean mengeDa = false;
+    for (Aufteilung.Teil tt : e.getAufteilung().teile(t("2030-03-10")))
+      if (A.equals(tt.getSchluessel()) && tt.getMenge() != null && tt.getMenge().compareTo(d("100")) == 0)
+        mengeDa = true;
+    pruefe("Aufteilung der berechneten Tage hat die Menge (100 Stueck A am 10.3.)", mengeDa);
     Tageskurve.Ergebnis ab = Tageskurve.berechne(anker, t("2030-03-10"), ums, kurse, t("2030-03-08"));
     pruefe("ab 8.3.: drei Tage", ab.getTage() == 3 && ab.getPunkte().size() == 3);
     // ein ab-Datum vor dem ersten Umsatz beginnt am ersten Umsatz

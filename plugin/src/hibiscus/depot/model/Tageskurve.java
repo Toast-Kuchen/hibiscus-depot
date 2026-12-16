@@ -143,7 +143,7 @@ public class Tageskurve
       {
         String k = Klassen.schluessel(p);
         Anlageklasse kl = klassen.get(k);
-        e.aufteilung.add(datum(tag), k, kl != null ? kl : Anlageklasse.UNBEKANNT, p.getWert());
+        e.aufteilung.add(datum(tag), k, kl != null ? kl : Anlageklasse.UNBEKANNT, p.getWert(), p.getStueck());
       }
     }
     return e;

@@ -62,6 +62,7 @@ public class VerlaufDiagramm implements Part
     private final String titel;
     private final List<Linie> linien;
     private final String aenderungsart;
+    private final String zeile;
 
     /**
      * @param titel der Titel ueber dem Diagramm; bei fehlenden Daten steht hier der Grund.
@@ -71,9 +72,21 @@ public class VerlaufDiagramm implements Part
      */
     public Daten(String titel, List<Linie> linien, String aenderungsart)
     {
+      this(titel, linien, aenderungsart, null);
+    }
+
+    /**
+     * @param titel der Titel ueber dem Diagramm; bei fehlenden Daten steht hier der Grund.
+     * @param linien die Linien, schon auf den Zeitraum beschnitten.
+     * @param aenderungsart siehe oben; wird nicht beachtet, wenn eine eigene Zeile gegeben ist.
+     * @param zeile die ganze Zeile unter dem Titel (statt der Prozentzeile aus der Linie) oder null.
+     */
+    public Daten(String titel, List<Linie> linien, String aenderungsart, String zeile)
+    {
       this.titel = titel;
       this.linien = linien != null ? linien : new ArrayList<Linie>();
       this.aenderungsart = aenderungsart;
+      this.zeile = zeile;
     }
   }
 
@@ -256,7 +269,7 @@ public class VerlaufDiagramm implements Part
     for (Linie l : d.linien)
       linien.add(Diagramme.linie(l.name, l.referenz ? l.punkte : Verlauf.sichtbar(l.punkte), l.farbe, fuellen && !l.referenz));
     this.diagramm.setze(d.titel, linien);
-    zeileSetzen(haupt == 1 ? aenderungszeile(hauptlinie, d.aenderungsart) : null);
+    zeileSetzen(d.zeile != null ? d.zeile : (haupt == 1 ? aenderungszeile(hauptlinie, d.aenderungsart) : null));
   }
 
   private static int hauptpunkte(Daten d)
@@ -268,6 +281,18 @@ public class VerlaufDiagramm implements Part
         max = l.punkte.size();
     }
     return max;
+  }
+
+  /**
+   * @param tag ein Tag.
+   * @return der Tag als TT.MM.JJ.
+   */
+  static String tag(Date tag)
+  {
+    synchronized (TAG)
+    {
+      return TAG.format(tag);
+    }
   }
 
   /** @return die Zeile "TT.MM.JJ bis TT.MM.JJ: +x,xx % Art" oder null, wenn es keine gibt. */

@@ -164,8 +164,9 @@ public class EasybankPanel
     tabBuchungen.addPart(this.buchungTabelle);
 
     TabGroup tabKonten = new TabGroup(this.folder, "Konten", true);
-    tabKonten.addText("Die Offline-Konten von Hibiscus und was darin steht. Die Spalte \"Passt?\" sagt, ob ein Konto zu den gew\u00e4hlten PDFs passt. "
-        + "Es wird nur gelesen.", true);
+    tabKonten.addText("Die Konten von Hibiscus, in die die easyBank-Ums\u00e4tze k\u00f6nnen, und was darin steht: Kreditkartenkonten und Konten, die zu den "
+        + "gew\u00e4hlten PDFs passen (Name mit \"easy\" oder gleiche Kontonummer). Andere Offline-Konten, zum Beispiel die Bargeldkasse, bleiben unber\u00fchrt "
+        + "und stehen hier nicht. Die Spalte \"Passt?\" sagt, ob ein Konto zu den gew\u00e4hlten PDFs passt. Es wird nur gelesen.", true);
     this.kontoTabelle = nurAnsicht();
     this.kontoTabelle.addColumn("Konto", "name");
     this.kontoTabelle.addColumn("Kontonummer", "kontonummer");
@@ -425,7 +426,18 @@ public class EasybankPanel
 
     this.kontoTabelle.removeAll();
     KontoZeile gewaehlt = null;
-    for (KontoInhalt k : this.konten)
+    List<KontoInhalt> sichtbar = KontoSuche.zeigen(this.konten, auszuege);
+    // Eine Auswahl, die nach einem Wechsel der PDFs nicht mehr in der Liste steht, gilt nicht mehr.
+    if (this.gewaehlteKontoId != null)
+    {
+      boolean dabei = false;
+      for (KontoInhalt k : sichtbar)
+        if (k.getId().equals(this.gewaehlteKontoId))
+          dabei = true;
+      if (!dabei)
+        this.gewaehlteKontoId = null;
+    }
+    for (KontoInhalt k : sichtbar)
     {
       KontoZeile z = new KontoZeile(k, KontoPruefung.bewerten(k, auszuege).getText());
       zeile(this.kontoTabelle, z);

@@ -42,6 +42,7 @@ javac -nowarn -encoding ISO-8859-1 --release 11 -cp "$CP:$H2:$PDFBOX" -d "$OUT" 
   "$ROOT/plugin/src/hibiscus/depot/model/Zeitraum.java" \
   "$ROOT/plugin/src/hibiscus/depot/model/StandPunkt.java" \
   "$ROOT/plugin/src/hibiscus/depot/model/Verlauf.java" \
+  "$ROOT/plugin/src/hibiscus/depot/model/Performance.java" \
   "$ROOT/plugin/src/hibiscus/depot/model/Betrag.java" \
   "$ROOT/plugin/src/hibiscus/depot/model/Tageskurve.java" \
   "$ROOT/plugin/src/hibiscus/depot/model/Entwicklung.java" \
@@ -73,6 +74,7 @@ javac -nowarn -encoding ISO-8859-1 --release 11 -cp "$CP:$H2:$PDFBOX" -d "$OUT" 
   "$ROOT/test/hibiscus/depot/model/RueckrechnungTest.java" \
   "$ROOT/test/hibiscus/depot/model/UebersichtTest.java" \
   "$ROOT/test/hibiscus/depot/model/VerlaufTest.java" \
+  "$ROOT/test/hibiscus/depot/model/PerformanceTest.java" \
   "$ROOT/test/hibiscus/depot/model/TageskurveTest.java" \
   "$ROOT/test/hibiscus/depot/io/AbrechnungLeserTest.java" \
   "$ROOT/test/hibiscus/depot/io/JsonTest.java" \
@@ -116,6 +118,7 @@ java -cp "$OUT:$CP:$H2" hibiscus.depot.kurse.YahooQuelleTest
 java -cp "$OUT:$CP:$H2" hibiscus.depot.kurse.KursAbrufTest
 java -cp "$OUT:$CP:$H2" hibiscus.depot.model.UebersichtTest
 java -cp "$OUT:$CP:$H2" hibiscus.depot.model.VerlaufTest
+java -cp "$OUT:$CP:$H2" hibiscus.depot.model.PerformanceTest
 java -cp "$OUT:$CP:$H2" hibiscus.depot.model.TageskurveTest
 java -cp "$OUT:$CP:$H2" hibiscus.depot.io.FlexLeserTest
 java -cp "$OUT:$CP:$H2" hibiscus.depot.io.FlexAbrufTest

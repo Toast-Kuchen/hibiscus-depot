@@ -29,6 +29,28 @@ public final class KontoSuche
     return r;
   }
 
+  /**
+   * @param konten die Offline-Konten von Hibiscus.
+   * @param auszuege die gelesenen Auszuege (darf leer sein).
+   * @return die Konten, die im Reiter Konten der easyBank-Seite stehen: Kreditkartenkonten und die, die zu den Auszuegen passen
+   *         (Name mit "easy", gleiche Kontonummer). Andere Offline-Konten, zum Beispiel die Bargeldkasse, gehoeren dort nicht hin.
+   */
+  public static List<KontoInhalt> zeigen(List<KontoInhalt> konten, List<Auszug> auszuege)
+  {
+    List<KontoInhalt> r = new ArrayList<KontoInhalt>();
+    for (KontoInhalt k : konten)
+    {
+      if (istKreditkarte(k) || passt(k, auszuege))
+        r.add(k);
+    }
+    return r;
+  }
+
+  static boolean istKreditkarte(KontoInhalt k)
+  {
+    return k.getArt() != null && k.getArt().toLowerCase().contains("kreditkarte");
+  }
+
   static boolean passt(KontoInhalt k, List<Auszug> auszuege)
   {
     if (k.getName() != null && k.getName().toLowerCase().contains("easy"))
