@@ -632,7 +632,10 @@ public class DepotView extends AbstractView
     try
     {
       this.speicher.depotsAbgleichen(fintsDepots());
-      this.speicher.setAusgeblendet(deaktivierteKonten());
+      // Nicht angezeigt werden die Depots deaktivierter Hibiscus-Konten und die ausgeblendeter Quellen (Seite Importe, Reiter Konten).
+      List<Integer> weg = deaktivierteKonten();
+      weg.addAll(Einstellungen.ausgeblendeteQuellen().depotNummern());
+      this.speicher.setAusgeblendet(weg);
       int platzhalterBisher = Einstellungen.platzhalterVersion();
       if (platzhalterBisher < DepotSpeicher.PLATZHALTER_VERSION)
       {

@@ -1,6 +1,7 @@
 package hibiscus.depot.gui;
 
 import de.willuhn.jameica.system.Settings;
+import hibiscus.depot.konto.AusgeblendeteQuellen;
 
 /**
  * Die gemerkten Einstellungen des Depot-Plugins (liegen in den Einstellungen von Jameica).
@@ -52,6 +53,26 @@ public class Einstellungen
     if (v >= 0)
       return v;
     return SETTINGS.getBoolean("platzhalter.angelegt", false) ? 1 : 0;
+  }
+
+  /**
+   * @return die ausgeblendeten Quellen (Interactive Brokers, Trade Republic, Bitpanda, easyBank, Openbank, ING). Sie liegen in den Einstellungen
+   *         von Jameica, also je Mandant; Hibiscus und seine Datenbank bleiben unberuehrt.
+   */
+  public static AusgeblendeteQuellen ausgeblendeteQuellen()
+  {
+    return new AusgeblendeteQuellen(new AusgeblendeteQuellen.Speicher()
+    {
+      public String[] lesen()
+      {
+        return SETTINGS.getList("quellen.ausgeblendet", new String[0]);
+      }
+
+      public void schreiben(String[] werte)
+      {
+        SETTINGS.setAttribute("quellen.ausgeblendet", werte);
+      }
+    });
   }
 
   /**

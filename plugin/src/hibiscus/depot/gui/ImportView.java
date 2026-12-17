@@ -14,6 +14,8 @@ import de.willuhn.jameica.gui.util.SimpleContainer;
 import de.willuhn.jameica.gui.util.TabGroup;
 import de.willuhn.logging.Logger;
 import de.willuhn.util.ApplicationException;
+import hibiscus.depot.konto.AusgeblendeteQuellen;
+import hibiscus.depot.konto.Quelle;
 import hibiscus.depot.model.Depot;
 import hibiscus.depot.store.DepotSpeicher;
 import hibiscus.depot.store.HibiscusSql;
@@ -59,6 +61,10 @@ public class ImportView extends AbstractView
       this.speicherFehler = e.getMessage();
     }
 
+    // Ausgeblendete Quellen (Reiter "Konten": "Quelle ausblenden") erscheinen hier nirgends: weder ihr Reiter noch ihr Depot.
+    final AusgeblendeteQuellen ausgeblendet = Einstellungen.ausgeblendeteQuellen();
+    this.speicher.setAusgeblendet(ausgeblendet.depotNummern());
+
     Container c = new SimpleContainer(getParent());
     c.addText("Hier stehen die Importe, ein Reiter je Quelle. Interactive Brokers, Trade Republic und Bitpanda importierst du hier; "
         + "Positionen, Verteilung und Kurse siehst du danach auf der Depotseite (dort gibt es die Reiter Zugang und Import weiterhin, beide schreiben in dieselben Tabellen).", true);
@@ -80,7 +86,14 @@ public class ImportView extends AbstractView
     TabGroup konten = new TabGroup(folder, "Konten", true);
     try
     {
-      new KontenPanel(konten.getComposite(), this.speicherFehler == null ? this.speicher : null);
+      new KontenPanel(konten.getComposite(), this.speicherFehler == null ? this.speicher : null, ausgeblendet, new Runnable()
+      {
+        public void run()
+        {
+          // Die Reiter ergeben sich beim Aufbau der Seite: neu aufbauen, damit ausgeblendete verschwinden und eingeblendete wiederkommen.
+          GUI.startView(ImportView.class.getName(), null);
+        }
+      });
     }
     catch (Exception e)
     {
@@ -88,30 +101,19 @@ public class ImportView extends AbstractView
       konten.addText("Der Reiter konnte nicht erstellt werden: " + e.getMessage(), true);
     }
 
-    depotReiter(folder, Depot.ID_IBKR, "Interactive Brokers", true);
-    depotReiter(folder, Depot.ID_TRADE_REPUBLIC, "Trade Republic", false);
-    depotReiter(folder, Depot.ID_BITPANDA, "Bitpanda", false);
+    if (!ausgeblendet.istAusgeblendet(Quelle.INTERACTIVE_BROKERS))
+      depotReiter(folder, Depot.ID_IBKR, "Interactive Brokers", true);
+    if (!ausgeblendet.istAusgeblendet(Quelle.TRADE_REPUBLIC))
+      depotReiter(folder, Depot.ID_TRADE_REPUBLIC, "Trade Republic", false);
+    if (!ausgeblendet.istAusgeblendet(Quelle.BITPANDA))
+      depotReiter(folder, Depot.ID_BITPANDA, "Bitpanda", false);
 
-    TabGroup easybank = new TabGroup(folder, "easyBank (PDF)", true);
-    easybank.addText("Hier liest das Plugin die monatlichen PDF-Kontoausz\u00fcge der easybank-Kreditkarte, rechnet die Summen nach und zeigt alle Buchungen. "
-        + "Es liest nur die Dateien, braucht keine Zugangsdaten und schickt nichts ins Netz.", true);
-    try
-    {
-      new EasybankPanel(easybank.getComposite());
-    }
-    catch (Exception e)
-    {
-      Logger.error("hibiscus.depot: unable to show easybank import", e);
-      easybank.addText("Der Reiter konnte nicht erstellt werden: " + e.getMessage(), true);
-    }
-
-    TabGroup openbank = new TabGroup(folder, "Openbank", true);
-    openbank.addText("Platzhalter: Der Import f\u00fcr Openbank ist noch nicht gebaut. Ob es in Hibiscus schon ein Konto daf\u00fcr gibt, zeigt der Reiter "
-        + "\"Konten\"; dort l\u00e4sst sich bei Bedarf ein leeres Konto anlegen.", true);
-
-    TabGroup ing = new TabGroup(folder, "ING", true);
-    ing.addText("Platzhalter: Der Import f\u00fcr ING ist noch nicht gebaut. Ob es in Hibiscus schon ein Konto daf\u00fcr gibt, zeigt der Reiter "
-        + "\"Konten\"; dort l\u00e4sst sich bei Bedarf ein leeres Konto anlegen.", true);
+    if (!ausgeblendet.istAusgeblendet(Quelle.EASYBANK))
+      easybankReiter(folder);
+    if (!ausgeblendet.istAusgeblendet(Quelle.OPENBANK))
+      platzhalterReiter(folder, "Openbank");
+    if (!ausgeblendet.istAusgeblendet(Quelle.ING))
+      platzhalterReiter(folder, "ING");
 
     TabGroup salden = new TabGroup(folder, "Salden in Hibiscus", true);
     try
@@ -126,6 +128,38 @@ public class ImportView extends AbstractView
 
     // Der erste Reiter ist schon sichtbar, ohne dass ein Wechsel stattfindet.
     Tabellen.spaltenAnpassen(folder);
+  }
+
+  /**
+   * Baut den Reiter fuer die easybank-Kreditkarte (PDF-Kontoauszuege).
+   * @param folder die Karteikarten.
+   */
+  private void easybankReiter(TabFolder folder)
+  {
+    TabGroup easybank = new TabGroup(folder, "easyBank (PDF)", true);
+    easybank.addText("Hier liest das Plugin die monatlichen PDF-Kontoausz\u00fcge der easybank-Kreditkarte, rechnet die Summen nach und zeigt alle Buchungen. "
+        + "Es liest nur die Dateien, braucht keine Zugangsdaten und schickt nichts ins Netz.", true);
+    try
+    {
+      new EasybankPanel(easybank.getComposite());
+    }
+    catch (Exception e)
+    {
+      Logger.error("hibiscus.depot: unable to show easybank import", e);
+      easybank.addText("Der Reiter konnte nicht erstellt werden: " + e.getMessage(), true);
+    }
+  }
+
+  /**
+   * Baut den Reiter einer Bank, deren Import noch nicht gebaut ist (Openbank, ING).
+   * @param folder die Karteikarten.
+   * @param name der Name der Bank, zugleich die Beschriftung des Reiters.
+   */
+  private void platzhalterReiter(TabFolder folder, String name)
+  {
+    TabGroup tab = new TabGroup(folder, name, true);
+    tab.addText("Platzhalter: Der Import f\u00fcr " + name + " ist noch nicht gebaut. Ob es in Hibiscus schon ein Konto daf\u00fcr gibt, zeigt der Reiter "
+        + "\"Konten\"; dort l\u00e4sst sich bei Bedarf ein leeres Konto anlegen.", true);
   }
 
   /**

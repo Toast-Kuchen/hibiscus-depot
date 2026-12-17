@@ -125,6 +125,25 @@ public enum Quelle
   }
 
   /**
+   * @return die Nummer des Platzhalter-Depots dieser Quelle (Interactive Brokers, Trade Republic, Bitpanda), sonst null (easyBank, Openbank, ING
+   *         haben kein Depot im Plugin).
+   */
+  public Integer getDepotId()
+  {
+    switch (this)
+    {
+      case INTERACTIVE_BROKERS:
+        return Integer.valueOf(hibiscus.depot.model.Depot.ID_IBKR);
+      case TRADE_REPUBLIC:
+        return Integer.valueOf(hibiscus.depot.model.Depot.ID_TRADE_REPUBLIC);
+      case BITPANDA:
+        return Integer.valueOf(hibiscus.depot.model.Depot.ID_BITPANDA);
+      default:
+        return null;
+    }
+  }
+
+  /**
    * @param depotId die Nummer eines Depots des Plugins.
    * @return die Quelle, zu der das Depot gehoert (Interactive Brokers, Trade Republic, Bitpanda), sonst null.
    */

@@ -23,6 +23,7 @@ import de.willuhn.jameica.gui.util.Container;
 import de.willuhn.jameica.gui.util.SimpleContainer;
 import de.willuhn.logging.Logger;
 import de.willuhn.util.ApplicationException;
+import hibiscus.depot.konto.AusgeblendeteQuellen;
 import hibiscus.depot.konto.KontoInhalt;
 import hibiscus.depot.konto.Quelle;
 import hibiscus.depot.konto.QuellenBefund;
@@ -41,8 +42,12 @@ public class KontenPanel
   private final GridData meldungenDaten;
   private final TablePart tabelle;
   private final HilfeButton anlegenKnopf;
+  private final HilfeButton ausblendenKnopf;
+  private final HilfeButton einblendenKnopf;
 
   private final DepotSpeicher speicher;
+  private final AusgeblendeteQuellen ausgeblendet;
+  private final Runnable seiteNeu;
   private List<KontoInhalt> konten = new ArrayList<KontoInhalt>();
   private List<SpiegelZuordnung> zuordnungen = new ArrayList<SpiegelZuordnung>();
   private String kontenFehler = null;
@@ -53,10 +58,14 @@ public class KontenPanel
   /**
    * @param parent das Element, in das der Reiter kommt (Gittermuster mit einer Spalte).
    * @param speicher der Speicher des Plugins; daraus kommt die Zuordnung der Salden (darf null sein, dann gilt nur der Name).
+   * @param ausgeblendet die ausgeblendeten Quellen: deren Zeilen stehen hier nicht.
+   * @param seiteNeu baut die Seite "Importe" neu auf, nachdem Quellen aus- oder eingeblendet wurden (damit auch ihre Reiter verschwinden oder wiederkommen).
    */
-  public KontenPanel(Composite parent, DepotSpeicher speicher)
+  public KontenPanel(Composite parent, DepotSpeicher speicher, AusgeblendeteQuellen ausgeblendet, Runnable seiteNeu)
   {
     this.speicher = speicher;
+    this.ausgeblendet = ausgeblendet;
+    this.seiteNeu = seiteNeu;
     this.comp = new Composite(parent, SWT.NONE);
     GridLayout gl = new GridLayout(1, false);
     gl.marginWidth = 0;
@@ -67,7 +76,8 @@ public class KontenPanel
     Container text = new SimpleContainer(this.comp);
     text.addText("Hier steht je Quelle das Konto in Hibiscus, falls es eines gibt (Offline- oder Online-Konto). Fehlt das Konto einer Quelle au\u00dfer easyBank, legt \"Konto anlegen\" "
         + "ein leeres Offline-Konto an (Girokonto ohne IBAN; Kontoinhaber, Bezeichnung und Nummern kannst du danach in Hibiscus \u00e4ndern). "
-        + "Es werden keine Buchungen eingetragen.", true);
+        + "Es werden keine Buchungen eingetragen. Quellen, die du nicht brauchst, blendet \"Quelle ausblenden\" aus (nur wenn dazu nichts gespeichert ist; "
+        + "es wird nichts gel\u00f6scht).", true);
 
     this.meldungen = new Label(this.comp, SWT.WRAP);
     this.meldungenDaten = new GridData(GridData.FILL_HORIZONTAL);
@@ -87,6 +97,28 @@ public class KontenPanel
           }
         });
     buttons.addButton(this.anlegenKnopf);
+    this.ausblendenKnopf = new HilfeButton("Quelle ausblenden",
+        "Blendet die gew\u00e4hlte Quelle aus: Ihr Reiter auf der Seite Importe, ihre Zeile hier und in \"Salden in Hibiscus\" und ihr Depot in der Auswahl und in den "
+            + "\u00dcbersichten verschwinden. Es wird nichts gel\u00f6scht und nichts in Hibiscus ver\u00e4ndert; \"Ausgeblendete wieder zeigen\" bringt alles zur\u00fcck. "
+            + "Das geht nur, wenn zur Quelle nichts gespeichert ist und es in Hibiscus kein aktives Konto daf\u00fcr gibt; sonst sagt eine Meldung, warum nicht.",
+        new Action()
+        {
+          public void handleAction(Object context) throws ApplicationException
+          {
+            ausblenden();
+          }
+        });
+    buttons.addButton(this.ausblendenKnopf);
+    this.einblendenKnopf = new HilfeButton("Ausgeblendete wieder zeigen",
+        "Blendet alle ausgeblendeten Quellen wieder ein. Ihre Reiter, Zeilen und Depots sind dann wieder da, mit allem, was dazu gespeichert war.",
+        new Action()
+        {
+          public void handleAction(Object context) throws ApplicationException
+          {
+            alleEinblenden();
+          }
+        });
+    buttons.addButton(this.einblendenKnopf);
     buttons.addButton(new HilfeButton("Konten neu lesen",
         "Liest die Offline-Konten von Hibiscus und ihre Salden neu ein, zum Beispiel nachdem du ein Konto angelegt, umbenannt oder gel\u00f6scht hast.",
         new Action()
@@ -208,6 +240,97 @@ public class KontenPanel
     aufbauen();
   }
 
+  /** @return was zur Quelle gespeichert ist: Staende, Positionen, Umsaetze, CSV-Zeilen, Zuordnungen und aktive Konten in Hibiscus. */
+  private AusgeblendeteQuellen.Bestand bestand(Quelle q) throws Exception
+  {
+    int staende = 0;
+    int positionen = 0;
+    int umsaetze = 0;
+    int buchungen = 0;
+    int zugeordnet = 0;
+    Integer depot = q.getDepotId();
+    if (depot != null)
+    {
+      DepotSpeicher.LoeschZahlen z = this.speicher.depotVorschau(depot.intValue());
+      staende = z.getStaende();
+      positionen = z.getPositionen();
+      umsaetze = z.getUmsaetze();
+      buchungen = z.getBuchungen();
+      for (SpiegelZuordnung sz : this.zuordnungen)
+      {
+        if (sz.getDepotId() == depot.intValue())
+          ++zugeordnet;
+      }
+    }
+    List<String> namen = new ArrayList<String>();
+    for (KontoInhalt k : befund(q).getKandidaten())
+      namen.add(k.getName());
+    return new AusgeblendeteQuellen.Bestand(staende, positionen, umsaetze, buchungen, zugeordnet, namen);
+  }
+
+  private void ausblenden() throws ApplicationException
+  {
+    if (this.gewaehlt == null)
+      throw new ApplicationException("W\u00e4hle zuerst in der Tabelle die Quelle, die ausgeblendet werden soll.");
+    if (this.ausgeblendet == null)
+      throw new ApplicationException("Das Ausblenden ist hier nicht verf\u00fcgbar.");
+    if (this.speicher == null)
+      throw new ApplicationException("Der Speicher ist nicht verf\u00fcgbar, deshalb l\u00e4sst sich nicht pr\u00fcfen, ob zur Quelle Daten gespeichert sind. Es wird nichts ausgeblendet.");
+    Quelle q = this.gewaehlt;
+    // Frisch lesen: ein eben in Hibiscus deaktiviertes Konto soll nicht mehr im Weg stehen, ein neues schon.
+    kontenLesen();
+    if (this.kontenFehler != null)
+    {
+      aufbauen();
+      throw new ApplicationException("Die Konten in Hibiscus lie\u00dfen sich nicht lesen, deshalb wird nichts ausgeblendet.");
+    }
+    String grund;
+    try
+    {
+      grund = this.ausgeblendet.ausblenden(q, bestand(q));
+    }
+    catch (ApplicationException e)
+    {
+      throw e;
+    }
+    catch (Exception e)
+    {
+      Logger.error("hibiscus.depot: unable to check stored data before hiding a source", e);
+      throw new ApplicationException("Es lie\u00df sich nicht pr\u00fcfen, ob zur Quelle Daten gespeichert sind (" + e.getMessage() + "). Es wird nichts ausgeblendet.");
+    }
+    if (grund != null)
+    {
+      // Der Grund ist lang: er steht ueber der Tabelle, in der Statuszeile nur der Hinweis darauf.
+      this.letzteMeldung = grund;
+      aufbauen();
+      GUI.getStatusBar().setErrorText("\"" + q.getAnzeige() + "\" l\u00e4sst sich nicht ausblenden, der Grund steht \u00fcber der Tabelle.");
+      return;
+    }
+    GUI.getStatusBar().setSuccessText("\"" + q.getAnzeige() + "\" ist ausgeblendet; \"Ausgeblendete wieder zeigen\" bringt sie zur\u00fcck.");
+    seiteNeuAufbauen();
+  }
+
+  private void alleEinblenden()
+  {
+    if (this.ausgeblendet == null)
+      return;
+    this.ausgeblendet.alleEinblenden();
+    GUI.getStatusBar().setSuccessText("Alle ausgeblendeten Quellen sind wieder da.");
+    seiteNeuAufbauen();
+  }
+
+  /** Nach dem Aus- oder Einblenden: die ganze Seite neu aufbauen (Reiter), sonst nur diesen Reiter. */
+  private void seiteNeuAufbauen()
+  {
+    if (this.seiteNeu != null)
+      this.seiteNeu.run();
+    else
+    {
+      this.letzteMeldung = null;
+      aufbauen();
+    }
+  }
+
   private static void zeile(TablePart t, Object zeile)
   {
     try
@@ -224,6 +347,7 @@ public class KontenPanel
   private void knopfStellen()
   {
     this.anlegenKnopf.setEnabled(this.gewaehlt != null && befund(this.gewaehlt).isAnlegenMoeglich());
+    this.ausblendenKnopf.setEnabled(this.gewaehlt != null && this.ausgeblendet != null);
   }
 
   private void aufbauen()
@@ -236,12 +360,27 @@ public class KontenPanel
         text.add(this.kontenFehler);
       if (this.letzteMeldung != null)
         text.add(this.letzteMeldung);
+      java.util.Set<Quelle> weg = this.ausgeblendet != null ? this.ausgeblendet.alle() : java.util.EnumSet.noneOf(Quelle.class);
+      if (!weg.isEmpty())
+      {
+        StringBuilder namen = new StringBuilder();
+        for (Quelle q : weg)
+        {
+          if (namen.length() > 0)
+            namen.append(", ");
+          namen.append(q.getAnzeige());
+        }
+        text.add("Ausgeblendet: " + namen + ". \"Ausgeblendete wieder zeigen\" bringt sie zur\u00fcck.");
+      }
+      this.einblendenKnopf.setEnabled(!weg.isEmpty());
 
       this.tabelle.removeAll();
       QuellenZeile erstesFehlendes = null;
       QuellenZeile wiederGewaehlt = null;
       for (QuellenBefund b : QuellenBefund.alle(this.konten, this.zuordnungen))
       {
+        if (weg.contains(b.getQuelle()))
+          continue;
         QuellenZeile z = new QuellenZeile(b);
         zeile(this.tabelle, z);
         if (erstesFehlendes == null && b.isAnlegenMoeglich())
