@@ -244,6 +244,7 @@ public class Uebersicht
   {
     private final Position pos = new Position();
     private final Set<String> depots = new LinkedHashSet<String>();
+    private final List<Position> teile = new ArrayList<Position>();
     private BigDecimal stueck = BigDecimal.ZERO;
     private boolean stueckOk = true;
     private BigDecimal wert = null;
@@ -255,6 +256,7 @@ public class Uebersicht
     void nimm(Position p, String depot)
     {
       this.depots.add(depot);
+      this.teile.add(p);
       if (this.erste)
       {
         this.pos.setIsin(p.getIsin());
@@ -299,6 +301,29 @@ public class Uebersicht
         sb.append(d);
       }
       this.pos.setDepot(sb.toString());
+      // Kurs und Wert in der Handelswaehrung und in Euro fuer die Anzeige; die zusammengefasste Position hat selbst keinen Kurs.
+      this.pos.setUmrechnung(Umrechnung.zusammen(this.teile));
+      this.pos.setKursZeit(Umrechnung.juengsteKursZeit(this.teile));
+      // Anleihen sind in Prozent notiert; sind es in allen Depots Prozent, gilt der Kurs vom juengsten.
+      Position prozent = null;
+      boolean nurProzent = true;
+      for (Position t : this.teile)
+      {
+        if (t.getKurs() == null)
+          continue;
+        if (!"%".equals(t.getKursEinheit()))
+        {
+          nurProzent = false;
+          break;
+        }
+        if (prozent == null || (t.getKursZeit() != null && (prozent.getKursZeit() == null || t.getKursZeit().after(prozent.getKursZeit()))))
+          prozent = t;
+      }
+      if (nurProzent && prozent != null)
+      {
+        this.pos.setKurs(prozent.getKurs());
+        this.pos.setKursEinheit("%");
+      }
       this.pos.setStueck(this.stueckOk ? this.stueck : null);
       if (!this.stueckOk)
         this.pos.setBestandsart(null);

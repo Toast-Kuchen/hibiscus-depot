@@ -147,7 +147,11 @@ public class UebersichtPanel
     this.papierTabelle.addColumn("Bezeichnung", "name");
     this.papierTabelle.addColumn("Klasse", "klasse");
     this.papierTabelle.addColumn("Bestand", "stueck", new DepotView.ZahlFormatter(4));
-    this.papierTabelle.addColumn("Akt. Wert", "wert", new DepotView.ZahlFormatter(2));
+    this.papierTabelle.addColumn("Kurs (\u20ac)", "kursInEuro", new DepotView.ZahlFormatter(4));
+    this.papierTabelle.addColumn("Kurs (Orig.)", "kursOriginal", new DepotView.WaehrungsBetragFormatter(4));
+    this.papierTabelle.addColumn("Kurs vom", "kursZeit", new DepotView.DatumFormatter());
+    this.papierTabelle.addColumn("Wert (\u20ac)", "wert", new DepotView.ZahlFormatter(2));
+    this.papierTabelle.addColumn("Wert (Orig.)", "wertOriginal", new DepotView.WaehrungsBetragFormatter(2));
     this.papierTabelle.addColumn("Anteil", "anteil", new DepotView.AnteilFormatter());
     this.papierTabelle.addColumn("Einstandswert", "einstandswert", new DepotView.ZahlFormatter(2));
     this.papierTabelle.addColumn("Gewinn/Verlust", "gewinn", new DepotView.ZahlFormatter(2));

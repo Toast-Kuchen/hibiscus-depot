@@ -49,6 +49,7 @@ import hibiscus.depot.model.Auswertung;
 import hibiscus.depot.model.Position;
 import hibiscus.depot.model.Punkt;
 import hibiscus.depot.model.Verlauf;
+import hibiscus.depot.model.WaehrungsBetrag;
 import hibiscus.depot.model.Zeitraum;
 import hibiscus.depot.store.DepotSpeicher;
 
@@ -144,6 +145,41 @@ public class VerteilungTab implements Part
     {
       return this.gruppe != null;
     }
+
+    /** @return der Bestand als Text (bei Anleihen mit dem Zusatz Nom. fuer den Nennwert); leer bei einer Klasse oder ohne Bestand. */
+    private String bestandText()
+    {
+      if (istKlasse() || this.pos.getStueck() == null)
+        return "";
+      return DepotView.ZahlFormatter.zahl(this.pos.getStueck(), 4) + ("Nennwert".equals(this.pos.getBestandsart()) ? " Nom." : "");
+    }
+
+    /** @return der Kurs in Euro als Text; leer bei Anleihen (Prozent) und wenn er nicht bekannt ist (kein Wechselkurs: nichts geschaetzt). */
+    private String kursText()
+    {
+      BigDecimal k = istKlasse() ? null : this.pos.getKursInEuro();
+      return k != null ? DepotView.ZahlFormatter.zahl(k, 4) : "";
+    }
+
+    /** @return der Kurs, wie er notiert ist, zum Beispiel "104,50 USD" oder "98,50 %" bei Anleihen; leer bei Euro-Papieren. */
+    private String kursOriginalText()
+    {
+      WaehrungsBetrag k = istKlasse() ? null : this.pos.getKursOriginal();
+      return k != null ? DepotView.ZahlFormatter.zahl(k.getZahl(), 4) + " " + k.getWaehrung() : "";
+    }
+
+    /** @return der Wert in Euro als Text (bei einer Klasse die Summe); leer, wenn er nicht bekannt ist. */
+    private String wertText()
+    {
+      return this.pos.getWert() != null ? DepotView.ZahlFormatter.zahl(this.pos.getWert(), 2) : "";
+    }
+
+    /** @return der Wert in der Handelswaehrung, zum Beispiel "5.225,00 USD"; leer bei Euro-Papieren und wenn er nicht bekannt ist. */
+    private String wertOriginalText()
+    {
+      WaehrungsBetrag w = istKlasse() ? null : this.pos.getWertOriginal();
+      return w != null ? DepotView.ZahlFormatter.zahl(w.getZahl(), 2) + " " + w.getWaehrung() : "";
+    }
   }
 
   /** Liefert die Entwicklung der Depots, aus denen der Gesamtverlauf oben entsteht. */
@@ -156,6 +192,17 @@ public class VerteilungTab implements Part
     List<Entwicklung> liefere() throws Exception;
   }
 
+  /** Die Spalten der Liste; Kurs und Wert gibt es in Euro und in der Handelswaehrung des Papiers (Original), die leeren blendet die Liste aus. */
+  private final static String[] SPALTEN = {"Papier", "Bestand", "Kurs (\u20ac)", "Kurs (Orig.)", "Wert (\u20ac)", "Wert (Orig.)", "Anteil", "G/V", "Klasse"};
+  private final static int[] BREITEN = {200, 85, 90, 100, 100, 110, 140, 75, 100};
+  private final static int SP_BESTAND = 1;
+  private final static int SP_KURS = 2;
+  private final static int SP_KURS_ORIG = 3;
+  private final static int SP_WERT = 4;
+  private final static int SP_WERT_ORIG = 5;
+  private final static int SP_ANTEIL = 6;
+  private final static int SP_GV = 7;
+  private final static int SP_KLASSE = 8;
   private final static int[] GRAU = {0x60, 0x60, 0x60};
   private final static String ART_GESAMT = "Wert\u00e4nderung einschlie\u00dflich K\u00e4ufe und Verk\u00e4ufe";
 
@@ -273,14 +320,12 @@ public class VerteilungTab implements Part
     Composite liste = Diagramme.huelle(mitte);
     this.pfadText = new Label(liste, SWT.NONE);
     this.pfadText.setLayoutData(new GridData(GridData.FILL_HORIZONTAL));
-    this.tabelle = new Table(liste, (this.mitKursverlauf ? SWT.CHECK : SWT.NONE) | SWT.FULL_SELECTION | SWT.BORDER | SWT.V_SCROLL | SWT.SINGLE);
+    this.tabelle = new Table(liste, (this.mitKursverlauf ? SWT.CHECK : SWT.NONE) | SWT.FULL_SELECTION | SWT.BORDER | SWT.V_SCROLL | SWT.H_SCROLL | SWT.SINGLE);
     this.tabelle.setLayoutData(new GridData(GridData.FILL_BOTH));
     this.tabelle.setHeaderVisible(true);
     this.tabelle.setData(Tabellen.FEST, Boolean.TRUE);
-    spalte("Papier", 200);
-    spalte("Anteil", 150);
-    spalte("G/V", 80);
-    spalte("Klasse", 100);
+    for (int i = 0; i < SPALTEN.length; ++i)
+      spalte(SPALTEN[i], i == 0 ? 200 : BREITEN[i], i >= 1 && i <= SP_WERT_ORIG ? SWT.RIGHT : SWT.NONE);
     this.tabelle.addListener(SWT.Resize, new Listener()
     {
       public void handleEvent(Event event)
@@ -419,7 +464,7 @@ public class VerteilungTab implements Part
     });
     this.zuordnenMeldung = new Label(zuordnen, SWT.NONE);
     this.zuordnenMeldung.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
-    mitte.setWeights(new int[] {34, 66});
+    mitte.setWeights(new int[] {26, 74});
     knopfStatus();
 
     // ---- unten: Kursverlauf
@@ -440,20 +485,46 @@ public class VerteilungTab implements Part
     sash.setWeights(new int[] {30, 34, 36});
   }
 
-  private void spalte(String text, int breite)
+  private void spalte(String text, int breite, int ausrichtung)
   {
-    TableColumn c = new TableColumn(this.tabelle, SWT.NONE);
+    TableColumn c = new TableColumn(this.tabelle, ausrichtung);
     c.setText(text);
     c.setWidth(breite);
+  }
+
+  /**
+   * Blendet Spalten aus, in denen in keiner Zeile etwas steht (zum Beispiel Bestand und Kurs bei den Klassen, die Spalten in Original
+   * ohne Papiere in Fremdwaehrung). Die Breite aendert sich nur, wenn eine Spalte neu erscheint oder verschwindet, damit
+   * eine vom Benutzer verstellte Breite bleibt.
+   * @param belegt je Spalte, ob in einer Zeile etwas steht.
+   */
+  private void spaltenAusblenden(boolean[] belegt)
+  {
+    for (int i = 1; i < this.tabelle.getColumnCount() && i < belegt.length; ++i)
+    {
+      TableColumn c = this.tabelle.getColumn(i);
+      boolean zeigen = belegt[i] || i == SP_WERT || i == SP_ANTEIL || i == SP_GV || i == SP_KLASSE;
+      if (zeigen && c.getWidth() == 0)
+      {
+        c.setWidth(BREITEN[i]);
+        c.setResizable(true);
+      }
+      else if (!zeigen && c.getWidth() != 0)
+      {
+        c.setWidth(0);
+        c.setResizable(false);
+      }
+    }
   }
 
   /** Die erste Spalte nimmt den Platz, den die anderen uebrig lassen. */
   private void spaltenbreite()
   {
-    if (this.tabelle == null || this.tabelle.isDisposed() || this.tabelle.getColumnCount() < 4)
+    if (this.tabelle == null || this.tabelle.isDisposed() || this.tabelle.getColumnCount() < 2)
       return;
-    int frei = this.tabelle.getClientArea().width - this.tabelle.getColumn(1).getWidth() - this.tabelle.getColumn(2).getWidth()
-        - this.tabelle.getColumn(3).getWidth();
+    int frei = this.tabelle.getClientArea().width;
+    for (int i = 1; i < this.tabelle.getColumnCount(); ++i)
+      frei -= this.tabelle.getColumn(i).getWidth();
     this.tabelle.getColumn(0).setWidth(Math.max(150, frei));
   }
 
@@ -939,6 +1010,7 @@ public class VerteilungTab implements Part
       this.tabelle.removeAll();
       bilderFreigeben();
       Display d = this.tabelle.getDisplay();
+      boolean[] belegt = new boolean[SPALTEN.length];
       for (Eintrag e : this.zeilen)
       {
         TableItem it = new TableItem(this.tabelle, SWT.NONE);
@@ -947,9 +1019,25 @@ public class VerteilungTab implements Part
         this.bilder.add(bild);
         it.setImage(0, bild);
         it.setText(0, e.name != null ? e.name : "");
-        it.setText(3, e.istKlasse() ? "" : e.klasse.getName());
+        String[] texte = new String[SPALTEN.length];
+        texte[SP_BESTAND] = e.bestandText();
+        texte[SP_KURS] = e.kursText();
+        texte[SP_KURS_ORIG] = e.kursOriginalText();
+        texte[SP_WERT] = e.wertText();
+        texte[SP_WERT_ORIG] = e.wertOriginalText();
+        texte[SP_KLASSE] = e.istKlasse() ? "" : e.klasse.getName();
+        for (int i = 1; i < SPALTEN.length; ++i)
+        {
+          if (texte[i] != null)
+          {
+            it.setText(i, texte[i]);
+            if (texte[i].length() > 0)
+              belegt[i] = true;
+          }
+        }
         haekchen(it, e);
       }
+      spaltenAusblenden(belegt);
       spaltenbreite();
     }
     finally
@@ -1043,15 +1131,15 @@ public class VerteilungTab implements Part
    */
   private void zeichneAnteil(Event event)
   {
-    if ((event.index != 1 && event.index != 2) || !(event.item instanceof TableItem) || !(event.item.getData() instanceof Eintrag))
+    if ((event.index != SP_ANTEIL && event.index != SP_GV) || !(event.item instanceof TableItem) || !(event.item.getData() instanceof Eintrag))
       return;
     TableItem it = (TableItem) event.item;
     Eintrag e = (Eintrag) it.getData();
-    if (event.index == 2)
+    if (event.index == SP_GV)
     {
       if (e.gewinnProzent == null)
         return;
-      Rectangle r = it.getBounds(2);
+      Rectangle r = it.getBounds(SP_GV);
       GC g = event.gc;
       String t = DepotView.vorzeichen(e.gewinnProzent) + " %";
       Point x = g.textExtent(t);
@@ -1062,7 +1150,7 @@ public class VerteilungTab implements Part
     }
     if (e.anteil == null)
       return;
-    Rectangle b = it.getBounds(1);
+    Rectangle b = it.getBounds(SP_ANTEIL);
     GC gc = event.gc;
     String text = DepotView.ZahlFormatter.zahl(e.anteil, 2) + " %";
     Point ext = gc.textExtent(text);

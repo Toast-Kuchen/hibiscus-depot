@@ -67,6 +67,7 @@ import hibiscus.depot.model.Entwicklung;
 import hibiscus.depot.model.Klassen;
 import hibiscus.depot.model.Papier;
 import hibiscus.depot.model.Position;
+import hibiscus.depot.model.WaehrungsBetrag;
 import hibiscus.depot.model.CsvQuelle;
 import hibiscus.depot.store.DepotSpeicher;
 import hibiscus.depot.store.HibiscusSql;
@@ -383,12 +384,14 @@ public class DepotView extends AbstractView
       this.table.addColumn("Bezeichnung", "name");
       this.table.addColumn("Klasse", "klasse");
       this.table.addColumn("Bestand", "stueck", new ZahlFormatter(4));
-      this.table.addColumn("Kurs", "kurs", new ZahlFormatter(4));
-      this.table.addColumn("Kurs in", "kursEinheit");
+      this.table.addColumn("Kurs (\u20ac)", "kursInEuro", new ZahlFormatter(4));
+      this.table.addColumn("Kurs (Orig.)", "kursOriginal", new WaehrungsBetragFormatter(4));
       this.table.addColumn("Akt. Wert (Euro)", "wert", new ZahlFormatter(2));
+      this.table.addColumn("Wert (Orig.)", "wertOriginal", new WaehrungsBetragFormatter(2));
       this.table.addColumn("Anteil", "anteil", new AnteilFormatter());
       this.table.addColumn("Hinweis", "kursArt");
-      tabPositionen.addText("Die Werte in Fremdw\u00e4hrung hat IBKR zum Berichtstag in Euro umgerechnet. Verkaufte Optionen (Short-Positionen) haben einen negativen Wert.", true);
+      tabPositionen.addText("Die Werte in Fremdw\u00e4hrung hat IBKR zum Berichtstag in Euro umgerechnet. Der Kurs in Euro ist der Kurs in der Handelsw\u00e4hrung mal dem Wechselkurs vom Berichtstag (bei Optionen je Aktie, nicht je Kontrakt). "
+          + "Verkaufte Optionen (Short-Positionen) haben einen negativen Wert.", true);
     }
     else
     {
@@ -1701,6 +1704,25 @@ public class DepotView extends AbstractView
       nf.setMinimumFractionDigits(Math.min(2, digits));
       nf.setMaximumFractionDigits(digits);
       return nf.format(b);
+    }
+  }
+
+  /** Zeigt einen Betrag mit seiner Waehrung, z.B. "104,50 USD". Leer bleibt leer. */
+  static class WaehrungsBetragFormatter implements Formatter
+  {
+    private final int digits;
+
+    WaehrungsBetragFormatter(int digits)
+    {
+      this.digits = digits;
+    }
+
+    public String format(Object o)
+    {
+      if (!(o instanceof WaehrungsBetrag))
+        return "";
+      WaehrungsBetrag b = (WaehrungsBetrag) o;
+      return ZahlFormatter.zahl(b.getZahl(), this.digits) + " " + b.getWaehrung();
     }
   }
 

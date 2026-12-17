@@ -25,6 +25,9 @@ public class Position
   private Date kursZeit;
   /** Kurs je Stueck in Euro, wenn die Quelle ihn in Euro umgerechnet liefert (Interactive Brokers); wird nicht gespeichert. */
   private BigDecimal kursEuro;
+  /** Fuer zusammengefasste Positionen von aussen gesetzt (nicht gespeichert); sonst rechnet {@link #getUmrechnung()} aus der Position selbst. */
+  private Umrechnung umrechnung;
+  private boolean umrechnungGesetzt = false;
   /** Herkunft des Kurses laut Quelle, z.B. "Marktpreis, B\u00f6rse XETR". */
   private String kursArt;
 
@@ -185,6 +188,49 @@ public class Position
   public void setKursEuro(BigDecimal kursEuro)
   {
     this.kursEuro = kursEuro;
+  }
+
+  /**
+   * @return Kurs und Wert in der Handelswaehrung und in Euro fuer die Anzeige (siehe {@link Umrechnung}); null, wenn die Position keinen
+   *         Kurs in einer Waehrung hat. Eine zusammengefasste Position (Papier ueber mehrere Depots) traegt die Angaben, die ihr
+   *         {@link #setUmrechnung(Umrechnung)} gegeben hat.
+   */
+  public Umrechnung getUmrechnung()
+  {
+    return this.umrechnungGesetzt ? this.umrechnung : Umrechnung.von(this);
+  }
+
+  /** Legt die Angaben fest (fuer zusammengefasste Positionen, die keinen eigenen Kurs haben); null heisst: keine. */
+  public void setUmrechnung(Umrechnung umrechnung)
+  {
+    this.umrechnung = umrechnung;
+    this.umrechnungGesetzt = true;
+  }
+
+  /** @return der Kurs je Stueck in Euro (Kurs mal Wechselkurs) oder null. */
+  public BigDecimal getKursInEuro()
+  {
+    Umrechnung u = getUmrechnung();
+    return u != null ? u.getKursEuro() : null;
+  }
+
+  /**
+   * @return der Kurs je Stueck so, wie er notiert ist, aber nur wenn das nicht Euro ist: in der Handelswaehrung bei Fremdwaehrung
+   *         (zum Beispiel 104,50 USD) und in Prozent bei Anleihen (98,50 %); sonst null.
+   */
+  public WaehrungsBetrag getKursOriginal()
+  {
+    if (this.kurs != null && "%".equals(this.kursEinheit))
+      return new WaehrungsBetrag(this.kurs, "%");
+    Umrechnung u = getUmrechnung();
+    return u != null && u.istFremd() && u.getKurs() != null ? new WaehrungsBetrag(u.getKurs(), u.getWaehrung()) : null;
+  }
+
+  /** @return der Wert der Position in der Handelswaehrung, aber nur bei Fremdwaehrung und wenn er bekannt ist (sonst null). */
+  public WaehrungsBetrag getWertOriginal()
+  {
+    Umrechnung u = getUmrechnung();
+    return u != null && u.istFremd() && u.getWert() != null ? new WaehrungsBetrag(u.getWert(), u.getWaehrung()) : null;
   }
 
   public String getWertWaehrung()
