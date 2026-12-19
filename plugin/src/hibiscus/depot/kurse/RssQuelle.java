@@ -53,10 +53,13 @@ public class RssQuelle implements AllgemeineNachrichten
   private final static int MAX_EINTRAEGE = 100;
   private final static int MAX_WEITERLEITUNGEN = 3;
 
-  /** Kennung, Name, Adresse, "ja" wenn nur frei lesbare Artikel gezeigt werden. */
+  /**
+   * Kennung, Name, Adressen (durch Leerzeichen getrennt; mehrere Feeds einer Quelle werden zusammengelegt), "ja" wenn nur frei lesbare
+   * Artikel gezeigt werden. Die Tagesschau liefert hier ihren Wirtschaftsteil, nicht die allgemeinen Nachrichten.
+   */
   private final static String[][] FEEDS = {
-      {TAGESSCHAU, "Tagesschau", "https://www.tagesschau.de/index~rss2.xml", "nein"},
-      {HANDELSBLATT, "Handelsblatt", "https://feeds.cms.handelsblatt.com/wirtschaft", "ja"}};
+      {TAGESSCHAU, "Tagesschau", "https://www.tagesschau.de/wirtschaft/index~rss2.xml", "nein"},
+      {HANDELSBLATT, "Handelsblatt", "https://feeds.cms.handelsblatt.com/wirtschaft https://feeds.cms.handelsblatt.com/finanzen https://feeds.cms.handelsblatt.com/unternehmen", "ja"}};
   private final static String[] ERLAUBTE_RECHNER = {"www.tagesschau.de", "feeds.cms.handelsblatt.com", "www.handelsblatt.com"};
 
   private final Holer holer;
@@ -106,7 +109,72 @@ public class RssQuelle implements AllgemeineNachrichten
     String[] f = feed(kennung);
     if (f == null)
       throw new IOException("Diese Nachrichtenquelle gibt es nicht.");
-    return parse(this.holer.hole(f[2]), f[1], "ja".equals(f[3]), hinweis);
+    boolean nurFrei = "ja".equals(f[3]);
+    String[] adressen = f[2].split(" ");
+    List<Nachricht> alle = new ArrayList<Nachricht>();
+    Set<String> gesehen = new HashSet<String>();
+    int[] zaehler = new int[2];
+    int fehlgeschlagen = 0;
+    IOException letzter = null;
+    for (String a : adressen)
+    {
+      List<Nachricht> l;
+      try
+      {
+        l = lesen(this.holer.hole(a), f[1], nurFrei, zaehler);
+      }
+      catch (IOException e)
+      {
+        ++fehlgeschlagen;
+        letzter = e;
+        continue;
+      }
+      for (Nachricht n : l)
+      {
+        String sl = "l:" + n.getLink();
+        String st = "t:" + n.getTitel().toLowerCase(Locale.ROOT);
+        if (gesehen.contains(sl) || gesehen.contains(st))
+          continue;
+        gesehen.add(sl);
+        gesehen.add(st);
+        alle.add(n);
+      }
+    }
+    if (fehlgeschlagen == adressen.length)
+      throw letzter;
+    sortiere(alle);
+    while (alle.size() > MAX_EINTRAEGE)
+      alle.remove(alle.size() - 1);
+    if (hinweis != null && hinweis.length > 0)
+    {
+      String h = hinweisText(nurFrei, zaehler[1] > 0, zaehler[0]);
+      if (fehlgeschlagen > 0)
+        h = (h == null ? "" : h + " ") + fehlgeschlagen + " von " + adressen.length + " Feeds waren nicht erreichbar.";
+      if (h != null)
+        hinweis[0] = h;
+    }
+    return alle;
+  }
+
+  /** @return der Hinweis zu ausgeblendeten Bezahlartikeln, oder null, wenn es nichts zu sagen gibt. */
+  private static String hinweisText(boolean nurFrei, boolean zugangGefunden, int ausgeblendet)
+  {
+    if (nurFrei && !zugangGefunden && ausgeblendet > 0)
+      return "Der Feed nennt keine Zugangsart mehr; deshalb zeigt die Seite hier nichts.";
+    if (ausgeblendet > 0)
+      return ausgeblendet + " Artikel hinter der Bezahlschranke " + (ausgeblendet == 1 ? "wurde" : "wurden") + " ausgeblendet.";
+    return null;
+  }
+
+  private static void sortiere(List<Nachricht> l)
+  {
+    Collections.sort(l, new Comparator<Nachricht>()
+    {
+      public int compare(Nachricht a, Nachricht b)
+      {
+        return Long.compare(b.getZeit(), a.getZeit());
+      }
+    });
   }
 
   /**
@@ -120,6 +188,23 @@ public class RssQuelle implements AllgemeineNachrichten
    * @throws IOException wenn der Feed nicht lesbar ist.
    */
   public static List<Nachricht> parse(byte[] xml, String quelle, boolean nurFrei, String[] hinweis) throws IOException
+  {
+    int[] zaehler = new int[2];
+    List<Nachricht> result = lesen(xml, quelle, nurFrei, zaehler);
+    if (hinweis != null && hinweis.length > 0)
+    {
+      String h = hinweisText(nurFrei, zaehler[1] > 0, zaehler[0]);
+      if (h != null)
+        hinweis[0] = h;
+    }
+    return result;
+  }
+
+  /**
+   * Wie {@link #parse}, aber ohne Hinweistext: zaehlt die ausgeblendeten Artikel (Index 0) und merkt, ob der Feed eine Zugangsart nennt
+   * (Index 1 wird 1), damit mehrere Feeds einer Quelle gemeinsam einen Hinweis bekommen.
+   */
+  private static List<Nachricht> lesen(byte[] xml, String quelle, boolean nurFrei, int[] zaehler) throws IOException
   {
     Document doc;
     try
@@ -161,21 +246,19 @@ public class RssQuelle implements AllgemeineNachrichten
     NodeList items = doc.getElementsByTagName("item");
     List<Nachricht> result = new ArrayList<Nachricht>();
     Set<String> gesehen = new HashSet<String>();
-    int ausgeblendet = 0;
-    boolean zugangGefunden = false;
     for (int i = 0; i < items.getLength() && i < MAX_EINTRAEGE * 3; ++i)
     {
       Element item = (Element) items.item(i);
       String zugang = zugang(item);
       if (zugang != null)
-        zugangGefunden = true;
+        zaehler[1] = 1;
       String titel = Nachricht.text(kind(item, "title"), Nachricht.MAX_TITEL);
       String link = Nachricht.linkPruefen(kind(item, "link"));
       if (titel == null || link == null)
         continue;
       if (nurFrei && (zugang == null || !zugang.equalsIgnoreCase("NONE")))
       {
-        ++ausgeblendet;
+        ++zaehler[0];
         continue;
       }
       String sl = "l:" + link;
@@ -188,20 +271,7 @@ public class RssQuelle implements AllgemeineNachrichten
       if (result.size() >= MAX_EINTRAEGE)
         break;
     }
-    if (hinweis != null && hinweis.length > 0)
-    {
-      if (nurFrei && !zugangGefunden && ausgeblendet > 0)
-        hinweis[0] = "Der Feed nennt keine Zugangsart mehr; deshalb zeigt die Seite hier nichts.";
-      else if (ausgeblendet > 0)
-        hinweis[0] = ausgeblendet + " Artikel hinter der Bezahlschranke " + (ausgeblendet == 1 ? "wurde" : "wurden") + " ausgeblendet.";
-    }
-    Collections.sort(result, new Comparator<Nachricht>()
-    {
-      public int compare(Nachricht a, Nachricht b)
-      {
-        return Long.compare(b.getZeit(), a.getZeit());
-      }
-    });
+    sortiere(result);
     return result;
   }
 

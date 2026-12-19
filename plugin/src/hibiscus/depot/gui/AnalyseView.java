@@ -213,11 +213,12 @@ public class AnalyseView extends AbstractView
     else if ("allgemein".equals(art))
     {
       final String kennung = Json.text(Json.pfad(root, "kennung"));
+      final String filter = Json.text(Json.pfad(root, "filter"));
       arbeite("depot-analyse-allgemein", new Runnable()
       {
         public void run()
         {
-          senden(d.allgemeineAntwort(id, kennung, new Date()));
+          senden(d.allgemeineAntwort(id, kennung, filter, new Date()));
         }
       });
     }

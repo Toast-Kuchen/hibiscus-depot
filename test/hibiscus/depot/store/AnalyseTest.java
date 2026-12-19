@@ -819,22 +819,32 @@ public class AnalyseTest
     pruefe("Feed: hoechstens 100 Eintraege", RssQuelle.parse(gross.toString().getBytes(StandardCharsets.UTF_8), "X", false, null).size() == 100);
 
     final List<String> geholt = new ArrayList<String>();
+    final String leerFeed = kopf + "</channel></rss>";
     final String[] antwortFeed = new String[] {feedA};
+    final String[] antwortTages = new String[] {null};
+    final String[] antwortFin = new String[] {leerFeed};
+    final String[] antwortUnt = new String[] {leerFeed};
+    final List<String> kaputt = new ArrayList<String>();
     RssQuelle rq = new RssQuelle(new RssQuelle.Holer()
     {
       public byte[] hole(String adresse) throws IOException
       {
         geholt.add(adresse);
+        for (String k : kaputt)
+          if (adresse.contains(k))
+            throw new IOException("Der Nachrichtendienst antwortet mit Fehler 503.");
         if (antwortFeed[0] == null)
           throw new IOException("Der Nachrichtendienst antwortet mit Fehler 503.");
-        return antwortFeed[0].getBytes(StandardCharsets.UTF_8);
+        String x = adresse.endsWith("/finanzen") ? antwortFin[0] : adresse.endsWith("/unternehmen") ? antwortUnt[0] : adresse.contains("tagesschau") && antwortTages[0] != null ? antwortTages[0] : antwortFeed[0];
+        return x.getBytes(StandardCharsets.UTF_8);
       }
     });
     pruefe("RSS-Quelle: kennt genau Tagesschau und Handelsblatt, mit Namen", rq.kennt("tagesschau") && rq.kennt("handelsblatt") && !rq.kennt("spiegel") && !rq.kennt("") && !rq.kennt(null) && !rq.kennt("TAGESSCHAU")
         && "Tagesschau".equals(rq.getName("tagesschau")) && "Handelsblatt".equals(rq.getName("handelsblatt")) && rq.getName("spiegel") == null);
     rq.holen("tagesschau", new String[] {""});
     rq.holen("handelsblatt", new String[] {""});
-    pruefe("RSS-Quelle: ruft feste https-Adressen der Dienste ab, nie etwas anderes", geholt.size() == 2 && geholt.get(0).startsWith("https://www.tagesschau.de/") && geholt.get(1).startsWith("https://feeds.cms.handelsblatt.com/"));
+    pruefe("RSS-Quelle: ruft feste https-Adressen der Dienste ab, nie etwas anderes (Tagesschau Wirtschaft; Handelsblatt Wirtschaft, Finanzen, Unternehmen)", geholt.size() == 4 && "https://www.tagesschau.de/wirtschaft/index~rss2.xml".equals(geholt.get(0))
+        && "https://feeds.cms.handelsblatt.com/wirtschaft".equals(geholt.get(1)) && "https://feeds.cms.handelsblatt.com/finanzen".equals(geholt.get(2)) && "https://feeds.cms.handelsblatt.com/unternehmen".equals(geholt.get(3)));
     boolean unbekannt = false;
     try
     {
@@ -842,9 +852,39 @@ public class AnalyseTest
     }
     catch (IOException e)
     {
-      unbekannt = geholt.size() == 2;
+      unbekannt = geholt.size() == 4;
     }
     pruefe("RSS-Quelle: eine fremde Kennung oder Adresse wird abgewiesen, ohne etwas abzurufen", unbekannt);
+
+    final StringBuilder wirt90 = new StringBuilder(kopf), fin30 = new StringBuilder(kopf);
+    for (int i = 0; i < 90; ++i)
+      wirt90.append("<item><title>Wirt ").append(i).append("</title><link>https://hb.example/w").append(i).append("</link><pubDate>")
+          .append(String.format("Fri, 20 Dec 2030 %02d:%02d:00 +0100", 1 + i / 60, i % 60)).append("</pubDate><media:category label=\"accessCategory\">NONE</media:category></item>");
+    for (int i = 0; i < 30; ++i)
+      fin30.append("<item><title>Fin ").append(i).append("</title><link>https://hb.example/f").append(i).append("</link><pubDate>")
+          .append(String.format("Fri, 20 Dec 2030 12:%02d:00 +0100", i)).append("</pubDate><media:category label=\"accessCategory\">NONE</media:category></item>");
+    wirt90.append("</channel></rss>");
+    fin30.append("</channel></rss>");
+    RssQuelle rq2 = new RssQuelle(new RssQuelle.Holer()
+    {
+      public byte[] hole(String adresse) throws IOException
+      {
+        String x = adresse.endsWith("/finanzen") ? fin30.toString() : adresse.endsWith("/wirtschaft") ? wirt90.toString() : leerFeed;
+        return x.getBytes(StandardCharsets.UTF_8);
+      }
+    });
+    List<Nachricht> r100 = rq2.holen("handelsblatt", new String[] {""});
+    int finZahl = 0;
+    boolean absteigend = true;
+    for (int i = 0; i < r100.size(); ++i)
+    {
+      if (r100.get(i).getTitel().startsWith("Fin "))
+        ++finZahl;
+      if (i > 0 && r100.get(i - 1).getZeit() < r100.get(i).getZeit())
+        absteigend = false;
+    }
+    pruefe("RSS-Quelle mit mehreren Feeds: zusammengelegt, juengste zuerst, hoechstens 100 und beim Kuerzen fallen die aeltesten weg (alle 30 neuen bleiben, " + finZahl + " gefunden)", r100.size() == 100 && finZahl == 30 && absteigend
+        && "Fin 29".equals(r100.get(0).getTitel()));
 
     int adrOk = 0, adrNein = 0;
     for (String ok : new String[] {"https://www.tagesschau.de/index~rss2.xml", "https://feeds.cms.handelsblatt.com/wirtschaft", "HTTPS://WWW.TAGESSCHAU.DE/x", "https://www.handelsblatt.com/feed"})
@@ -876,8 +916,9 @@ public class AnalyseTest
     Date jetztR = FZ.parse("2030-12-20 14:00:00");
     Object ra1 = lies(dr.allgemeineAntwort(31, "tagesschau", jetztR));
     List<Object> rl = Json.liste(Json.pfad(ra1, "nachrichten"));
-    pruefe("Allgemeine Antwort: ok, Nummer, Kennung, Quelle, Abrufzeit, Hinweis leer, hoechstens zehn Meldungen", Boolean.TRUE.equals(Json.pfad(ra1, "ok")) && Json.zahl(Json.pfad(ra1, "id")).intValue() == 31 && "tagesschau".equals(Json.text(Json.pfad(ra1, "kennung")))
+    pruefe("Allgemeine Antwort: ok, Nummer, Kennung, Quelle, Abrufzeit, Hinweis leer, Zahl vor dem Filter, kein Filter", Boolean.TRUE.equals(Json.pfad(ra1, "ok")) && Json.zahl(Json.pfad(ra1, "id")).intValue() == 31 && "tagesschau".equals(Json.text(Json.pfad(ra1, "kennung")))
         && "Tagesschau".equals(Json.text(Json.pfad(ra1, "quelle"))) && Json.zahl(Json.pfad(ra1, "abruf")).longValue() == jetztR.getTime() / 1000L && "".equals(Json.text(Json.pfad(ra1, "hinweis"))) && rl.size() == 5
+        && Json.zahl(Json.pfad(ra1, "gesamt")).intValue() == 5 && "".equals(Json.text(Json.pfad(ra1, "filter")))
         && "Zweite Meldung".equals(Json.text(Json.pfad(rl.get(0), "titel"))) && "https://news.example/a2".equals(Json.text(Json.pfad(rl.get(0), "link"))));
     pruefe("Allgemeine Antwort: die gelieferten Links sind freigegeben, andere nicht", dr.linkErlaubt("https://news.example/a1") && dr.linkErlaubt("https://news.example/a7") && !dr.linkErlaubt("https://news.example/a2-anders")
         && !dr.linkErlaubt("javascript:alert(1)") && !dr.linkErlaubt("https://evil.example/"));
@@ -893,12 +934,117 @@ public class AnalyseTest
     pruefe("Allgemeine Antwort: Fehler des Dienstes kommt als Fehlertext an", Boolean.FALSE.equals(Json.pfad(ra5, "ok")) && Json.text(Json.pfad(ra5, "fehler")).contains("503"));
     Object ra6 = lies(new AnalyseDienst(speicher("analyse12"), new Attrappe()).allgemeineAntwort(36, "tagesschau", jetztR));
     pruefe("Allgemeine Antwort: ohne eingebaute Quelle ist es ein Fehler, kein Absturz", Boolean.FALSE.equals(Json.pfad(ra6, "ok")));
+
+    // Mehrere Quellen zusammen, Stichwortfilter, Teilausfaelle
+    String hbB = kopf
+        + "<item><title>Anderer Titel, gleicher Link</title><link>https://hb.example/3</link><pubDate>Fri, 20 Dec 2030 14:30:00 +0100</pubDate><media:category label=\"accessCategory\">NONE</media:category></item>"
+        + "<item><title>Frei neu</title><link>https://hb.example/20</link><pubDate>Fri, 20 Dec 2030 13:30:00 +0100</pubDate><media:category label=\"accessCategory\">NONE</media:category></item>"
+        + "<item><title>Frei eins</title><link>https://hb.example/21</link><pubDate>Fri, 20 Dec 2030 10:00:00 +0100</pubDate><media:category label=\"accessCategory\">NONE</media:category></item>"
+        + "<item><title>Frei zwei</title><link>https://hb.example/1</link><pubDate>Fri, 20 Dec 2030 09:00:00 +0100</pubDate><media:category label=\"accessCategory\">NONE</media:category></item>"
+        + "<item><title>Bezahlt zwei</title><link>https://hb.example/22</link><media:category label=\"accessCategory\">H_PLUS</media:category></item>"
+        + "<item><title>Bezahlt drei</title><link>https://hb.example/23</link><media:category label=\"accessCategory\">H_PLUS</media:category></item>"
+        + "</channel></rss>";
+    antwortFeed[0] = hb;
+    antwortFin[0] = hbB;
+    Object rm = lies(dr.allgemeineAntwort(40, "handelsblatt", jetztR));
+    List<Object> rml = Json.liste(Json.pfad(rm, "nachrichten"));
+    pruefe("Handelsblatt aus drei Feeds: zusammengelegt, doppelte (gleicher Link oder Titel) einmal, juengste zuerst, Bezahlartikel aller Feeds gezaehlt", Boolean.TRUE.equals(Json.pfad(rm, "ok")) && rml.size() == 3
+        && "Frei neu".equals(Json.text(Json.pfad(rml.get(0), "titel"))) && "Frei eins".equals(Json.text(Json.pfad(rml.get(1), "titel"))) && "Frei zwei".equals(Json.text(Json.pfad(rml.get(2), "titel")))
+        && Json.text(Json.pfad(rm, "hinweis")).equals("5 Artikel hinter der Bezahlschranke wurden ausgeblendet.") && dr.linkErlaubt("https://hb.example/20") && !dr.linkErlaubt("https://hb.example/21") && !dr.linkErlaubt("https://hb.example/22"));
+    antwortFin[0] = leerFeed;
+
+    antwortTages[0] = feedA;
+    Object rz = lies(dr.allgemeineAntwort(41, "tagesschau,handelsblatt", jetztR));
+    List<Object> rzl = Json.liste(Json.pfad(rz, "nachrichten"));
+    pruefe("Zwei Quellen zusammen: Kennungen und Namen in Anfragereihenfolge, sieben Meldungen, juengste zuerst, jede mit ihrem Herausgeber",
+        Boolean.TRUE.equals(Json.pfad(rz, "ok")) && "tagesschau,handelsblatt".equals(Json.text(Json.pfad(rz, "kennung"))) && "Tagesschau, Handelsblatt".equals(Json.text(Json.pfad(rz, "quelle")))
+        && rzl.size() == 7 && Json.zahl(Json.pfad(rz, "gesamt")).intValue() == 7 && "Zweite Meldung".equals(Json.text(Json.pfad(rzl.get(0), "titel"))) && "Tagesschau".equals(Json.text(Json.pfad(rzl.get(0), "quelle")))
+        && "Frei eins".equals(Json.text(Json.pfad(rzl.get(3), "titel"))) && "Handelsblatt".equals(Json.text(Json.pfad(rzl.get(3), "quelle"))) && "Frei zwei".equals(Json.text(Json.pfad(rzl.get(4), "titel")))
+        && zeitenAbsteigend(rzl)
+        && "Handelsblatt: 3 Artikel hinter der Bezahlschranke wurden ausgeblendet.".equals(Json.text(Json.pfad(rz, "hinweis"))));
+    Object rd = lies(dr.allgemeineAntwort(42, "tagesschau, tagesschau ,tagesschau", jetztR));
+    pruefe("Doppelt genannte Quelle zaehlt einmal", Boolean.TRUE.equals(Json.pfad(rd, "ok")) && "tagesschau".equals(Json.text(Json.pfad(rd, "kennung"))) && Json.liste(Json.pfad(rd, "nachrichten")).size() == 5);
+    int schlechtQ = 0;
+    for (String kq : new String[] {"tagesschau,spiegel", "", ",", "tagesschau,", "x,y,z", "tagesschau,handelsblatt,tagesschau,spiegel", null})
+    {
+      Object rk = lies(dr.allgemeineAntwort(43, kq, jetztR));
+      if (Boolean.FALSE.equals(Json.pfad(rk, "ok")) && Json.text(Json.pfad(rk, "fehler")).contains("gibt es nicht"))
+        ++schlechtQ;
+    }
+    pruefe("Quellenliste: eine unbekannte oder leere Kennung macht die ganze Anfrage zum Fehler (" + schlechtQ + " von 7)", schlechtQ == 7);
+
+    Object rf1 = lies(dr.allgemeineAntwort(44, "tagesschau,handelsblatt", "frei", jetztR));
+    List<Object> rf1l = Json.liste(Json.pfad(rf1, "nachrichten"));
+    pruefe("Stichwort: nur Titel mit dem Wort (Gross-/Kleinschreibung egal), Zahl vor dem Filter bleibt, Filtertext kommt zurueck", rf1l.size() == 2 && Json.zahl(Json.pfad(rf1, "gesamt")).intValue() == 7
+        && "frei".equals(Json.text(Json.pfad(rf1, "filter"))) && Json.text(Json.pfad(rf1l.get(0), "titel")).startsWith("Frei"));
+    Object rf2 = lies(dr.allgemeineAntwort(45, "tagesschau,handelsblatt", " FREI , zweite ,, x,frei", jetztR));
+    pruefe("Stichworte mit Komma: Titel mit einem von ihnen; zu kurze und doppelte fallen weg", Json.liste(Json.pfad(rf2, "nachrichten")).size() == 3 && "FREI, zweite".equals(Json.text(Json.pfad(rf2, "filter"))));
+    Object rf2b = lies(dr.allgemeineAntwort(53, "tagesschau,handelsblatt", "frei,eins", jetztR));
+    List<Object> rf2bl = Json.liste(Json.pfad(rf2b, "nachrichten"));
+    java.util.Set<String> linksB = new java.util.HashSet<String>();
+    for (Object o : rf2bl)
+      linksB.add(Json.text(Json.pfad(o, "titel")));
+    pruefe("Stichworte: ein Titel, der zu mehreren passt, steht nur einmal da (" + rf2bl.size() + " Meldungen)", rf2bl.size() >= rf1l.size() && linksB.size() == rf2bl.size());
+    Object rf3 = lies(dr.allgemeineAntwort(46, "tagesschau,handelsblatt", "gibtesnicht", jetztR));
+    pruefe("Stichwort ohne Treffer: ok, leere Liste, Zahl der geprueften Meldungen steht da", Boolean.TRUE.equals(Json.pfad(rf3, "ok")) && Json.liste(Json.pfad(rf3, "nachrichten")).isEmpty() && Json.zahl(Json.pfad(rf3, "gesamt")).intValue() == 7);
+    Object rf4 = lies(dr.allgemeineAntwort(47, "tagesschau,handelsblatt", "a", jetztR));
+    Object rf5 = lies(dr.allgemeineAntwort(48, "tagesschau,handelsblatt", "  ", jetztR));
+    Object rf6 = lies(dr.allgemeineAntwort(49, "tagesschau,handelsblatt", " , ,", jetztR));
+    pruefe("Stichwort: ein zu kurzes ist ein Fehler, ein leeres bedeutet keinen Filter", Boolean.FALSE.equals(Json.pfad(rf4, "ok")) && Json.text(Json.pfad(rf4, "fehler")).contains("zu kurz") && Boolean.TRUE.equals(Json.pfad(rf5, "ok"))
+        && Json.liste(Json.pfad(rf5, "nachrichten")).size() == 7 && Boolean.FALSE.equals(Json.pfad(rf6, "ok")));
+    StringBuilder vieleW = new StringBuilder("a1,b2,c3,d4,e5,zweite,f6,g7");
+    Object rf7 = lies(dr.allgemeineAntwort(50, "tagesschau,handelsblatt", vieleW.toString(), jetztR));
+    pruefe("Stichworte: hoechstens fuenf werden beachtet (das sechste, 'zweite', wirkt nicht)", Boolean.TRUE.equals(Json.pfad(rf7, "ok")) && Json.liste(Json.pfad(rf7, "nachrichten")).isEmpty()
+        && "a1, b2, c3, d4, e5".equals(Json.text(Json.pfad(rf7, "filter"))));
+    Object rf8 = lies(dr.allgemeineAntwort(51, "tagesschau,handelsblatt", "a1,b2,c3,d4,zweite,f6", jetztR));
+    pruefe("Stichworte: das fuenfte zaehlt noch", Boolean.TRUE.equals(Json.pfad(rf8, "ok")) && Json.liste(Json.pfad(rf8, "nachrichten")).size() == 1);
+
+    StringBuilder dreissig = new StringBuilder(kopf);
+    for (int i = 0; i < 30; ++i)
+      dreissig.append("<item><title>Wirtschaft ").append(i).append("</title><link>https://news.example/w").append(i).append("</link><pubDate>Fri, 20 Dec 2030 ").append(10 + i / 6).append(':').append(10 + (i % 6) * 5).append(":00 +0100</pubDate></item>");
+    dreissig.append("</channel></rss>");
+    antwortTages[0] = dreissig.toString();
+    Object rg = lies(dr.allgemeineAntwort(51, "tagesschau", jetztR));
+    Object rg2 = lies(dr.allgemeineAntwort(52, "tagesschau", "Wirtschaft 2", jetztR));
+    pruefe("Obergrenze: hoechstens zwanzig Meldungen, die Zahl vor dem Kuerzen steht in gesamt; der Filter wirkt vor dem Kuerzen (11 Treffer)", Json.liste(Json.pfad(rg, "nachrichten")).size() == AnalyseDienst.MAX_ALLGEMEIN && AnalyseDienst.MAX_ALLGEMEIN == 20
+        && Json.zahl(Json.pfad(rg, "gesamt")).intValue() == 30 && Json.liste(Json.pfad(rg2, "nachrichten")).size() == 11);
+    antwortTages[0] = feedA;
+
+    kaputt.add("tagesschau");
+    Object rt = lies(dr.allgemeineAntwort(53, "tagesschau,handelsblatt", jetztR));
+    pruefe("Eine von zwei Quellen faellt aus: die andere zeigt ihre Meldungen, der Hinweis nennt Quelle und Fehler",
+        Boolean.TRUE.equals(Json.pfad(rt, "ok")) && Json.liste(Json.pfad(rt, "nachrichten")).size() == 2 && "Handelsblatt".equals(Json.text(Json.pfad(rt, "quelle")))
+        && Json.text(Json.pfad(rt, "hinweis")).startsWith("Tagesschau: Der Nachrichtendienst antwortet mit Fehler 503.") && Json.text(Json.pfad(rt, "hinweis")).contains("Handelsblatt: 3 Artikel"));
+    kaputt.add("handelsblatt");
+    Object ru = lies(dr.allgemeineAntwort(54, "tagesschau,handelsblatt", jetztR));
+    Object rv = lies(dr.allgemeineAntwort(55, "tagesschau", jetztR));
+    pruefe("Alle gewaehlten Quellen fallen aus: Fehler (bei mehreren mit Hinweis, bei einer mit dem Fehler selbst)", Boolean.FALSE.equals(Json.pfad(ru, "ok")) && Json.text(Json.pfad(ru, "fehler")).contains("Keine Quelle war erreichbar") && Json.text(Json.pfad(ru, "fehler")).contains("503")
+        && Boolean.FALSE.equals(Json.pfad(rv, "ok")) && Json.text(Json.pfad(rv, "fehler")).startsWith("Der Nachrichtendienst antwortet"));
+    kaputt.clear();
+    kaputt.add("/finanzen");
+    String[] hinwT = new String[] {""};
+    List<Nachricht> rtl = rq.holen("handelsblatt", hinwT);
+    pruefe("Handelsblatt: faellt einer der drei Feeds aus, zeigen die anderen ihre Meldungen und der Hinweis sagt es", rtl.size() == 2 && hinwT[0].contains("3 Artikel hinter der Bezahlschranke") && hinwT[0].endsWith("1 von 3 Feeds waren nicht erreichbar."));
+    kaputt.add("/wirtschaft");
+    kaputt.add("/unternehmen");
+    boolean allesKaputt = false;
+    try
+    {
+      rq.holen("handelsblatt", new String[] {""});
+    }
+    catch (IOException e)
+    {
+      allesKaputt = e.getMessage().contains("503");
+    }
+    pruefe("Handelsblatt: fallen alle drei Feeds aus, ist es ein Fehler", allesKaputt);
+    kaputt.clear();
+    antwortFeed[0] = hb;
     File ansicht2 = new File(root, "plugin/src/hibiscus/depot/gui/AnalyseView.java");
     if (ansicht2.isFile())
     {
       String av2 = new String(Files.readAllBytes(ansicht2.toPath()), StandardCharsets.ISO_8859_1);
       int ia = av2.indexOf("\"allgemein\"");
-      pruefe("Ansicht: die Anfrage 'allgemein' reicht nur die Kennung an den Dienst weiter und nutzt die eingebaute RSS-Quelle", ia > 0 && av2.indexOf("d.allgemeineAntwort(id, kennung") > ia && av2.contains("new RssQuelle()"));
+      pruefe("Ansicht: die Anfrage 'allgemein' reicht nur Kennungen und Stichworte an den Dienst weiter und nutzt die eingebaute RSS-Quelle", ia > 0 && av2.indexOf("d.allgemeineAntwort(id, kennung, filter") > ia && av2.contains("new RssQuelle()"));
     }
 
     if (fehler > 0)
@@ -907,6 +1053,20 @@ public class AnalyseTest
       System.exit(1);
     }
     System.out.println("AnalyseTest: alle Pruefungen bestanden.");
+  }
+
+  /** @return true, wenn die Zeiten (Feld t) der Meldungen nie steigen. */
+  private static boolean zeitenAbsteigend(List<Object> l)
+  {
+    long vorher = Long.MAX_VALUE;
+    for (Object o : l)
+    {
+      long t = Json.zahl(Json.pfad(o, "t")).longValue();
+      if (t > vorher)
+        return false;
+      vorher = t;
+    }
+    return true;
   }
 
   private static boolean doppeltAnlegen(DepotSpeicher s) throws Exception

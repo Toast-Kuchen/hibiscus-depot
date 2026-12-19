@@ -45,6 +45,13 @@ public class AnalyseDienst
   public final static int MAX_TREFFER = 20;
   /** Hoechste Zahl Schlagzeilen, die die Seite bekommt. */
   public final static int MAX_NACHRICHTEN = 10;
+  /** Hoechste Zahl allgemeiner Schlagzeilen (alle gewaehlten Quellen zusammen), die die Seite bekommt. */
+  public final static int MAX_ALLGEMEIN = 20;
+  /** Hoechste Zahl Quellen in einer Anfrage nach allgemeinen Schlagzeilen. */
+  public final static int MAX_QUELLEN = 8;
+  /** Hoechste Zahl Stichworte im Filter, und laengstes Stichwort. */
+  public final static int MAX_STICHWORTE = 5;
+  public final static int MAX_STICHWORT = 60;
   /** Wie viele gelieferte Links sich der Dienst merkt (nur diese darf die Seite im Browser oeffnen lassen). */
   public final static int MAX_LINKS = 300;
   /** Laengster Suchtext, den die Kursquelle annimmt. */
@@ -400,7 +407,7 @@ public class AnalyseDienst
       StringBuilder sb = new StringBuilder("{\"id\":").append(id).append(",\"ok\":true,\"symbol\":").append(quote(s)).append(",\"quelle\":")
           .append(quote(this.quelle.getName())).append(",\"abruf\":").append(jetzt.getTime() / 1000L).append(",\"hinweis\":\"\",\"nachrichten\":[");
       java.util.List<String> geliefert = new ArrayList<String>();
-      schreibeNachrichten(sb, l, geliefert);
+      schreibeNachrichten(sb, l, geliefert, MAX_NACHRICHTEN);
       sb.append("]}");
       merkeLinks(geliefert);
       return sb.toString();
@@ -412,16 +419,17 @@ public class AnalyseDienst
   }
 
   /**
-   * Schreibt die Schlagzeilen (hoechstens {@link #MAX_NACHRICHTEN}) als JSON-Elemente in die Antwort. Titel und Namen werden noch einmal
+   * Schreibt die Schlagzeilen (hoechstens max) als JSON-Elemente in die Antwort. Titel und Namen werden noch einmal
    * bereinigt, Links noch einmal geprueft; was dabei durchfaellt, fehlt.
    * @param sb die Antwort.
    * @param l die Schlagzeilen der Quelle (kann null sein).
    * @param geliefert nimmt die Links auf, die wirklich geschrieben wurden.
+   * @param max die hoechste Zahl Schlagzeilen.
    */
-  private static void schreibeNachrichten(StringBuilder sb, List<Nachricht> l, List<String> geliefert)
+  private static void schreibeNachrichten(StringBuilder sb, List<Nachricht> l, List<String> geliefert, int max)
   {
     int n = 0;
-    for (int i = 0; l != null && i < l.size() && n < MAX_NACHRICHTEN; ++i)
+    for (int i = 0; l != null && i < l.size() && i < max * 3 && n < max; ++i)
     {
       Nachricht x = l.get(i);
       String titel = Nachricht.text(x.getTitel(), Nachricht.MAX_TITEL);
@@ -436,34 +444,155 @@ public class AnalyseDienst
   }
 
   /**
-   * Antwort auf "allgemeine Schlagzeilen" einer festen Quelle (zum Beispiel Tagesschau). Wie bei den Schlagzeilen zu einem Papier merkt sich der
-   * Dienst die gelieferten Links; nur sie gibt {@link #linkErlaubt} frei.
-   * @param id die Nummer der Anfrage.
-   * @param kennung die Kennung der Quelle (siehe {@link AllgemeineNachrichten}); unbekannte werden abgelehnt.
-   * @param jetzt der Zeitpunkt der Anfrage (kommt als Abrufzeit in der Antwort zurueck).
-   * @return die Antwort als JSON: {"id":..,"ok":true,"kennung":"..","quelle":"..","abruf":Sekunden,"hinweis":"..","nachrichten":[{"titel","quelle","t","link"}]}.
+   * Antwort auf "allgemeine Schlagzeilen" einer festen Quelle, ohne Filter.
+   * @see #allgemeineAntwort(int, String, String, Date)
    */
   public String allgemeineAntwort(int id, String kennung, Date jetzt)
   {
-    if (this.allgemein == null || !this.allgemein.kennt(kennung))
+    return allgemeineAntwort(id, kennung, null, jetzt);
+  }
+
+  /**
+   * Antwort auf "allgemeine Schlagzeilen" einer oder mehrerer fester Quellen (zum Beispiel Tagesschau und Handelsblatt), zusammengelegt, die
+   * juengsten zuerst. Wie bei den Schlagzeilen zu einem Papier merkt sich der Dienst die gelieferten Links; nur sie gibt {@link #linkErlaubt}
+   * frei. Ist eine Quelle nicht erreichbar, zeigen die anderen ihre Meldungen und der Hinweis nennt den Fehler; nur wenn keine einzige
+   * erreichbar ist, kommt ein Fehler.
+   * @param id die Nummer der Anfrage.
+   * @param kennungen die Kennungen der Quellen (siehe {@link AllgemeineNachrichten}), durch Komma getrennt; unbekannte werden abgelehnt.
+   * @param filter Stichworte, durch Komma getrennt, oder null/leer fuer keinen Filter. Eine Meldung bleibt, wenn ihr Titel mindestens ein
+   *        Stichwort enthaelt (Gross- und Kleinschreibung egal). Der Filter wirkt vor der Obergrenze von {@link #MAX_ALLGEMEIN}.
+   * @param jetzt der Zeitpunkt der Anfrage (kommt als Abrufzeit in der Antwort zurueck).
+   * @return die Antwort als JSON: {"id":..,"ok":true,"kennung":"..","quelle":"..","abruf":Sekunden,"hinweis":"..","gesamt":Zahl vor dem Filter,
+   *         "filter":"..","nachrichten":[{"titel","quelle","t","link"}]}.
+   */
+  public String allgemeineAntwort(int id, String kennungen, String filter, Date jetzt)
+  {
+    if (this.allgemein == null)
       return fehler(id, "Diese Nachrichtenquelle gibt es nicht.");
-    try
+    List<String> ks = quellenLesen(kennungen);
+    if (ks == null)
+      return fehler(id, "Diese Nachrichtenquelle gibt es nicht.");
+    List<String> begriffe = stichworte(filter);
+    if (filter != null && filter.trim().length() > 0 && begriffe.isEmpty())
+      return fehler(id, "Das Stichwort ist zu kurz (mindestens 2 Zeichen).");
+    List<Nachricht> alle = new ArrayList<Nachricht>();
+    StringBuilder hinweis = new StringBuilder();
+    StringBuilder namen = new StringBuilder();
+    String ersterFehler = null;
+    int erreicht = 0;
+    for (String k : ks)
     {
-      String[] hinweis = new String[] {""};
-      List<Nachricht> l = this.allgemein.holen(kennung, hinweis);
-      StringBuilder sb = new StringBuilder("{\"id\":").append(id).append(",\"ok\":true,\"kennung\":").append(quote(kennung)).append(",\"quelle\":")
-          .append(quote(this.allgemein.getName(kennung))).append(",\"abruf\":").append(jetzt.getTime() / 1000L).append(",\"hinweis\":")
-          .append(quote(hinweis[0] == null ? "" : hinweis[0])).append(",\"nachrichten\":[");
-      List<String> geliefert = new ArrayList<String>();
-      schreibeNachrichten(sb, l, geliefert);
-      sb.append("]}");
-      merkeLinks(geliefert);
-      return sb.toString();
+      String name = this.allgemein.getName(k);
+      try
+      {
+        String[] h = new String[] {""};
+        List<Nachricht> l = this.allgemein.holen(k, h);
+        if (l != null)
+          alle.addAll(l);
+        ++erreicht;
+        namen.append(namen.length() > 0 ? ", " : "").append(name);
+        if (h[0] != null && h[0].length() > 0)
+          hinweis.append(hinweis.length() > 0 ? " " : "").append(ks.size() > 1 ? name + ": " : "").append(h[0]);
+      }
+      catch (IOException e)
+      {
+        String m = e.getMessage() != null ? e.getMessage() : "Die Nachrichten konnten nicht geholt werden.";
+        if (ersterFehler == null)
+          ersterFehler = m;
+        hinweis.append(hinweis.length() > 0 ? " " : "").append(ks.size() > 1 ? name + ": " : "").append(m);
+      }
     }
-    catch (IOException e)
+    if (erreicht == 0)
+      return fehler(id, ks.size() == 1 ? ersterFehler : "Keine Quelle war erreichbar. " + hinweis);
+    Collections.sort(alle, new Comparator<Nachricht>()
     {
-      return fehler(id, e.getMessage() != null ? e.getMessage() : "Die Nachrichten konnten nicht geholt werden.");
+      public int compare(Nachricht a, Nachricht b)
+      {
+        return Long.compare(b.getZeit(), a.getZeit());
+      }
+    });
+    int gesamt = alle.size();
+    if (!begriffe.isEmpty())
+    {
+      List<Nachricht> treffer = new ArrayList<Nachricht>();
+      for (Nachricht n : alle)
+      {
+        String t = n.getTitel() == null ? "" : n.getTitel().toLowerCase(Locale.ROOT);
+        for (String b : begriffe)
+        {
+          if (t.contains(b.toLowerCase(Locale.ROOT)))
+          {
+            treffer.add(n);
+            break;
+          }
+        }
+      }
+      alle = treffer;
     }
+    StringBuilder filterText = new StringBuilder();
+    for (String b : begriffe)
+      filterText.append(filterText.length() > 0 ? ", " : "").append(b);
+    StringBuilder kennungText = new StringBuilder();
+    for (String k : ks)
+      kennungText.append(kennungText.length() > 0 ? "," : "").append(k);
+    StringBuilder sb = new StringBuilder("{\"id\":").append(id).append(",\"ok\":true,\"kennung\":").append(quote(kennungText.toString())).append(",\"quelle\":")
+        .append(quote(namen.toString())).append(",\"abruf\":").append(jetzt.getTime() / 1000L).append(",\"hinweis\":").append(quote(hinweis.toString()))
+        .append(",\"gesamt\":").append(gesamt).append(",\"filter\":").append(quote(filterText.toString())).append(",\"nachrichten\":[");
+    List<String> geliefert = new ArrayList<String>();
+    schreibeNachrichten(sb, alle, geliefert, MAX_ALLGEMEIN);
+    sb.append("]}");
+    merkeLinks(geliefert);
+    return sb.toString();
+  }
+
+  /**
+   * @param kennungen Kennungen durch Komma getrennt.
+   * @return die Kennungen ohne Doppelte, in der Reihenfolge der Anfrage; null, wenn keine genannt ist, eine unbekannt ist oder es mehr als
+   *         {@link #MAX_QUELLEN} sind.
+   */
+  private List<String> quellenLesen(String kennungen)
+  {
+    if (kennungen == null)
+      return null;
+    List<String> ks = new ArrayList<String>();
+    for (String k : kennungen.split(",", -1))
+    {
+      String t = k.trim();
+      if (!this.allgemein.kennt(t))
+        return null;
+      if (!ks.contains(t))
+        ks.add(t);
+    }
+    return ks.isEmpty() || ks.size() > MAX_QUELLEN ? null : ks;
+  }
+
+  private static boolean enthaelt(List<String> l, String b)
+  {
+    for (String x : l)
+      if (x.equalsIgnoreCase(b))
+        return true;
+    return false;
+  }
+
+  /**
+   * @param filter Stichworte durch Komma getrennt, oder null.
+   * @return die brauchbaren Stichworte (bereinigt, mindestens 2 Zeichen, hoechstens {@link #MAX_STICHWORT} lang, hoechstens
+   *         {@link #MAX_STICHWORTE}); leer, wenn nichts Brauchbares da ist.
+   */
+  static List<String> stichworte(String filter)
+  {
+    List<String> out = new ArrayList<String>();
+    if (filter == null)
+      return out;
+    for (String t : filter.split(",", -1))
+    {
+      String b = Nachricht.text(t, MAX_STICHWORT);
+      if (b != null && b.length() >= 2 && !enthaelt(out, b))
+        out.add(b);
+      if (out.size() >= MAX_STICHWORTE)
+        break;
+    }
+    return out;
   }
 
   private void merkeLinks(List<String> neu)
