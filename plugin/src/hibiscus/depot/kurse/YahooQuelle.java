@@ -37,7 +37,7 @@ public class YahooQuelle implements Kursquelle
 
   private final static String SUCHE = "https://query2.finance.yahoo.com/v1/finance/search?quotesCount=20&newsCount=0&lang=en-US&region=US&q=";
   private final static String NACHRICHTEN = "https://query2.finance.yahoo.com/v1/finance/search?quotesCount=0&newsCount=" + AnalyseDienst.MAX_NACHRICHTEN
-      + "&lang=de-DE&region=DE&q=";
+      + "&lang=en-US&region=US&q=";
   private final static String CHART ="https://query1.finance.yahoo.com/v8/finance/chart/";
   private final static Pattern ISIN = Pattern.compile("[A-Z]{2}[A-Z0-9]{9}[0-9]");
   private final static Pattern WKN = Pattern.compile("[A-Za-z0-9]{6}");
@@ -128,9 +128,9 @@ public class YahooQuelle implements Kursquelle
   }
 
   /**
-   * Adresse der Anfrage nach den Schlagzeilen zu einem Symbol. Gefragt wird auf Deutsch
-   * (Sprache und Region de-DE und DE); ob Yahoo zu jedem Symbol deutsche Meldungen hat,
-   * entscheidet Yahoo. Das Symbol muss vorher geprueft sein.
+   * Adresse der Anfrage nach den Schlagzeilen zu einem Symbol. Gefragt wird mit Sprache und Region en-US und US:
+   * Mit de-DE und DE kamen bei Martims Test (19.12.2026, Depot Lauf 61) zu Pfizer und Realty Income nur allgemeine
+   * Meldungen und keine zum Papier; mit en-US und US kamen sie vorher. Das Symbol muss vorher geprueft sein.
    * @param symbol das Symbol.
    * @return die Adresse.
    * @throws IOException wenn das Symbol nicht kodiert werden kann.

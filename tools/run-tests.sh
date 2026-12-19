@@ -32,6 +32,7 @@ javac -nowarn -encoding ISO-8859-1 --release 11 -cp "$CP:$H2:$PDFBOX" -d "$OUT" 
   "$ROOT/plugin/src/hibiscus/depot/model/WaehrungsBetrag.java" \
   "$ROOT/plugin/src/hibiscus/depot/model/Unrealisiert.java" \
   "$ROOT/plugin/src/hibiscus/depot/model/Stillhalter.java" \
+  "$ROOT/plugin/src/hibiscus/depot/gui/HilfeText.java" \
   "$ROOT/plugin/src/hibiscus/depot/model/BestandAnzeige.java" \
   "$ROOT/plugin/src/hibiscus/depot/model/Anlageklasse.java" \
   "$ROOT/plugin/src/hibiscus/depot/model/Klassen.java" \
@@ -137,7 +138,8 @@ javac -nowarn -encoding ISO-8859-1 --release 11 -cp "$CP:$H2:$PDFBOX" -d "$OUT" 
   "$ROOT/test/hibiscus/depot/konto/AuszugTest.java" \
   "$ROOT/test/hibiscus/depot/konto/KontoTest.java" \
   "$ROOT/test/hibiscus/depot/MenueVertragTest.java" \
-  "$ROOT/test/hibiscus/depot/gui/HilfeTest.java"
+  "$ROOT/test/hibiscus/depot/gui/HilfeTest.java" \
+  "$ROOT/test/hibiscus/depot/gui/HilfeTextTest.java"
 
 java -cp "$OUT:$CP:$H2" hibiscus.depot.io.DepotListMapperTest
 java -cp "$OUT:$CP:$H2" hibiscus.depot.model.AuswertungTest
@@ -171,4 +173,5 @@ java -cp "$OUT:$CP:$H2:$PDFBOX" hibiscus.depot.konto.ImportTest
 java -cp "$OUT:$CP:$H2:$PDFBOX" hibiscus.depot.konto.QuellenTest
 java -cp "$OUT:$CP:$H2" hibiscus.depot.konto.AusgeblendeteQuellenTest
 java -cp "$OUT" hibiscus.depot.MenueVertragTest "$ROOT"
+java -cp "$OUT" hibiscus.depot.gui.HilfeTextTest
 java -cp "$OUT:$CP:$H2" hibiscus.depot.gui.HilfeTest "$ROOT/plugin/src/hibiscus/depot/gui" "$ROOT/plugin/resources/analyse/index.html"

@@ -517,8 +517,8 @@ public class AnalyseTest
     pruefe("Yahoo-Nachrichten: Titel bereinigt, Quelle und Zeit gelesen", pn.get(1).getTitel().equals("\u00c4ltere Meldung mit Umbruch") && "Muster".equals(pn.get(1).getQuelle()) && pn.get(0).getZeit() == 1700003600L
         && "Beispiel-Agentur".equals(pn.get(0).getQuelle()) && pn.get(2).getQuelle() == null);
     String nadr = YahooQuelle.nachrichtenAdresse(" ABC.DE ");
-    pruefe("Yahoo-Nachrichten: gefragt wird auf Deutsch, Sprache und Region de-DE und DE", nadr.contains("lang=de-DE") && nadr.contains("region=DE")
-        && !nadr.contains("en-US") && !nadr.contains("region=US"));
+    pruefe("Yahoo-Nachrichten: Sprache und Region en-US und US (mit de-DE und DE kamen nur allgemeine Meldungen, keine zum Papier)",
+        nadr.contains("lang=en-US") && nadr.contains("region=US") && !nadr.contains("de-DE") && !nadr.contains("region=DE"));
     pruefe("Yahoo-Nachrichten: nur Meldungen (keine Kurse), Zahl wie im Dienst, Symbol bereinigt am Ende", nadr.contains("quotesCount=0")
         && nadr.contains("newsCount=" + AnalyseDienst.MAX_NACHRICHTEN + "&") && nadr.endsWith("&q=ABC.DE"));
     pruefe("Yahoo-Nachrichten: Sonderzeichen im Symbol werden kodiert", YahooQuelle.nachrichtenAdresse("A&B=1").endsWith("&q=A%26B%3D1"));

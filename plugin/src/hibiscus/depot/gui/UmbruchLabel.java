@@ -54,7 +54,7 @@ public class UmbruchLabel
     if (this.label.isDisposed())
       return;
     this.label.setText(text);
-    this.label.setToolTipText(tooltip != null && tooltip.length() > 0 ? tooltip : null);
+    this.label.setToolTipText(tooltip != null && tooltip.length() > 0 ? HilfeButton.umbrechen(this.label, tooltip) : null);
     anpassen();
   }
 

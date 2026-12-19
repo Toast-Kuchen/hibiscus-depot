@@ -110,7 +110,7 @@
     <div class="kopfreihe"><div id="head"></div>
       <button id="platzKnopf" type="button" hidden title="Zeigt die Handelsplätze, an denen Yahoo dieses Papier kennt (zum Beispiel Xetra in Euro oder eine US-Börse in Dollar). Dafür geht nur die ISIN an Yahoo.">Handelsplatz</button></div>
     <div id="platzListe" class="chips" hidden></div>
-    <div class="veraend"><span id="veraendText"></span><button id="ansichtNeu" type="button" hidden title="Stellt Zeitraum, Verschiebung und Achsenstreckung wieder so ein, wie sie beim letzten Zeitraum-Knopf waren. Dasselbe macht ein Doppelklick ins Diagramm.">Ansicht zurücksetzen</button><button id="hilfeUeb" class="q" type="button" title="Erklärt die kurzen Sätze über den Fenstern, was die Veränderung zeigt und welche Schwellen dahinterstehen.">?</button></div>
+    <div class="veraend"><span id="veraendText"></span><button id="ansichtNeu" type="button" hidden title="Stellt Zeitraum, Verschiebung und Achsenstreckung samt Bildverschiebung wieder so ein, wie sie beim letzten Zeitraum-Knopf waren. Dasselbe macht ein Doppelklick ins Diagramm.">Ansicht zurücksetzen</button><button id="hilfeUeb" class="q" type="button" title="Erklärt die kurzen Sätze über den Fenstern, was die Veränderung zeigt und welche Schwellen dahinterstehen.">?</button></div>
     <canvas id="chart"></canvas>
     <div class="note" id="fuss"></div>
   </div>
@@ -306,7 +306,7 @@
       ['Wann sie geladen werden', 'Nur auf Knopfdruck. Zum Papier geht nur dessen Symbol an Yahoo, bei Tagesschau und Handelsblatt gar nichts über dich oder das Depot (der öffentliche Feed wird einfach abgerufen). Beim Wechsel des Papiers wird nichts nachgeladen. Es wird nichts gespeichert.'],
       ['Handelsblatt', 'Gezeigt werden nur Artikel, die der Feed als frei lesbar kennzeichnet; Artikel hinter der Bezahlschranke werden ausgeblendet. Die Zugangsart steht im Feed ohne Erklärung; die Seite liest den Wert NONE als frei lesbar und blendet alles andere aus.'],
       ['Was sie nicht sind', 'Keine Empfehlung und keine Erklärung für den Kurs. Ob eine Meldung etwas bewegt hat, kann man an der Kerze am Tag der Meldung ansehen, sicher ist das aber nie. Die Meldungen gehören ihren Herausgebern; Yahoo wählt sie aus und liefert sie inoffiziell, sie können unvollständig sein oder ganz fehlen.'],
-      ['Sprache', 'Die Meldungen zum Papier werden auf Deutsch angefragt. Welche Sprache ein Beitrag dann hat, bestimmt Yahoo und der Herausgeber; eine Übersetzung macht das Plugin nicht.'],
+      ['Sprache', 'Yahoo liefert die Meldungen zum Papier meist auf Englisch; das Plugin übersetzt nichts. Mit deutscher Sprache und Region kamen von Yahoo zu einem Papier nur allgemeine Meldungen, deshalb wird mit Englisch gefragt. Deutsche Meldungen gibt es über die Knöpfe Tagesschau und Handelsblatt, aber ohne Bezug zum Papier.'],
       ['Wenn nichts kommt', 'Yahoo hat nicht zu jedem Papier und jedem Börsenplatz Meldungen. Dann hilft es, über den Knopf Handelsplatz einen anderen Platz zu laden oder das Papier mit seinem Heimatplatz zu suchen, zum Beispiel mit dem US-Symbol bei einer US-Firma.'],
       ['Amtliche Meldungen', 'Pflichtmitteilungen wie Ad-hoc-Meldungen oder die 8-K-Meldungen der US-Börsenaufsicht sind hier nicht enthalten; sie stehen bei der Firma, bei der Aufsicht und bei den Meldediensten.']
     ] },
@@ -368,6 +368,7 @@
   var knopfTage = rangeDays;       // Zeitraum des zuletzt gedrückten Knopfs (dorthin führt der Doppelklick zurück)
   var versatz = 0;                 // so viele Kerzen ist der Ausschnitt vom jüngsten Tag nach links verschoben
   var yF = {};                     // Fenster-Id -> Streckung der Achse von Hand (1 = automatisch)
+  var yV = {};                     // Fenster-Id -> Verschiebung des Bildes nach oben oder unten von Hand (Anteil der Fensterhöhe; nach unten ist positiv)
   var zug = null;                  // laufendes Ziehen mit der Maus: { art: 'x' | 'y', ... }
   var MIN_KERZEN = 20;
   var hover = null;
@@ -747,13 +748,15 @@
     return { lo: lo, hi: hi };
   }
 
-  /** Streckung der Achse von Hand: Fenster mit Nullpunkt unten behalten ihn, die anderen werden um die Mitte gestreckt. */
+  /** Achse von Hand: Streckung (Fenster mit Nullpunkt unten behalten ihn, die anderen werden um die Mitte gestreckt) und danach Verschiebung des Bildes. */
   function yskaliere(id, br) {
-    var f = yF[id] || 1, c, h;
-    if (f === 1) return br;
-    if (br.lo === 0) return { lo: 0, hi: br.hi / f };
-    c = (br.lo + br.hi) / 2; h = (br.hi - br.lo) / 2 / f;
-    return { lo: c - h, hi: c + h };
+    var f = yF[id] || 1, v = yV[id] || 0, c, h, d, r = br;
+    if (f !== 1) {
+      if (br.lo === 0) r = { lo: 0, hi: br.hi / f };
+      else { c = (br.lo + br.hi) / 2; h = (br.hi - br.lo) / 2 / f; r = { lo: c - h, hi: c + h }; }
+    }
+    if (v !== 0) { d = v * (r.hi - r.lo); r = { lo: r.lo + d, hi: r.hi + d }; }   // Bild nach unten geschoben: der gezeigte Bereich liegt höher
+    return r;
   }
 
   function yOf(pane, v) { return pane.top + pane.h * (1 - (v - pane.lo) / (pane.hi - pane.lo)); }
@@ -1011,7 +1014,7 @@
   function fussText() {
     var s = sichtbar(), t = data.length + ' Tageskerzen' + (papier && papier.quelle ? ' (' + papier.quelle + (papier.stand ? ', abgerufen ' + datumDe(papier.stand) : '') + ')' : '') + ', gezeigt ' + s.n + '. ';
     t += 'Die Werte oben in jedem Fenster gelten für den Tag unter dem Fadenkreuz (ohne Fadenkreuz: letzter Tag); die Sätze über den Fenstern gelten immer für den letzten Tag. Ein Klick auf eine Legendenzeile blendet sie aus; zurück geht es im Bedienfeld oben. ';
-    t += 'Bedienung: Mausrad über dem Diagramm zoomt die Zeit, Ziehen mit der Maus verschiebt den Ausschnitt, Ziehen an der Preisachse rechts streckt oder staucht die Achse (nach unten strecken, nach oben stauchen), Doppelklick stellt alles zurück. ';
+    t += 'Bedienung: Mausrad über dem Diagramm zoomt die Zeit, Ziehen mit der Maus verschiebt den Ausschnitt (hat man die Achse eines Fensters verstellt, schiebt das Ziehen nach oben oder unten auch dessen Bild), Ziehen an der Preisachse rechts streckt oder staucht die Achse (nach unten strecken, nach oben stauchen), Doppelklick stellt alles zurück. ';
     t += 'Der Start der Linien (zum Beispiel EMA 200) braucht so viele Tage Vorlauf, wie die Länge angibt. Der letzte Tag kann unvollständig sein, solange die Börse geöffnet ist.';
     document.getElementById('fuss').textContent = t;
   }
@@ -1065,11 +1068,12 @@
   function ansichtGeaendert() {
     var k;
     for (k in yF) if (Object.prototype.hasOwnProperty.call(yF, k)) return true;
+    for (k in yV) if (Object.prototype.hasOwnProperty.call(yV, k)) return true;
     return versatz !== 0 || rangeDays !== knopfTage;
   }
   function zeigeAnsichtKnopf() { document.getElementById('ansichtNeu').hidden = !ansichtGeaendert(); }
   function ansichtZurueck() {
-    versatz = 0; rangeDays = knopfTage; yF = {}; hover = null;
+    versatz = 0; rangeDays = knopfTage; yF = {}; yV = {}; hover = null;
     markiereZeitraum(); planeZeichnen(); merke();
   }
   /** Setzt Zahl und Lage der gezeigten Kerzen; ab "alle" ist es wieder die Ansicht "Alles". */
@@ -1088,6 +1092,11 @@
         s = sichtbar(); n = data.length; k = s.n;
         nv = begrenze(zug.v0 + Math.round((ev.clientX - zug.x0) / layout.step), 0, n - k);
         if (nv !== versatz) { versatz = nv; hover = null; planeZeichnen(); }
+        if (zug.senkrecht) {   // Fenster mit Achse von Hand: Ziehen nach oben oder unten schiebt auch das Bild
+          nv = begrenze(zug.vy0 + (ev.clientY - zug.y0) / zug.ph, -3, 3);
+          if (Math.abs(nv) < 0.004) nv = 0;
+          if (nv !== (yV[zug.pane] || 0)) { if (nv === 0) delete yV[zug.pane]; else yV[zug.pane] = nv; planeZeichnen(); }
+        }
       } else {
         f = zug.f0 * Math.exp((ev.clientY - zug.y0) * 0.008);   // nach unten: Achse strecken (vergrößern), nach oben: stauchen (verkleinern)
         f = begrenze(f, 0.25, 10);
@@ -1109,7 +1118,7 @@
     if (t) { schalte(t.a); return; }
     p = paneBei(y);
     if (p && x > PAD_L + layout.plotW) zug = { art: 'y', pane: p.id, y0: ev.clientY, f0: yF[p.id] || 1 };
-    else if (x >= PAD_L && x <= PAD_L + layout.plotW) zug = { art: 'x', x0: ev.clientX, v0: versatz };
+    else if (x >= PAD_L && x <= PAD_L + layout.plotW) zug = { art: 'x', x0: ev.clientX, v0: versatz, y0: ev.clientY, pane: p ? p.id : null, ph: p ? p.h : 1, vy0: p ? (yV[p.id] || 0) : 0, senkrecht: !!(p && (yF[p.id] || yV[p.id])) };
     if (zug) { try { cv.setPointerCapture(ev.pointerId); } catch (e) { /* ältere Browser */ } }
     i = indexAus(ev); if (i !== hover) { hover = i; zeichne(); }
   });
@@ -1119,7 +1128,7 @@
   cv.addEventListener('dblclick', function (ev) {
     if (!layout) return;
     var r = cv.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top, p = paneBei(y);
-    if (p && x > PAD_L + layout.plotW) { delete yF[p.id]; hover = null; planeZeichnen(); }   // Doppelklick auf eine Achse: nur deren Streckung zurück
+    if (p && x > PAD_L + layout.plotW) { delete yF[p.id]; delete yV[p.id]; hover = null; planeZeichnen(); }   // Doppelklick auf eine Achse: nur deren Streckung und Verschiebung zurück
     else ansichtZurueck();
   });
   cv.addEventListener('wheel', function (ev) {
@@ -1257,7 +1266,7 @@
       var k = a.kerzen, i, d = [], anders = !papier || papier.symbol !== (a.symbol || symbol);
       for (i = 0; i < k.t.length; i++) d.push({ t: k.t[i], o: k.o[i], h: k.h[i], l: k.l[i], c: k.c[i], v: k.v[i] });
       data = d;
-      if (anders) { versatz = 0; yF = {}; }
+      if (anders) { versatz = 0; yF = {}; yV = {}; }
       papier = { name: a.name || name || symbol, symbol: a.symbol || symbol, waehrung: a.waehrung || '', boerse: a.boerse || '', quelle: a.quelle || '', stand: a.stand || '' };
       hover = null; rechne();
       if (data.length < 2) setStatus('Zu ' + symbol + ' gibt es keine Kurse.', true);
@@ -1459,7 +1468,7 @@
   window.Analyse = { daten: function () { return data; }, ergebnis: function () { return R; }, einstellungen: function () { return P; },
     setze: function (neu) { P = neu; rechne(); zeigeStand(); neuZeichnen(); }, hover: function (i) { hover = i; zeichne(); },
     ueberblick: function () { return ueberblickZeilen(); }, kopf: function () { return layout.panes.map(function (p) { return { id: p.id, zeilen: p.kopf ? p.kopf.length : 0, top: p.top, h: p.h, lo: p.lo, hi: p.hi }; }); },
-    ansicht: function () { return { k: layout.n, first: layout.first, last: layout.last, n: data.length, versatz: versatz, rangeDays: rangeDays, knopfTage: knopfTage, yF: yF, step: layout.step, plotW: layout.plotW, padL: PAD_L }; }, laden: function (s, n) { ladePapier(s, n); }, treffer: function () { return legTreffer; },
+    ansicht: function () { return { k: layout.n, first: layout.first, last: layout.last, n: data.length, versatz: versatz, rangeDays: rangeDays, knopfTage: knopfTage, yF: yF, yV: yV, step: layout.step, plotW: layout.plotW, padL: PAD_L }; }, laden: function (s, n) { ladePapier(s, n); }, treffer: function () { return legTreffer; },
     setzeDaten: function (d, p) { data = d; papier = p || papier; rechne(); neuZeichnen(); },
     nachrichten: function () { return papier ? newsDaten[papier.symbol] || null : null; }, papier: function () { return papier; } };
 })();
