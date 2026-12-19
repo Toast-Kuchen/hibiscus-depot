@@ -55,6 +55,7 @@ javac -nowarn -encoding ISO-8859-1 --release 11 -cp "$CP:$H2:$PDFBOX" -d "$OUT" 
   "$ROOT/plugin/src/hibiscus/depot/model/CsvBuchung.java" \
   "$ROOT/plugin/src/hibiscus/depot/model/CsvQuelle.java" \
   "$ROOT/plugin/src/hibiscus/depot/model/CsvRechner.java" \
+  "$ROOT/plugin/src/hibiscus/depot/model/KursPlan.java" \
   "$ROOT/plugin/src/hibiscus/depot/io/FlexLeser.java" \
   "$ROOT/plugin/src/hibiscus/depot/io/FlexAbruf.java" \
   "$ROOT/plugin/src/hibiscus/depot/io/CsvErgebnis.java" \
@@ -70,6 +71,7 @@ javac -nowarn -encoding ISO-8859-1 --release 11 -cp "$CP:$H2:$PDFBOX" -d "$OUT" 
   "$ROOT/plugin/src/hibiscus/depot/kurse/Kursquelle.java" \
   "$ROOT/plugin/src/hibiscus/depot/kurse/YahooQuelle.java" \
   "$ROOT/plugin/src/hibiscus/depot/kurse/KursAbruf.java" \
+  "$ROOT/plugin/src/hibiscus/depot/kurse/KursLauf.java" \
   "$ROOT/plugin/src/hibiscus/depot/store/SqlZugriff.java" \
   "$ROOT/plugin/src/hibiscus/depot/store/StandInfo.java" \
   "$ROOT/plugin/src/hibiscus/depot/store/DepotSpeicher.java" \
@@ -93,9 +95,11 @@ javac -nowarn -encoding ISO-8859-1 --release 11 -cp "$CP:$H2:$PDFBOX" -d "$OUT" 
   "$ROOT/test/hibiscus/depot/model/CsvRechnerTest.java" \
   "$ROOT/test/hibiscus/depot/model/KlassenTest.java" \
   "$ROOT/test/hibiscus/depot/model/UmrechnungTest.java" \
+  "$ROOT/test/hibiscus/depot/model/KursPlanTest.java" \
   "$ROOT/test/hibiscus/depot/kurse/YahooQuelleTest.java" \
   "$ROOT/test/hibiscus/depot/kurse/KursAbrufTest.java" \
   "$ROOT/test/hibiscus/depot/store/DepotSpeicherTest.java" \
+  "$ROOT/test/hibiscus/depot/store/KursLaufTest.java" \
   "$ROOT/plugin/src/hibiscus/depot/konto/Buchung.java" \
   "$ROOT/plugin/src/hibiscus/depot/konto/Auszug.java" \
   "$ROOT/plugin/src/hibiscus/depot/konto/Geld.java" \
@@ -130,6 +134,8 @@ java -cp "$OUT:$CP:$H2" hibiscus.depot.io.AbrechnungLeserTest
 java -cp "$OUT:$CP:$H2" hibiscus.depot.io.JsonTest
 java -cp "$OUT:$CP:$H2" hibiscus.depot.kurse.YahooQuelleTest
 java -cp "$OUT:$CP:$H2" hibiscus.depot.kurse.KursAbrufTest
+java -cp "$OUT:$CP:$H2" hibiscus.depot.model.KursPlanTest
+java -cp "$OUT:$CP:$H2" hibiscus.depot.store.KursLaufTest
 java -cp "$OUT:$CP:$H2" hibiscus.depot.model.UebersichtTest
 java -cp "$OUT:$CP:$H2" hibiscus.depot.model.VerlaufTest
 java -cp "$OUT:$CP:$H2" hibiscus.depot.model.PerformanceTest

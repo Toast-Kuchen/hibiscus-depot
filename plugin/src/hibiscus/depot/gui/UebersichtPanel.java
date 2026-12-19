@@ -18,6 +18,10 @@ import org.eclipse.swt.widgets.TabFolder;
 import org.eclipse.swt.widgets.TabItem;
 
 import de.willuhn.jameica.gui.Action;
+import de.willuhn.jameica.gui.GUI;
+import de.willuhn.jameica.gui.input.CheckboxInput;
+import de.willuhn.jameica.gui.input.DateInput;
+import de.willuhn.jameica.gui.parts.Button;
 import de.willuhn.jameica.gui.parts.ButtonArea;
 import de.willuhn.jameica.gui.parts.TablePart;
 import de.willuhn.jameica.gui.util.Container;
@@ -25,10 +29,14 @@ import de.willuhn.jameica.gui.util.SimpleContainer;
 import de.willuhn.jameica.gui.util.TabGroup;
 import de.willuhn.logging.Logger;
 import de.willuhn.util.ApplicationException;
+import hibiscus.depot.kurse.KursLauf;
+import hibiscus.depot.kurse.Kursquelle;
+import hibiscus.depot.kurse.YahooQuelle;
 import hibiscus.depot.model.Auswertung;
 import hibiscus.depot.model.Depot;
 import hibiscus.depot.model.DepotStand;
 import hibiscus.depot.model.Entwicklung;
+import hibiscus.depot.model.KursPlan;
 import hibiscus.depot.model.Position;
 import hibiscus.depot.model.Uebersicht;
 import hibiscus.depot.store.DepotSpeicher;
@@ -54,6 +62,13 @@ public class UebersichtPanel
   private final EntwicklungListe entwicklung;
   private final Map<Integer, Runnable> hooks = new HashMap<Integer, Runnable>();
   private int verteilungIndex = -1;
+  private final Kursquelle kursQuelle = new YahooQuelle();
+  private DateInput kursAb = null;
+  private CheckboxInput kursVerkaufte = null;
+  private StatusInput kursStatus = null;
+  private Button kursHolen = null;
+  private Button kursAbbruch = null;
+  private volatile boolean abbruch = false;
 
   /**
    * @param parent das Element, in das die Seite kommt (Gittermuster mit einer Spalte).
@@ -81,6 +96,14 @@ public class UebersichtPanel
     this.hinweise.setLayoutData(hd);
 
     Container knoepfe = new SimpleContainer(this.comp);
+    this.kursAb = new DateInput();
+    knoepfe.addLabelPair("Kurse holen ab (leer: ab erstem Stand oder Umsatz)", this.kursAb);
+    this.kursVerkaufte = new CheckboxInput(false);
+    knoepfe.addLabelPair("Auch verkaufte Papiere holen (nur bis zum Verkaufstag)", this.kursVerkaufte);
+    HilfeButton.setze(this.kursVerkaufte.getControl(), "Holt auch f\u00fcr Papiere, die nicht mehr im Depot sind, die Kurse bis zum Verkaufstag.");
+    this.kursStatus = new StatusInput("");
+    knoepfe.addLabelPair("Kurse", this.kursStatus);
+
     ButtonArea buttons = new ButtonArea();
     buttons.addButton(new HilfeButton("Aktualisieren",
         "Liest die gespeicherten St\u00e4nde aller Depots neu und zeigt sie. Es wird nichts bei den Banken abgerufen.", new Action()
@@ -90,6 +113,30 @@ public class UebersichtPanel
         aktualisiere();
       }
     }));
+    this.kursHolen = new HilfeButton("Kurse aller Depots holen",
+        "Holt die Tageskurse von Yahoo Finance f\u00fcr alle Papiere aller Depots in einem Zug, so wie \"Kurse holen\" im Reiter Kurse, nur f\u00fcr alle Depots; "
+            + "ein Papier, das in mehreren Depots liegt, kommt einmal dran. Danach werden die CSV-Depots (Trade Republic, Bitpanda) neu bewertet und die Seite neu gelesen. "
+            + "Der Wert der Depots, die per FinTS oder Flex abgerufen werden, \u00e4ndert sich dadurch nicht: er kommt von der Bank. Yahoo ist keine offizielle Schnittstelle "
+            + "und kann ausfallen; gesendet werden nur ISIN und Symbol mit dem Zeitraum.", new Action()
+    {
+      public void handleAction(Object context) throws ApplicationException
+      {
+        kurseHolen();
+      }
+    }, null, false, "view-refresh.png");
+    buttons.addButton(this.kursHolen);
+    this.kursAbbruch = new HilfeButton("Kursabruf abbrechen",
+        "Beendet den Kursabruf nach dem Papier, das gerade dran ist. Schon gespeicherte Kurse bleiben.", new Action()
+    {
+      public void handleAction(Object context) throws ApplicationException
+      {
+        abbruch = true;
+        kursAbbruch.setEnabled(false);
+        setzeKursStatus("Der Abruf wird nach dem aktuellen Papier beendet ...");
+      }
+    });
+    this.kursAbbruch.setEnabled(false);
+    buttons.addButton(this.kursAbbruch);
     knoepfe.addButtonArea(buttons);
 
     this.folder = new TabFolder(this.comp, SWT.NONE);
@@ -192,6 +239,139 @@ public class UebersichtPanel
         vt.neuZeichnen();
       }
     });
+  }
+
+  private void setzeKursStatus(String text)
+  {
+    if (this.comp.isDisposed())
+      return;
+    this.kursStatus.setValue(text);
+  }
+
+  private void ui(final Runnable r)
+  {
+    try
+    {
+      GUI.getDisplay().asyncExec(new Runnable()
+      {
+        public void run()
+        {
+          if (!comp.isDisposed())
+            r.run();
+        }
+      });
+    }
+    catch (Throwable ignore)
+    {
+      // Fenster schon weg.
+    }
+  }
+
+  /**
+   * Holt die Kurse aller Papiere aller Depots (Hintergrund-Thread), bewertet danach die CSV-Depots neu und liest die Seite neu.
+   * Es laeuft immer nur ein Kursabruf, auch gegenueber dem Reiter Kurse eines Depots.
+   */
+  private void kurseHolen() throws ApplicationException
+  {
+    if (this.comp.isDisposed())
+      return;
+    if (!KursLauf.belegen())
+      throw new ApplicationException("Es l\u00e4uft schon ein Kursabruf. Bitte warten, bis er fertig ist.");
+    final KursPlan plan;
+    try
+    {
+      plan = KursLauf.plane(this.speicher, (Date) this.kursAb.getValue(), Boolean.TRUE.equals(this.kursVerkaufte.getValue()), new Date());
+    }
+    catch (Exception e)
+    {
+      KursLauf.freigeben();
+      Logger.error("hibiscus.depot: unable to plan price fetch", e);
+      throw new ApplicationException("Der Abruf konnte nicht geplant werden: " + e.getMessage());
+    }
+    String keine = plan.keineArbeit();
+    if (keine != null)
+    {
+      KursLauf.freigeben();
+      throw new ApplicationException(keine);
+    }
+
+    this.abbruch = false;
+    this.kursHolen.setEnabled(false);
+    this.kursAbbruch.setEnabled(true);
+    setzeKursStatus("Kurse werden geholt: 0 von " + plan.getArbeit().size() + " Papieren ...");
+    final DepotSpeicher sp = this.speicher;
+    final Kursquelle quelle = this.kursQuelle;
+    Thread t = new Thread(new Runnable()
+    {
+      public void run()
+      {
+        KursLauf.Ergebnis erg = null;
+        KursLauf.Bewertung bew = null;
+        String zusatz = "";
+        String fehler = null;
+        try
+        {
+          erg = KursLauf.hole(sp, quelle, plan, new KursLauf.Beobachter()
+          {
+            public void papier(final int nr, final int von, KursPlan.Eintrag eintrag, String ergebnis)
+            {
+              ui(new Runnable()
+              {
+                public void run()
+                {
+                  setzeKursStatus("Kurse werden geholt: " + nr + " von " + von + " Papieren ...");
+                }
+              });
+            }
+
+            public boolean abbrechen()
+            {
+              return abbruch || comp.isDisposed();
+            }
+          });
+          if (erg.ausnahme != null)
+            Logger.error("hibiscus.depot: price fetch failed", erg.ausnahme);
+          if (erg.kurse > 0)
+          {
+            ui(new Runnable()
+            {
+              public void run()
+              {
+                setzeKursStatus("Die CSV-Depots werden neu bewertet ...");
+              }
+            });
+            bew = KursLauf.bewerteNeu(sp, new Date());
+            if (bew.bewertet > 0)
+              zusatz = SpiegelSchreiber.nachAbruf(sp);
+          }
+        }
+        catch (Exception e)
+        {
+          Logger.error("hibiscus.depot: price fetch for all depots failed", e);
+          fehler = e.getMessage();
+        }
+        finally
+        {
+          KursLauf.freigeben();
+        }
+        final String text = fehler != null ? "Der Kursabruf ist fehlgeschlagen: " + fehler : KursLauf.zusammenfassung(plan, erg, bew) + zusatz;
+        final boolean neu = erg != null && erg.kurse > 0;
+        ui(new Runnable()
+        {
+          public void run()
+          {
+            kursHolen.setEnabled(true);
+            kursAbbruch.setEnabled(false);
+            if (neu)
+              aktualisiere();
+            setzeKursStatus(text);
+            comp.layout(true, true);
+          }
+        });
+      }
+    }, "hibiscus.depot.kurse.alle");
+    t.setDaemon(true);
+    t.start();
   }
 
   /** @return das Element der Seite. */

@@ -26,6 +26,7 @@ import de.willuhn.jameica.system.Application;
 import de.willuhn.logging.Logger;
 import de.willuhn.util.ApplicationException;
 import hibiscus.depot.kurse.KursAbruf;
+import hibiscus.depot.kurse.KursLauf;
 import hibiscus.depot.kurse.Kursquelle;
 import hibiscus.depot.kurse.YahooQuelle;
 import hibiscus.depot.model.Anlageklasse;
@@ -480,6 +481,9 @@ public class KurseTab
     if (arbeit.size() == 0)
       throw new ApplicationException(anleihen > 0 ? "Es gibt keine Papiere, deren Kurse von Yahoo geholt werden k\u00f6nnen (Anleihen werden nicht geholt)."
           : "Es gibt keine Papiere im Depot. Zuerst einen Abruf speichern.");
+    // Nur ein Kursabruf zur Zeit, auch gegenueber dem Knopf auf der Uebersichtsseite.
+    if (!KursLauf.belegen())
+      throw new ApplicationException("Es l\u00e4uft schon ein Kursabruf (zum Beispiel von der \u00dcbersichtsseite). Bitte warten, bis er fertig ist.");
     this.laeuft = true;
     this.test.setEnabled(false);
     this.holen.setEnabled(false);
@@ -569,6 +573,7 @@ public class KurseTab
         }
         finally
         {
+          KursLauf.freigeben();
           final int anzahlOk = ok;
           final int anzahlKurse = gespeichert;
           final String stopp = abbruch;
