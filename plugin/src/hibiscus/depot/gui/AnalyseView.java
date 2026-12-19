@@ -18,6 +18,7 @@ import hibiscus.depot.io.Json;
 import hibiscus.depot.kurse.AnalyseDienst;
 import hibiscus.depot.kurse.AnalyseSeite;
 import hibiscus.depot.kurse.OpenFigi;
+import hibiscus.depot.kurse.RssQuelle;
 import hibiscus.depot.kurse.YahooQuelle;
 import hibiscus.depot.store.DepotSpeicher;
 import hibiscus.depot.store.HibiscusSql;
@@ -65,7 +66,7 @@ public class AnalyseView extends AbstractView
         {
           DepotSpeicher speicher = new DepotSpeicher(new HibiscusSql());
           speicher.anlegen();
-          dienst = new AnalyseDienst(speicher, new YahooQuelle(), new OpenFigi());
+          dienst = new AnalyseDienst(speicher, new YahooQuelle(), new OpenFigi(), new RssQuelle());
           datei = AnalysePage.schreibe(dienst.startJson(Einstellungen.analyseZustand()));
         }
         catch (Throwable e)
@@ -206,6 +207,17 @@ public class AnalyseView extends AbstractView
         public void run()
         {
           senden(d.nachrichtenAntwort(id, symbol, new Date()));
+        }
+      });
+    }
+    else if ("allgemein".equals(art))
+    {
+      final String kennung = Json.text(Json.pfad(root, "kennung"));
+      arbeite("depot-analyse-allgemein", new Runnable()
+      {
+        public void run()
+        {
+          senden(d.allgemeineAntwort(id, kennung, new Date()));
         }
       });
     }

@@ -57,6 +57,7 @@ public class AnalyseDienst
   private final DepotSpeicher speicher;
   private final Kursquelle quelle;
   private final WknAufloeser wkn;
+  private final AllgemeineNachrichten allgemein;
   /** Die Links der zuletzt gelieferten Schlagzeilen (aelteste zuerst). */
   private final java.util.LinkedHashSet<String> links = new java.util.LinkedHashSet<String>();
 
@@ -106,9 +107,21 @@ public class AnalyseDienst
    */
   public AnalyseDienst(DepotSpeicher speicher, Kursquelle quelle, WknAufloeser wkn)
   {
+    this(speicher, quelle, wkn, null);
+  }
+
+  /**
+   * @param speicher der Speicher (Papiere, Symbole, Kerzen).
+   * @param quelle die Kursquelle.
+   * @param wkn Dienst, der eine WKN zuordnen kann (oder null).
+   * @param allgemein Quelle allgemeiner Schlagzeilen (zum Beispiel Nachrichten-Feeds); null: keine solche Quelle.
+   */
+  public AnalyseDienst(DepotSpeicher speicher, Kursquelle quelle, WknAufloeser wkn, AllgemeineNachrichten allgemein)
+  {
     this.speicher = speicher;
     this.quelle = quelle;
     this.wkn = wkn;
+    this.allgemein = allgemein;
   }
 
   /**
@@ -386,20 +399,63 @@ public class AnalyseDienst
       List<Nachricht> l = this.quelle.nachrichten(s);
       StringBuilder sb = new StringBuilder("{\"id\":").append(id).append(",\"ok\":true,\"symbol\":").append(quote(s)).append(",\"quelle\":")
           .append(quote(this.quelle.getName())).append(",\"abruf\":").append(jetzt.getTime() / 1000L).append(",\"hinweis\":\"\",\"nachrichten\":[");
-      int n = 0;
       java.util.List<String> geliefert = new ArrayList<String>();
-      for (int i = 0; l != null && i < l.size() && n < MAX_NACHRICHTEN; ++i)
-      {
-        Nachricht x = l.get(i);
-        String titel = Nachricht.text(x.getTitel(), Nachricht.MAX_TITEL);
-        String link = Nachricht.linkPruefen(x.getLink());
-        if (titel == null || link == null)
-          continue;
-        sb.append(n > 0 ? "," : "").append("{\"titel\":").append(quote(titel)).append(",\"quelle\":").append(quote(Nachricht.text(x.getQuelle(), Nachricht.MAX_QUELLE)))
-            .append(",\"t\":").append(Math.max(0L, x.getZeit())).append(",\"link\":").append(quote(link)).append('}');
-        geliefert.add(link);
-        ++n;
-      }
+      schreibeNachrichten(sb, l, geliefert);
+      sb.append("]}");
+      merkeLinks(geliefert);
+      return sb.toString();
+    }
+    catch (IOException e)
+    {
+      return fehler(id, e.getMessage() != null ? e.getMessage() : "Die Nachrichten konnten nicht geholt werden.");
+    }
+  }
+
+  /**
+   * Schreibt die Schlagzeilen (hoechstens {@link #MAX_NACHRICHTEN}) als JSON-Elemente in die Antwort. Titel und Namen werden noch einmal
+   * bereinigt, Links noch einmal geprueft; was dabei durchfaellt, fehlt.
+   * @param sb die Antwort.
+   * @param l die Schlagzeilen der Quelle (kann null sein).
+   * @param geliefert nimmt die Links auf, die wirklich geschrieben wurden.
+   */
+  private static void schreibeNachrichten(StringBuilder sb, List<Nachricht> l, List<String> geliefert)
+  {
+    int n = 0;
+    for (int i = 0; l != null && i < l.size() && n < MAX_NACHRICHTEN; ++i)
+    {
+      Nachricht x = l.get(i);
+      String titel = Nachricht.text(x.getTitel(), Nachricht.MAX_TITEL);
+      String link = Nachricht.linkPruefen(x.getLink());
+      if (titel == null || link == null)
+        continue;
+      sb.append(n > 0 ? "," : "").append("{\"titel\":").append(quote(titel)).append(",\"quelle\":").append(quote(Nachricht.text(x.getQuelle(), Nachricht.MAX_QUELLE)))
+          .append(",\"t\":").append(Math.max(0L, x.getZeit())).append(",\"link\":").append(quote(link)).append('}');
+      geliefert.add(link);
+      ++n;
+    }
+  }
+
+  /**
+   * Antwort auf "allgemeine Schlagzeilen" einer festen Quelle (zum Beispiel Tagesschau). Wie bei den Schlagzeilen zu einem Papier merkt sich der
+   * Dienst die gelieferten Links; nur sie gibt {@link #linkErlaubt} frei.
+   * @param id die Nummer der Anfrage.
+   * @param kennung die Kennung der Quelle (siehe {@link AllgemeineNachrichten}); unbekannte werden abgelehnt.
+   * @param jetzt der Zeitpunkt der Anfrage (kommt als Abrufzeit in der Antwort zurueck).
+   * @return die Antwort als JSON: {"id":..,"ok":true,"kennung":"..","quelle":"..","abruf":Sekunden,"hinweis":"..","nachrichten":[{"titel","quelle","t","link"}]}.
+   */
+  public String allgemeineAntwort(int id, String kennung, Date jetzt)
+  {
+    if (this.allgemein == null || !this.allgemein.kennt(kennung))
+      return fehler(id, "Diese Nachrichtenquelle gibt es nicht.");
+    try
+    {
+      String[] hinweis = new String[] {""};
+      List<Nachricht> l = this.allgemein.holen(kennung, hinweis);
+      StringBuilder sb = new StringBuilder("{\"id\":").append(id).append(",\"ok\":true,\"kennung\":").append(quote(kennung)).append(",\"quelle\":")
+          .append(quote(this.allgemein.getName(kennung))).append(",\"abruf\":").append(jetzt.getTime() / 1000L).append(",\"hinweis\":")
+          .append(quote(hinweis[0] == null ? "" : hinweis[0])).append(",\"nachrichten\":[");
+      List<String> geliefert = new ArrayList<String>();
+      schreibeNachrichten(sb, l, geliefert);
       sb.append("]}");
       merkeLinks(geliefert);
       return sb.toString();

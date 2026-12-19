@@ -48,6 +48,7 @@ import hibiscus.depot.model.Kurs;
 import hibiscus.depot.model.Auswertung;
 import hibiscus.depot.model.Position;
 import hibiscus.depot.model.Punkt;
+import hibiscus.depot.model.Stillhalter;
 import hibiscus.depot.model.Verlauf;
 import hibiscus.depot.model.WaehrungsBetrag;
 import hibiscus.depot.model.Zeitraum;
@@ -210,6 +211,9 @@ public class VerteilungTab implements Part
   /** false: kein Kursverlauf einzelner Papiere (zum Beispiel bei Interactive Brokers, dort sind die Kurse in Dollar). */
   private final boolean mitKursverlauf;
   private final TortePart torte = new TortePart();
+  /** Die verkauften Optionen der zuletzt gesetzten Positionen (Stillhalter-Information). */
+  private List<Stillhalter.Eintrag> stillhalter = new ArrayList<Stillhalter.Eintrag>();
+  private Button stillKnopf;
   private final VerlaufDiagramm gesamtDiagramm = new VerlaufDiagramm(true, Zeitraum.JAHRESBEGINN);
   private final VerlaufDiagramm kursDiagramm = new VerlaufDiagramm(true, Zeitraum.JAHR);
   /** Alle Papiere, nach Klasse und Wert sortiert. */
@@ -386,7 +390,7 @@ public class VerteilungTab implements Part
     });
 
     Composite knoepfe = new Composite(liste, SWT.NONE);
-    GridLayout kl = new GridLayout(this.mitKursverlauf ? 5 : 3, false);
+    GridLayout kl = new GridLayout(this.mitKursverlauf ? 6 : 4, false);
     kl.marginWidth = 0;
     kl.marginHeight = 2;
     knoepfe.setLayout(kl);
@@ -434,6 +438,18 @@ public class VerteilungTab implements Part
         }
       });
     }
+    this.stillKnopf = new Button(knoepfe, SWT.PUSH);
+    HilfeButton.setze(this.stillKnopf, "Zeigt die verkauften Optionen mit Strike und das Geld, das bei Aus\u00fcbung der Puts gebunden w\u00e4re. Nur zur Information; die Torte hier bleibt, wie sie ist.");
+    this.stillKnopf.setText("Stillhalter\u2026");
+    this.stillKnopf.setLayoutData(new GridData());
+    this.stillKnopf.addSelectionListener(new SelectionAdapter()
+    {
+      public void widgetSelected(SelectionEvent e)
+      {
+        StillhalterFenster.zeige(stillhalter);
+      }
+    });
+    stillhalterKnopfStatus();
     Label tipp = new Label(knoepfe, SWT.WRAP);
     tipp.setText(this.mitKursverlauf ? "Doppelklick \u00f6ffnet eine Klasse; H\u00e4kchen bestimmen Torte und beide Kurven." : "Doppelklick \u00f6ffnet eine Klasse.");
     tipp.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
@@ -538,6 +554,8 @@ public class VerteilungTab implements Part
    */
   public void setze(List<Position> positionen)
   {
+    this.stillhalter = Stillhalter.sammeln(positionen);
+    stillhalterKnopfStatus();
     List<Position> sortiert = Klassen.ohneBargeld(positionen);
     // Nach Klasse, darin nach Kurswert absteigend, Positionen ohne Kurswert hinten.
     Klassen.sortiere(sortiert);
@@ -744,6 +762,18 @@ public class VerteilungTab implements Part
     this.fokus = null;
     aufbauen();
     neuZeichnenKurs();
+  }
+
+  /** Der Knopf der Stillhalter-Information erscheint nur, wenn es verkaufte Optionen gibt. */
+  private void stillhalterKnopfStatus()
+  {
+    if (this.stillKnopf == null || this.stillKnopf.isDisposed())
+      return;
+    boolean da = !this.stillhalter.isEmpty();
+    GridData gd = (GridData) this.stillKnopf.getLayoutData();
+    gd.exclude = !da;
+    this.stillKnopf.setVisible(da);
+    this.stillKnopf.getParent().layout(true);
   }
 
   private void knopfStatus()

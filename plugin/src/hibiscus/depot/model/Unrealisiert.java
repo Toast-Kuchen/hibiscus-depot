@@ -86,13 +86,24 @@ public final class Unrealisiert
    */
   public static BigDecimal faktor(Position p)
   {
+    BigDecimal f = faktorAngegeben(p);
+    return f != null ? f : BigDecimal.ONE;
+  }
+
+  /**
+   * @param p die Position.
+   * @return der Kontraktfaktor aus dem Hinweistext des Imports ("Faktor 100"); null, wenn keiner dasteht (dann ist nicht bekannt, ob
+   *         der Bericht ihn nicht nannte oder er 1 ist).
+   */
+  public static BigDecimal faktorAngegeben(Position p)
+  {
     if (p == null || p.getKursArt() == null)
-      return BigDecimal.ONE;
+      return null;
     Matcher m = FAKTOR.matcher(p.getKursArt());
     if (!m.find())
-      return BigDecimal.ONE;
+      return null;
     BigDecimal f = new BigDecimal(m.group(1));
-    return f.signum() > 0 ? f : BigDecimal.ONE;
+    return f.signum() > 0 ? f : null;
   }
 
   /**

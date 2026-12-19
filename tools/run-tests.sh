@@ -31,6 +31,7 @@ javac -nowarn -encoding ISO-8859-1 --release 11 -cp "$CP:$H2:$PDFBOX" -d "$OUT" 
   "$ROOT/plugin/src/hibiscus/depot/model/Umrechnung.java" \
   "$ROOT/plugin/src/hibiscus/depot/model/WaehrungsBetrag.java" \
   "$ROOT/plugin/src/hibiscus/depot/model/Unrealisiert.java" \
+  "$ROOT/plugin/src/hibiscus/depot/model/Stillhalter.java" \
   "$ROOT/plugin/src/hibiscus/depot/model/BestandAnzeige.java" \
   "$ROOT/plugin/src/hibiscus/depot/model/Anlageklasse.java" \
   "$ROOT/plugin/src/hibiscus/depot/model/Klassen.java" \
@@ -76,6 +77,8 @@ javac -nowarn -encoding ISO-8859-1 --release 11 -cp "$CP:$H2:$PDFBOX" -d "$OUT" 
   "$ROOT/plugin/src/hibiscus/depot/kurse/KursLauf.java" \
   "$ROOT/plugin/src/hibiscus/depot/kurse/Kerzen.java" \
   "$ROOT/plugin/src/hibiscus/depot/kurse/Nachricht.java" \
+  "$ROOT/plugin/src/hibiscus/depot/kurse/AllgemeineNachrichten.java" \
+  "$ROOT/plugin/src/hibiscus/depot/kurse/RssQuelle.java" \
   "$ROOT/plugin/src/hibiscus/depot/kurse/WknAufloeser.java" \
   "$ROOT/plugin/src/hibiscus/depot/kurse/OpenFigi.java" \
   "$ROOT/plugin/src/hibiscus/depot/kurse/AnalyseDienst.java" \
@@ -105,6 +108,7 @@ javac -nowarn -encoding ISO-8859-1 --release 11 -cp "$CP:$H2:$PDFBOX" -d "$OUT" 
   "$ROOT/test/hibiscus/depot/model/KlassenTest.java" \
   "$ROOT/test/hibiscus/depot/model/UmrechnungTest.java" \
   "$ROOT/test/hibiscus/depot/model/UnrealisiertTest.java" \
+  "$ROOT/test/hibiscus/depot/model/StillhalterTest.java" \
   "$ROOT/test/hibiscus/depot/model/KursPlanTest.java" \
   "$ROOT/test/hibiscus/depot/kurse/YahooQuelleTest.java" \
   "$ROOT/test/hibiscus/depot/kurse/KursAbrufTest.java" \
@@ -160,6 +164,7 @@ java -cp "$OUT:$CP:$H2" hibiscus.depot.model.CsvRechnerTest
 java -cp "$OUT:$CP:$H2" hibiscus.depot.model.KlassenTest
 java -cp "$OUT:$CP:$H2" hibiscus.depot.model.UmrechnungTest
 java -cp "$OUT:$CP:$H2" hibiscus.depot.model.UnrealisiertTest
+java -cp "$OUT:$CP:$H2" hibiscus.depot.model.StillhalterTest
 java -cp "$OUT:$CP:$H2:$PDFBOX" hibiscus.depot.konto.AuszugTest
 java -cp "$OUT:$CP:$H2:$PDFBOX" hibiscus.depot.konto.KontoTest
 java -cp "$OUT:$CP:$H2:$PDFBOX" hibiscus.depot.konto.ImportTest

@@ -23,6 +23,7 @@ import hibiscus.depot.kurse.Kerzen;
 import hibiscus.depot.kurse.Kursquelle;
 import hibiscus.depot.kurse.Nachricht;
 import hibiscus.depot.kurse.OpenFigi;
+import hibiscus.depot.kurse.RssQuelle;
 import hibiscus.depot.kurse.WknAufloeser;
 import hibiscus.depot.kurse.YahooQuelle;
 import hibiscus.depot.model.Depot;
@@ -685,7 +686,7 @@ public class AnalyseTest
       int frei = av.indexOf("d.linkErlaubt(url)");
       int oeffnen = av.indexOf("Program.launch(url)");
       pruefe("Ansicht: ein Link wird nur nach der Freigabe durch den Dienst im Browser geoeffnet, und nur an einer Stelle", frei > 0 && oeffnen > frei && av.indexOf("Program.launch") == oeffnen && av.indexOf("Program.launch", oeffnen + 1) < 0);
-      pruefe("Ansicht: nutzt fuer die WKN-Suche den OpenFIGI-Dienst", av.contains("new AnalyseDienst(speicher, new YahooQuelle(), new OpenFigi())"));
+      pruefe("Ansicht: nutzt fuer die WKN-Suche den OpenFIGI-Dienst", av.contains("new AnalyseDienst(speicher, new YahooQuelle(), new OpenFigi(), new RssQuelle())"));
     }
 
     // 11) OpenFIGI: Lesen der Antwort (erfundene Antworten)
@@ -741,6 +742,158 @@ public class AnalyseTest
       figiWkn2 = e.getMessage().contains("WKN");
     }
     pruefe("OpenFIGI: eine ungueltige WKN wird vor dem Netz abgewiesen", figiWkn && figiWkn2);
+
+    // 12) Allgemeine Schlagzeilen aus RSS-Feeds (erfundene Feeds, kein Netz)
+    String kopf = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><rss version=\"2.0\" xmlns:media=\"http://search.yahoo.com/mrss/\"><channel><title>Erfundener Feed</title>";
+    String feedA = kopf
+        + "<item><title>Erste Meldung &amp; mehr</title><link>https://news.example/a1</link><pubDate>Fri, 20 Dec 2030 10:00:00 +0100</pubDate></item>"
+        + "<item><title>Zweite Meldung</title><link>https://news.example/a2</link><pubDate>Fri, 20 Dec 2030 12:00:00 +0100</pubDate></item>"
+        + "<item><title>Meldung ohne Zeit</title><link>https://news.example/a3</link></item>"
+        + "<item><title>Zweite Meldung</title><link>https://news.example/a2-anders</link><pubDate>Fri, 20 Dec 2030 12:30:00 +0100</pubDate></item>"
+        + "<item><title>Dritte Meldung</title><link>https://news.example/a2</link><pubDate>Fri, 20 Dec 2030 12:40:00 +0100</pubDate></item>"
+        + "<item><title>Boeser Link</title><link>javascript:alert(1)</link><pubDate>Fri, 20 Dec 2030 13:00:00 +0100</pubDate></item>"
+        + "<item><title>   </title><link>https://news.example/a5</link></item>"
+        + "<item><title>Ohne Link</title></item>"
+        + "<item><title>Kaputtes Datum</title><link>https://news.example/a6</link><pubDate>gestern Abend</pubDate></item>"
+        + "<item><title>Titel mit &lt;b&gt;Tag&lt;/b&gt;</title><link>https://news.example/a7</link><pubDate>Fri, 20 Dec 2030 09:00:00 GMT</pubDate></item>"
+        + "</channel></rss>";
+    String[] hinwA = new String[] {""};
+    List<Nachricht> ra = RssQuelle.parse(feedA.getBytes(StandardCharsets.UTF_8), "Test-Quelle", false, hinwA);
+    StringBuilder titelA = new StringBuilder();
+    for (Nachricht x : ra)
+      titelA.append(x.getTitel()).append('|');
+    pruefe("Feed: Eintraege ohne Titel, ohne Link oder mit gefaehrlichem Link fehlen, doppelte (gleicher Titel, gleicher Link) einmal (" + titelA + ")", ra.size() == 5 && titelA.indexOf("Boeser") < 0 && titelA.indexOf("Ohne Link") < 0
+        && titelA.indexOf("Dritte") < 0 && titelA.indexOf("Zweite Meldung|") == titelA.lastIndexOf("Zweite Meldung|"));
+    pruefe("Feed: juengster zuerst, Eintraege ohne brauchbare Zeit zuletzt", "Zweite Meldung".equals(ra.get(0).getTitel()) && "Erste Meldung & mehr".equals(ra.get(1).getTitel()) && ra.get(0).getZeit() > ra.get(1).getZeit()
+        && ra.get(ra.size() - 1).getZeit() == 0L && ra.get(ra.size() - 2).getZeit() == 0L);
+    pruefe("Feed: Zeit mit Zeitzone richtig in Sekunden (12:00 +0100 = 11:00 UTC)", ra.get(0).getZeit() == LocalDate.of(2030, 12, 20).atStartOfDay().toEpochSecond(ZoneOffset.UTC) + 11 * 3600L);
+    pruefe("Feed: Herausgeber ist der uebergebene Name, Markup im Titel bleibt Text, Hinweis leer", "Test-Quelle".equals(ra.get(0).getQuelle()) && titelA.indexOf("Titel mit <b>Tag</b>") >= 0 && "".equals(hinwA[0]));
+
+    String hb = kopf
+        + "<item><title>Frei eins</title><link>https://hb.example/1</link><pubDate>Fri, 20 Dec 2030 10:00:00 +0100</pubDate><media:category label=\"accessCategory\">NONE</media:category></item>"
+        + "<item><title>Bezahlt eins</title><link>https://hb.example/2</link><pubDate>Fri, 20 Dec 2030 11:00:00 +0100</pubDate><media:category label=\"accessCategory\">H_PLUS</media:category></item>"
+        + "<item><title>Frei zwei</title><link>https://hb.example/3</link><pubDate>Fri, 20 Dec 2030 09:00:00 +0100</pubDate><media:category label=\"anderes\">H_PLUS</media:category><media:category label=\"accessCategory\"> none </media:category></item>"
+        + "<item><title>Ohne Angabe</title><link>https://hb.example/4</link><pubDate>Fri, 20 Dec 2030 08:00:00 +0100</pubDate></item>"
+        + "<item><title>Leerer Wert</title><link>https://hb.example/5</link><media:category label=\"accessCategory\"></media:category></item>"
+        + "</channel></rss>";
+    String[] hinwB = new String[] {""};
+    List<Nachricht> rb = RssQuelle.parse(hb.getBytes(StandardCharsets.UTF_8), "Handelsblatt", true, hinwB);
+    pruefe("Handelsblatt-Feed: nur Eintraege mit Zugangsart NONE (Gross-/Kleinschreibung und Leerzeichen egal), Bezahlte, Fremdwerte und Eintraege ohne Angabe fehlen", rb.size() == 2 && "Frei eins".equals(rb.get(0).getTitel()) && "Frei zwei".equals(rb.get(1).getTitel()));
+    pruefe("Handelsblatt-Feed: Hinweis nennt die Zahl der ausgeblendeten Artikel (3, Mehrzahl)", "3 Artikel hinter der Bezahlschranke wurden ausgeblendet.".equals(hinwB[0]));
+    String hb2 = kopf + "<item><title>Bezahlt</title><link>https://hb.example/9</link><media:category label=\"accessCategory\">H_PLUS</media:category></item></channel></rss>";
+    String[] hinwB2 = new String[] {""};
+    pruefe("Handelsblatt-Feed: ein ausgeblendeter Artikel (Einzahl), Liste leer", RssQuelle.parse(hb2.getBytes(StandardCharsets.UTF_8), "Handelsblatt", true, hinwB2).isEmpty()
+        && "1 Artikel hinter der Bezahlschranke wurde ausgeblendet.".equals(hinwB2[0]));
+    String hb3 = kopf + "<item><title>Alt</title><link>https://hb.example/10</link></item><item><title>Alt zwei</title><link>https://hb.example/11</link></item></channel></rss>";
+    String[] hinwB3 = new String[] {""};
+    pruefe("Handelsblatt-Feed ohne jede Zugangsart (Feed hat das Feld aufgegeben): nichts wird gezeigt und der Hinweis sagt warum", RssQuelle.parse(hb3.getBytes(StandardCharsets.UTF_8), "Handelsblatt", true, hinwB3).isEmpty()
+        && hinwB3[0].contains("keine Zugangsart"));
+    String[] hinwB4 = new String[] {""};
+    pruefe("Feed ohne Filter (Tagesschau): die Zugangsart wird nicht beachtet, nichts wird ausgeblendet", RssQuelle.parse(hb.getBytes(StandardCharsets.UTF_8), "Tagesschau", false, hinwB4).size() == 5 && "".equals(hinwB4[0]));
+
+    String bombe = "<?xml version=\"1.0\"?><!DOCTYPE rss [<!ENTITY a \"aaaaaaaaaa\"><!ENTITY b \"&a;&a;&a;&a;&a;&a;&a;&a;&a;&a;\">]><rss><channel><item><title>&b;</title><link>https://news.example/x</link></item></channel></rss>";
+    String xxe = "<?xml version=\"1.0\"?><!DOCTYPE rss [<!ENTITY e SYSTEM \"file:///etc/hostname\">]><rss><channel><item><title>&e;</title><link>https://news.example/x</link></item></channel></rss>";
+    int abgewiesen = 0;
+    for (String boese : new String[] {bombe, xxe, "<html><body>Bad gateway", "", "{\"json\":true}", "<rss><channel><item><title>offen"})
+    {
+      try
+      {
+        RssQuelle.parse(boese.getBytes(StandardCharsets.UTF_8), "X", false, null);
+      }
+      catch (IOException e)
+      {
+        ++abgewiesen;
+      }
+    }
+    pruefe("Feed: Dokumenttyp-Angaben (Entitaeten, externe Dateien), Nicht-XML und abgebrochene Feeds sind Fehler (" + abgewiesen + " von 6)", abgewiesen == 6);
+    StringBuilder gross = new StringBuilder(kopf);
+    for (int i = 0; i < 150; ++i)
+      gross.append("<item><title>Meldung ").append(i).append("</title><link>https://news.example/g").append(i).append("</link><pubDate>Fri, 20 Dec 2030 10:00:00 +0100</pubDate></item>");
+    gross.append("</channel></rss>");
+    pruefe("Feed: hoechstens 100 Eintraege", RssQuelle.parse(gross.toString().getBytes(StandardCharsets.UTF_8), "X", false, null).size() == 100);
+
+    final List<String> geholt = new ArrayList<String>();
+    final String[] antwortFeed = new String[] {feedA};
+    RssQuelle rq = new RssQuelle(new RssQuelle.Holer()
+    {
+      public byte[] hole(String adresse) throws IOException
+      {
+        geholt.add(adresse);
+        if (antwortFeed[0] == null)
+          throw new IOException("Der Nachrichtendienst antwortet mit Fehler 503.");
+        return antwortFeed[0].getBytes(StandardCharsets.UTF_8);
+      }
+    });
+    pruefe("RSS-Quelle: kennt genau Tagesschau und Handelsblatt, mit Namen", rq.kennt("tagesschau") && rq.kennt("handelsblatt") && !rq.kennt("spiegel") && !rq.kennt("") && !rq.kennt(null) && !rq.kennt("TAGESSCHAU")
+        && "Tagesschau".equals(rq.getName("tagesschau")) && "Handelsblatt".equals(rq.getName("handelsblatt")) && rq.getName("spiegel") == null);
+    rq.holen("tagesschau", new String[] {""});
+    rq.holen("handelsblatt", new String[] {""});
+    pruefe("RSS-Quelle: ruft feste https-Adressen der Dienste ab, nie etwas anderes", geholt.size() == 2 && geholt.get(0).startsWith("https://www.tagesschau.de/") && geholt.get(1).startsWith("https://feeds.cms.handelsblatt.com/"));
+    boolean unbekannt = false;
+    try
+    {
+      rq.holen("http://evil.example/feed", new String[] {""});
+    }
+    catch (IOException e)
+    {
+      unbekannt = geholt.size() == 2;
+    }
+    pruefe("RSS-Quelle: eine fremde Kennung oder Adresse wird abgewiesen, ohne etwas abzurufen", unbekannt);
+
+    int adrOk = 0, adrNein = 0;
+    for (String ok : new String[] {"https://www.tagesschau.de/index~rss2.xml", "https://feeds.cms.handelsblatt.com/wirtschaft", "HTTPS://WWW.TAGESSCHAU.DE/x", "https://www.handelsblatt.com/feed"})
+    {
+      try
+      {
+        RssQuelle.pruefeAdresse(new java.net.URL(ok));
+        ++adrOk;
+      }
+      catch (IOException e)
+      {
+        // wird unten gemeldet
+      }
+    }
+    for (String nein : new String[] {"http://www.tagesschau.de/index~rss2.xml", "https://evil.example/feed", "https://www.tagesschau.de.evil.example/feed", "https://www.tagesschau.de@evil.example/feed",
+        "https://evil.example/www.tagesschau.de", "https://tagesschau.de/feed", "file:///etc/passwd", "ftp://www.tagesschau.de/feed", "https://feeds.cms.handelsblatt.com.evil.example/"})
+    {
+      try
+      {
+        RssQuelle.pruefeAdresse(new java.net.URL(nein));
+      }
+      catch (IOException e)
+      {
+        ++adrNein;
+      }
+    }
+    pruefe("Adressen: nur https zu den eigenen Rechnern der Dienste (" + adrOk + " von 4 erlaubt, " + adrNein + " von 9 abgewiesen, auch Tricks mit Unterdomaene und Benutzerangabe)", adrOk == 4 && adrNein == 9);
+    AnalyseDienst dr = new AnalyseDienst(speicher("analyse11"), new Attrappe(), null, rq);
+    Date jetztR = FZ.parse("2030-12-20 14:00:00");
+    Object ra1 = lies(dr.allgemeineAntwort(31, "tagesschau", jetztR));
+    List<Object> rl = Json.liste(Json.pfad(ra1, "nachrichten"));
+    pruefe("Allgemeine Antwort: ok, Nummer, Kennung, Quelle, Abrufzeit, Hinweis leer, hoechstens zehn Meldungen", Boolean.TRUE.equals(Json.pfad(ra1, "ok")) && Json.zahl(Json.pfad(ra1, "id")).intValue() == 31 && "tagesschau".equals(Json.text(Json.pfad(ra1, "kennung")))
+        && "Tagesschau".equals(Json.text(Json.pfad(ra1, "quelle"))) && Json.zahl(Json.pfad(ra1, "abruf")).longValue() == jetztR.getTime() / 1000L && "".equals(Json.text(Json.pfad(ra1, "hinweis"))) && rl.size() == 5
+        && "Zweite Meldung".equals(Json.text(Json.pfad(rl.get(0), "titel"))) && "https://news.example/a2".equals(Json.text(Json.pfad(rl.get(0), "link"))));
+    pruefe("Allgemeine Antwort: die gelieferten Links sind freigegeben, andere nicht", dr.linkErlaubt("https://news.example/a1") && dr.linkErlaubt("https://news.example/a7") && !dr.linkErlaubt("https://news.example/a2-anders")
+        && !dr.linkErlaubt("javascript:alert(1)") && !dr.linkErlaubt("https://evil.example/"));
+    antwortFeed[0] = hb;
+    Object ra2 = lies(dr.allgemeineAntwort(32, "handelsblatt", jetztR));
+    pruefe("Allgemeine Antwort Handelsblatt: nur freie Artikel, Hinweis auf die ausgeblendeten, deren Links nicht freigegeben", Json.liste(Json.pfad(ra2, "nachrichten")).size() == 2 && Json.text(Json.pfad(ra2, "hinweis")).contains("3 Artikel")
+        && dr.linkErlaubt("https://hb.example/1") && !dr.linkErlaubt("https://hb.example/2") && !dr.linkErlaubt("https://hb.example/4"));
+    Object ra3 = lies(dr.allgemeineAntwort(33, "spiegel", jetztR));
+    Object ra4 = lies(dr.allgemeineAntwort(34, null, jetztR));
+    pruefe("Allgemeine Antwort: unbekannte Quelle ist ein Fehler mit Nummer", Boolean.FALSE.equals(Json.pfad(ra3, "ok")) && Json.zahl(Json.pfad(ra3, "id")).intValue() == 33 && Json.text(Json.pfad(ra3, "fehler")).contains("gibt es nicht") && Boolean.FALSE.equals(Json.pfad(ra4, "ok")));
+    antwortFeed[0] = null;
+    Object ra5 = lies(dr.allgemeineAntwort(35, "tagesschau", jetztR));
+    pruefe("Allgemeine Antwort: Fehler des Dienstes kommt als Fehlertext an", Boolean.FALSE.equals(Json.pfad(ra5, "ok")) && Json.text(Json.pfad(ra5, "fehler")).contains("503"));
+    Object ra6 = lies(new AnalyseDienst(speicher("analyse12"), new Attrappe()).allgemeineAntwort(36, "tagesschau", jetztR));
+    pruefe("Allgemeine Antwort: ohne eingebaute Quelle ist es ein Fehler, kein Absturz", Boolean.FALSE.equals(Json.pfad(ra6, "ok")));
+    File ansicht2 = new File(root, "plugin/src/hibiscus/depot/gui/AnalyseView.java");
+    if (ansicht2.isFile())
+    {
+      String av2 = new String(Files.readAllBytes(ansicht2.toPath()), StandardCharsets.ISO_8859_1);
+      int ia = av2.indexOf("\"allgemein\"");
+      pruefe("Ansicht: die Anfrage 'allgemein' reicht nur die Kennung an den Dienst weiter und nutzt die eingebaute RSS-Quelle", ia > 0 && av2.indexOf("d.allgemeineAntwort(id, kennung") > ia && av2.contains("new RssQuelle()"));
+    }
 
     if (fehler > 0)
     {
