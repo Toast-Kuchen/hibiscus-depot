@@ -306,7 +306,8 @@
       ['Wann sie geladen werden', 'Nur auf Knopfdruck. Zum Papier geht nur dessen Symbol an Yahoo, bei Tagesschau und Handelsblatt gar nichts über dich oder das Depot (der öffentliche Feed wird einfach abgerufen). Beim Wechsel des Papiers wird nichts nachgeladen. Es wird nichts gespeichert.'],
       ['Handelsblatt', 'Gezeigt werden nur Artikel, die der Feed als frei lesbar kennzeichnet; Artikel hinter der Bezahlschranke werden ausgeblendet. Die Zugangsart steht im Feed ohne Erklärung; die Seite liest den Wert NONE als frei lesbar und blendet alles andere aus.'],
       ['Was sie nicht sind', 'Keine Empfehlung und keine Erklärung für den Kurs. Ob eine Meldung etwas bewegt hat, kann man an der Kerze am Tag der Meldung ansehen, sicher ist das aber nie. Die Meldungen gehören ihren Herausgebern; Yahoo wählt sie aus und liefert sie inoffiziell, sie können unvollständig sein oder ganz fehlen.'],
-      ['Wenn nichts kommt', 'Zu Börsenplätzen außerhalb der USA hat Yahoo oft keine Meldungen. Dann hilft es, das Papier mit seinem Heimatplatz zu suchen, zum Beispiel mit dem US-Symbol bei einer US-Firma.'],
+      ['Sprache', 'Die Meldungen zum Papier werden auf Deutsch angefragt. Welche Sprache ein Beitrag dann hat, bestimmt Yahoo und der Herausgeber; eine Übersetzung macht das Plugin nicht.'],
+      ['Wenn nichts kommt', 'Yahoo hat nicht zu jedem Papier und jedem Börsenplatz Meldungen. Dann hilft es, über den Knopf Handelsplatz einen anderen Platz zu laden oder das Papier mit seinem Heimatplatz zu suchen, zum Beispiel mit dem US-Symbol bei einer US-Firma.'],
       ['Amtliche Meldungen', 'Pflichtmitteilungen wie Ad-hoc-Meldungen oder die 8-K-Meldungen der US-Börsenaufsicht sind hier nicht enthalten; sie stehen bei der Firma, bei der Aufsicht und bei den Meldediensten.']
     ] },
     ema: { titel: 'EMA (exponentieller gleitender Durchschnitt)', teile: [
@@ -1330,7 +1331,7 @@
     } else {
     n = newsDaten[papier.symbol];
     if (!n) { fuss.textContent = 'Noch nicht geladen. Der Knopf holt die neuesten Schlagzeilen zu ' + papier.symbol + ' von Yahoo Finance.'; return; }
-    if (!n.liste.length) { fuss.textContent = 'Yahoo hat zu ' + papier.symbol + ' keine Schlagzeilen (Stand ' + zeitText(n.abruf) + '). Bei Börsenplätzen außerhalb der USA liefert Yahoo oft nichts; dann hilft die Suche nach dem Heimatplatz des Papiers.'; return; }
+    if (!n.liste.length) { fuss.textContent = 'Yahoo hat zu ' + papier.symbol + ' keine Schlagzeilen (Stand ' + zeitText(n.abruf) + '). Nicht zu jedem Papier und Börsenplatz gibt es Meldungen; dann hilft ein anderer Handelsplatz oder die Suche nach dem Heimatplatz des Papiers.'; return; }
     }
     ul = document.createElement('ul'); ul.className = 'news';
     for (i = 0; i < n.liste.length; i++) {
