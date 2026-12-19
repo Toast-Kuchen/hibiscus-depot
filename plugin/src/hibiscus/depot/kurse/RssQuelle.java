@@ -32,16 +32,21 @@ import org.xml.sax.SAXException;
 import org.xml.sax.SAXParseException;
 
 /**
- * Allgemeine Schlagzeilen aus oeffentlichen RSS-Feeds: die Tagesschau und die frei lesbaren Wirtschaftsmeldungen des Handelsblatts. Es werden
+ * Allgemeine Schlagzeilen aus oeffentlichen RSS-Feeds: Tagesschau, Handelsblatt, WirtschaftsWoche, FAZ, Spiegel, n-tv und t-online. Es werden
  * nur Titel, Zeit und Link gelesen, kein Text und keine Bilder; nichts wird gespeichert und kein Schluessel gebraucht. Die Adressen sind fest
- * eingebaut; Weiterleitungen werden nur zu den eigenen Rechnern dieser Dienste und nur ueber https befolgt. Beim Handelsblatt zeigt der Feed
- * je Artikel eine Zugangsart (Feld accessCategory); nur Artikel mit dem Wert NONE gelten als frei lesbar, alle anderen (und Artikel ohne
- * Angabe) werden ausgeblendet.
+ * eingebaut; Weiterleitungen werden nur zu den eigenen Rechnern dieser Dienste und nur ueber https befolgt. Beim Handelsblatt und bei der
+ * WirtschaftsWoche zeigt der Feed je Artikel eine Zugangsart (Feld accessCategory); nur Artikel mit dem Wert NONE gelten als frei lesbar, alle
+ * anderen (und Artikel ohne Angabe) werden ausgeblendet. Bei den anderen Quellen ist keine Zugangsart bekannt; dort wird nichts ausgeblendet.
  */
 public class RssQuelle implements AllgemeineNachrichten
 {
   public final static String TAGESSCHAU = "tagesschau";
   public final static String HANDELSBLATT = "handelsblatt";
+  public final static String WIWO = "wiwo";
+  public final static String FAZ = "faz";
+  public final static String SPIEGEL = "spiegel";
+  public final static String NTV = "ntv";
+  public final static String TONLINE = "tonline";
 
   /** Wie ein Feed geholt wird; fuer Tests austauschbar. */
   public interface Holer
@@ -59,8 +64,14 @@ public class RssQuelle implements AllgemeineNachrichten
    */
   private final static String[][] FEEDS = {
       {TAGESSCHAU, "Tagesschau", "https://www.tagesschau.de/wirtschaft/index~rss2.xml", "nein"},
-      {HANDELSBLATT, "Handelsblatt", "https://feeds.cms.handelsblatt.com/wirtschaft https://feeds.cms.handelsblatt.com/finanzen https://feeds.cms.handelsblatt.com/unternehmen", "ja"}};
-  private final static String[] ERLAUBTE_RECHNER = {"www.tagesschau.de", "feeds.cms.handelsblatt.com", "www.handelsblatt.com"};
+      {HANDELSBLATT, "Handelsblatt", "https://feeds.cms.handelsblatt.com/wirtschaft https://feeds.cms.handelsblatt.com/finanzen https://feeds.cms.handelsblatt.com/unternehmen", "ja"},
+      {WIWO, "WirtschaftsWoche", "https://feeds.cms.wiwo.de/rss/schlagzeilen", "ja"},
+      {FAZ, "FAZ", "https://www.faz.net/rss/aktuell/wirtschaft/ https://www.faz.net/rss/aktuell/finanzen/", "nein"},
+      {SPIEGEL, "Spiegel", "https://www.spiegel.de/wirtschaft/index.rss", "nein"},
+      {NTV, "n-tv", "https://www.n-tv.de/wirtschaft/rss", "nein"},
+      {TONLINE, "t-online", "https://www.t-online.de/finanzen/feed.rss", "nein"}};
+  private final static String[] ERLAUBTE_RECHNER = {"www.tagesschau.de", "feeds.cms.handelsblatt.com", "www.handelsblatt.com", "feeds.cms.wiwo.de", "www.wiwo.de",
+      "www.faz.net", "www.spiegel.de", "www.n-tv.de", "www.t-online.de"};
 
   private final Holer holer;
 
@@ -91,6 +102,15 @@ public class RssQuelle implements AllgemeineNachrichten
       if (f[0].equals(kennung))
         return f;
     return null;
+  }
+
+  /** @return die Kennungen aller eingebauten Quellen in fester Reihenfolge (so, wie die Seite sie anbietet). */
+  public static String[] kennungen()
+  {
+    String[] k = new String[FEEDS.length];
+    for (int i = 0; i < FEEDS.length; ++i)
+      k[i] = FEEDS[i][0];
+    return k;
   }
 
   public boolean kennt(String kennung)
@@ -315,7 +335,7 @@ public class RssQuelle implements AllgemeineNachrichten
   }
 
   /**
-   * Prueft, ob diese Adresse abgerufen werden darf: nur https und nur die eigenen Rechner der beiden Dienste.
+   * Prueft, ob diese Adresse abgerufen werden darf: nur https und nur die eigenen Rechner dieser Dienste.
    * @param u die Adresse.
    * @throws IOException wenn nicht.
    */

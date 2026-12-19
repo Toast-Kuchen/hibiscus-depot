@@ -46,7 +46,7 @@ public class AnalyseDienst
   /** Hoechste Zahl Schlagzeilen, die die Seite bekommt. */
   public final static int MAX_NACHRICHTEN = 10;
   /** Hoechste Zahl allgemeiner Schlagzeilen (alle gewaehlten Quellen zusammen), die die Seite bekommt. */
-  public final static int MAX_ALLGEMEIN = 20;
+  public final static int MAX_ALLGEMEIN = 40;
   /** Hoechste Zahl Quellen in einer Anfrage nach allgemeinen Schlagzeilen. */
   public final static int MAX_QUELLEN = 8;
   /** Hoechste Zahl Stichworte im Filter, und laengstes Stichwort. */
@@ -453,7 +453,7 @@ public class AnalyseDienst
   }
 
   /**
-   * Antwort auf "allgemeine Schlagzeilen" einer oder mehrerer fester Quellen (zum Beispiel Tagesschau und Handelsblatt), zusammengelegt, die
+   * Antwort auf "allgemeine Schlagzeilen" einer oder mehrerer fester Quellen (zum Beispiel Tagesschau und FAZ), zusammengelegt, die
    * juengsten zuerst. Wie bei den Schlagzeilen zu einem Papier merkt sich der Dienst die gelieferten Links; nur sie gibt {@link #linkErlaubt}
    * frei. Ist eine Quelle nicht erreichbar, zeigen die anderen ihre Meldungen und der Hinweis nennt den Fehler; nur wenn keine einzige
    * erreichbar ist, kommt ein Fehler.

@@ -478,6 +478,23 @@ public class AnalyseTest
           && echt.contains("function atr(") && echt.contains("\"schnellwahl\""));
       pruefe("Seite: die echte Vorlage fragt Nachrichten und Links ueber die Bruecke und zeigt Titel nur als Text", echt.contains("anfrage('news'") && echt.contains("anfrage('oeffne'") && echt.contains("id=\"newsLaden\"")
           && echt.contains("b.textContent = x.titel;") && !echt.contains("innerHTML = x.titel"));
+      RssQuelle rqS = new RssQuelle();
+      int quellenOk = 0;
+      java.util.regex.Matcher mNews = java.util.regex.Pattern.compile("NEWS_ELEMENTE = \\[([^\\]]*)\\]").matcher(echt);
+      String newsEl = mNews.find() ? mNews.group(1) : "";
+      for (String qk : RssQuelle.kennungen())
+      {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\b" + qk + ": \\{ name: '" + java.util.regex.Pattern.quote(rqS.getName(qk)) + "', box: '(\\w+)' \\}").matcher(echt);
+        if (m.find() && echt.contains("id=\"" + m.group(1) + "\" checked") && newsEl.contains("'" + m.group(1) + "'"))
+          ++quellenOk;
+      }
+      int boxen = 0;
+      for (int pos = echt.indexOf("box: '"); pos >= 0; pos = echt.indexOf("box: '", pos + 1))
+        ++boxen;
+      pruefe("Seite und Dienst kennen dieselben Quellen: jede hat in der Seite Namen, Kaestchen (zu Beginn angehakt) und Eintrag in der Sperrliste (" + quellenOk + " von " + RssQuelle.kennungen().length + ", " + boxen + " Eintraege)",
+          quellenOk == RssQuelle.kennungen().length && boxen == RssQuelle.kennungen().length && quellenOk == 7);
+      pruefe("Seite: der ADX/DMI-Knopf wechselt zwischen 21 und 14 und nennt in der Beschriftung, was der naechste Klick einstellt", echt.contains("P.adx.n = P.adx.n === 21 ? 14 : 21;") && echt.contains("'ADX/DMI auf ' + ziel")
+          && echt.contains("id=\"adx21\"") && echt.contains("ADX/DMI auf 21</button>"));
       pruefe("Seite: die Vorlage ist die Seite ohne Startwert (Prototyp-Zweig bleibt erhalten)", new String(Files.readAllBytes(html.toPath()), StandardCharsets.UTF_8).contains("var START = /*ANALYSE_START*/null;"));
     }
 
@@ -839,8 +856,12 @@ public class AnalyseTest
         return x.getBytes(StandardCharsets.UTF_8);
       }
     });
-    pruefe("RSS-Quelle: kennt genau Tagesschau und Handelsblatt, mit Namen", rq.kennt("tagesschau") && rq.kennt("handelsblatt") && !rq.kennt("spiegel") && !rq.kennt("") && !rq.kennt(null) && !rq.kennt("TAGESSCHAU")
-        && "Tagesschau".equals(rq.getName("tagesschau")) && "Handelsblatt".equals(rq.getName("handelsblatt")) && rq.getName("spiegel") == null);
+    pruefe("RSS-Quelle: kennt Tagesschau und Handelsblatt, mit Namen, aber keine unbekannte", rq.kennt("tagesschau") && rq.kennt("handelsblatt") && !rq.kennt("zeit") && !rq.kennt("") && !rq.kennt(null) && !rq.kennt("TAGESSCHAU")
+        && "Tagesschau".equals(rq.getName("tagesschau")) && "Handelsblatt".equals(rq.getName("handelsblatt")) && rq.getName("zeit") == null);
+    pruefe("RSS-Quelle: kennt genau sieben Quellen in fester Reihenfolge, jede mit ihrem Namen",
+        java.util.Arrays.equals(RssQuelle.kennungen(), new String[] {"tagesschau", "handelsblatt", "wiwo", "faz", "spiegel", "ntv", "tonline"})
+        && "WirtschaftsWoche".equals(rq.getName("wiwo")) && "FAZ".equals(rq.getName("faz")) && "Spiegel".equals(rq.getName("spiegel")) && "n-tv".equals(rq.getName("ntv")) && "t-online".equals(rq.getName("tonline"))
+        && rq.kennt("wiwo") && rq.kennt("faz") && rq.kennt("spiegel") && rq.kennt("ntv") && rq.kennt("tonline") && !rq.kennt("FAZ") && !rq.kennt("n-tv") && !rq.kennt("t-online"));
     rq.holen("tagesschau", new String[] {""});
     rq.holen("handelsblatt", new String[] {""});
     pruefe("RSS-Quelle: ruft feste https-Adressen der Dienste ab, nie etwas anderes (Tagesschau Wirtschaft; Handelsblatt Wirtschaft, Finanzen, Unternehmen)", geholt.size() == 4 && "https://www.tagesschau.de/wirtschaft/index~rss2.xml".equals(geholt.get(0))
@@ -886,8 +907,48 @@ public class AnalyseTest
     pruefe("RSS-Quelle mit mehreren Feeds: zusammengelegt, juengste zuerst, hoechstens 100 und beim Kuerzen fallen die aeltesten weg (alle 30 neuen bleiben, " + finZahl + " gefunden)", r100.size() == 100 && finZahl == 30 && absteigend
         && "Fin 29".equals(r100.get(0).getTitel()));
 
+    final List<String> geholtN = new ArrayList<String>();
+    RssQuelle rqN = new RssQuelle(new RssQuelle.Holer()
+    {
+      public byte[] hole(String adresse) throws IOException
+      {
+        geholtN.add(adresse);
+        return hb.getBytes(StandardCharsets.UTF_8);
+      }
+    });
+    String[] hwN = new String[] {""};
+    List<Nachricht> nw = rqN.holen("wiwo", hwN);
+    List<Nachricht> nf = rqN.holen("faz", new String[] {""});
+    List<Nachricht> ns = rqN.holen("spiegel", new String[] {""});
+    List<Nachricht> nn = rqN.holen("ntv", new String[] {""});
+    List<Nachricht> nt = rqN.holen("tonline", new String[] {""});
+    pruefe("Weitere Quellen: genau diese festen https-Adressen (WirtschaftsWoche; FAZ Wirtschaft und Finanzen; Spiegel Wirtschaft; n-tv Wirtschaft; t-online Finanzen)", geholtN.size() == 6
+        && "https://feeds.cms.wiwo.de/rss/schlagzeilen".equals(geholtN.get(0)) && "https://www.faz.net/rss/aktuell/wirtschaft/".equals(geholtN.get(1)) && "https://www.faz.net/rss/aktuell/finanzen/".equals(geholtN.get(2))
+        && "https://www.spiegel.de/wirtschaft/index.rss".equals(geholtN.get(3)) && "https://www.n-tv.de/wirtschaft/rss".equals(geholtN.get(4)) && "https://www.t-online.de/finanzen/feed.rss".equals(geholtN.get(5)));
+    int erlaubtN = 0;
+    for (String adrN : geholtN)
+    {
+      try
+      {
+        RssQuelle.pruefeAdresse(new java.net.URL(adrN));
+        ++erlaubtN;
+      }
+      catch (IOException e)
+      {
+        // wird unten gemeldet
+      }
+    }
+    pruefe("Weitere Quellen: jede dieser Adressen darf abgerufen werden (" + erlaubtN + " von 6)", erlaubtN == 6);
+    pruefe("WirtschaftsWoche: wie das Handelsblatt nur frei lesbare Artikel (2 von 5), Herausgeber WirtschaftsWoche, Hinweis auf die 3 ausgeblendeten",
+        nw.size() == 2 && "WirtschaftsWoche".equals(nw.get(0).getQuelle()) && "Frei eins".equals(nw.get(0).getTitel()) && "Frei zwei".equals(nw.get(1).getTitel()) && "3 Artikel hinter der Bezahlschranke wurden ausgeblendet.".equals(hwN[0]));
+    pruefe("FAZ, Spiegel, n-tv und t-online: keine Zugangsart bekannt, deshalb wird nichts ausgeblendet (je 5 von 5, zwei FAZ-Feeds mit gleichem Inhalt einmal), jede mit ihrem Herausgeber",
+        nf.size() == 5 && "FAZ".equals(nf.get(0).getQuelle()) && ns.size() == 5 && "Spiegel".equals(ns.get(0).getQuelle()) && nn.size() == 5 && "n-tv".equals(nn.get(0).getQuelle())
+        && nt.size() == 5 && "t-online".equals(nt.get(0).getQuelle()));
+
     int adrOk = 0, adrNein = 0;
-    for (String ok : new String[] {"https://www.tagesschau.de/index~rss2.xml", "https://feeds.cms.handelsblatt.com/wirtschaft", "HTTPS://WWW.TAGESSCHAU.DE/x", "https://www.handelsblatt.com/feed"})
+    for (String ok : new String[] {"https://www.tagesschau.de/index~rss2.xml", "https://feeds.cms.handelsblatt.com/wirtschaft", "HTTPS://WWW.TAGESSCHAU.DE/x", "https://www.handelsblatt.com/feed",
+        "https://www.faz.net/rss/aktuell/wirtschaft/", "https://www.spiegel.de/wirtschaft/index.rss", "https://www.n-tv.de/wirtschaft/rss", "https://www.t-online.de/finanzen/feed.rss",
+        "https://feeds.cms.wiwo.de/rss/schlagzeilen", "https://www.wiwo.de/contentexport/feed/rss/schlagzeilen"})
     {
       try
       {
@@ -900,7 +961,9 @@ public class AnalyseTest
       }
     }
     for (String nein : new String[] {"http://www.tagesschau.de/index~rss2.xml", "https://evil.example/feed", "https://www.tagesschau.de.evil.example/feed", "https://www.tagesschau.de@evil.example/feed",
-        "https://evil.example/www.tagesschau.de", "https://tagesschau.de/feed", "file:///etc/passwd", "ftp://www.tagesschau.de/feed", "https://feeds.cms.handelsblatt.com.evil.example/"})
+        "https://evil.example/www.tagesschau.de", "https://tagesschau.de/feed", "file:///etc/passwd", "ftp://www.tagesschau.de/feed", "https://feeds.cms.handelsblatt.com.evil.example/",
+        "https://faz.net/rss/aktuell/", "https://www.faz.net.evil.example/", "http://www.spiegel.de/wirtschaft/index.rss", "https://www.n-tv.de.evil.example/", "https://evil.example/www.t-online.de",
+        "https://t-online.de/finanzen/feed.rss", "https://www.wiwo.de.evil.example/", "https://spiegel.de/wirtschaft/index.rss"})
     {
       try
       {
@@ -911,7 +974,7 @@ public class AnalyseTest
         ++adrNein;
       }
     }
-    pruefe("Adressen: nur https zu den eigenen Rechnern der Dienste (" + adrOk + " von 4 erlaubt, " + adrNein + " von 9 abgewiesen, auch Tricks mit Unterdomaene und Benutzerangabe)", adrOk == 4 && adrNein == 9);
+    pruefe("Adressen: nur https zu den eigenen Rechnern der Dienste (" + adrOk + " von 10 erlaubt, " + adrNein + " von 17 abgewiesen, auch Tricks mit Unterdomaene und Benutzerangabe)", adrOk == 10 && adrNein == 17);
     AnalyseDienst dr = new AnalyseDienst(speicher("analyse11"), new Attrappe(), null, rq);
     Date jetztR = FZ.parse("2030-12-20 14:00:00");
     Object ra1 = lies(dr.allgemeineAntwort(31, "tagesschau", jetztR));
@@ -926,7 +989,7 @@ public class AnalyseTest
     Object ra2 = lies(dr.allgemeineAntwort(32, "handelsblatt", jetztR));
     pruefe("Allgemeine Antwort Handelsblatt: nur freie Artikel, Hinweis auf die ausgeblendeten, deren Links nicht freigegeben", Json.liste(Json.pfad(ra2, "nachrichten")).size() == 2 && Json.text(Json.pfad(ra2, "hinweis")).contains("3 Artikel")
         && dr.linkErlaubt("https://hb.example/1") && !dr.linkErlaubt("https://hb.example/2") && !dr.linkErlaubt("https://hb.example/4"));
-    Object ra3 = lies(dr.allgemeineAntwort(33, "spiegel", jetztR));
+    Object ra3 = lies(dr.allgemeineAntwort(33, "zeit", jetztR));
     Object ra4 = lies(dr.allgemeineAntwort(34, null, jetztR));
     pruefe("Allgemeine Antwort: unbekannte Quelle ist ein Fehler mit Nummer", Boolean.FALSE.equals(Json.pfad(ra3, "ok")) && Json.zahl(Json.pfad(ra3, "id")).intValue() == 33 && Json.text(Json.pfad(ra3, "fehler")).contains("gibt es nicht") && Boolean.FALSE.equals(Json.pfad(ra4, "ok")));
     antwortFeed[0] = null;
@@ -965,13 +1028,19 @@ public class AnalyseTest
     Object rd = lies(dr.allgemeineAntwort(42, "tagesschau, tagesschau ,tagesschau", jetztR));
     pruefe("Doppelt genannte Quelle zaehlt einmal", Boolean.TRUE.equals(Json.pfad(rd, "ok")) && "tagesschau".equals(Json.text(Json.pfad(rd, "kennung"))) && Json.liste(Json.pfad(rd, "nachrichten")).size() == 5);
     int schlechtQ = 0;
-    for (String kq : new String[] {"tagesschau,spiegel", "", ",", "tagesschau,", "x,y,z", "tagesschau,handelsblatt,tagesschau,spiegel", null})
+    for (String kq : new String[] {"tagesschau,zeit", "", ",", "tagesschau,", "x,y,z", "tagesschau,handelsblatt,tagesschau,zeit", null})
     {
       Object rk = lies(dr.allgemeineAntwort(43, kq, jetztR));
       if (Boolean.FALSE.equals(Json.pfad(rk, "ok")) && Json.text(Json.pfad(rk, "fehler")).contains("gibt es nicht"))
         ++schlechtQ;
     }
     pruefe("Quellenliste: eine unbekannte oder leere Kennung macht die ganze Anfrage zum Fehler (" + schlechtQ + " von 7)", schlechtQ == 7);
+    Object rs = lies(dr.allgemeineAntwort(56, "tagesschau,handelsblatt,wiwo,faz,spiegel,ntv,tonline", jetztR));
+    List<Object> rsl = Json.liste(Json.pfad(rs, "nachrichten"));
+    pruefe("Alle sieben Quellen zusammen: Kennungen und Namen in Anfragereihenfolge, 29 Meldungen (5+2+2+5+5+5+5), juengste zuerst, Hinweise nur bei den beiden mit Zugangsart",
+        Boolean.TRUE.equals(Json.pfad(rs, "ok")) && "tagesschau,handelsblatt,wiwo,faz,spiegel,ntv,tonline".equals(Json.text(Json.pfad(rs, "kennung")))
+        && "Tagesschau, Handelsblatt, WirtschaftsWoche, FAZ, Spiegel, n-tv, t-online".equals(Json.text(Json.pfad(rs, "quelle"))) && rsl.size() == 29 && Json.zahl(Json.pfad(rs, "gesamt")).intValue() == 29 && zeitenAbsteigend(rsl)
+        && "Handelsblatt: 3 Artikel hinter der Bezahlschranke wurden ausgeblendet. WirtschaftsWoche: 3 Artikel hinter der Bezahlschranke wurden ausgeblendet.".equals(Json.text(Json.pfad(rs, "hinweis"))));
 
     Object rf1 = lies(dr.allgemeineAntwort(44, "tagesschau,handelsblatt", "frei", jetztR));
     List<Object> rf1l = Json.liste(Json.pfad(rf1, "nachrichten"));
@@ -999,15 +1068,15 @@ public class AnalyseTest
     Object rf8 = lies(dr.allgemeineAntwort(51, "tagesschau,handelsblatt", "a1,b2,c3,d4,zweite,f6", jetztR));
     pruefe("Stichworte: das fuenfte zaehlt noch", Boolean.TRUE.equals(Json.pfad(rf8, "ok")) && Json.liste(Json.pfad(rf8, "nachrichten")).size() == 1);
 
-    StringBuilder dreissig = new StringBuilder(kopf);
-    for (int i = 0; i < 30; ++i)
-      dreissig.append("<item><title>Wirtschaft ").append(i).append("</title><link>https://news.example/w").append(i).append("</link><pubDate>Fri, 20 Dec 2030 ").append(10 + i / 6).append(':').append(10 + (i % 6) * 5).append(":00 +0100</pubDate></item>");
-    dreissig.append("</channel></rss>");
-    antwortTages[0] = dreissig.toString();
+    StringBuilder sechzig = new StringBuilder(kopf);
+    for (int i = 0; i < 60; ++i)
+      sechzig.append("<item><title>Wirtschaft ").append(i).append("</title><link>https://news.example/w").append(i).append("</link><pubDate>Fri, 20 Dec 2030 ").append(10 + i / 6).append(':').append(10 + (i % 6) * 5).append(":00 +0100</pubDate></item>");
+    sechzig.append("</channel></rss>");
+    antwortTages[0] = sechzig.toString();
     Object rg = lies(dr.allgemeineAntwort(51, "tagesschau", jetztR));
     Object rg2 = lies(dr.allgemeineAntwort(52, "tagesschau", "Wirtschaft 2", jetztR));
-    pruefe("Obergrenze: hoechstens zwanzig Meldungen, die Zahl vor dem Kuerzen steht in gesamt; der Filter wirkt vor dem Kuerzen (11 Treffer)", Json.liste(Json.pfad(rg, "nachrichten")).size() == AnalyseDienst.MAX_ALLGEMEIN && AnalyseDienst.MAX_ALLGEMEIN == 20
-        && Json.zahl(Json.pfad(rg, "gesamt")).intValue() == 30 && Json.liste(Json.pfad(rg2, "nachrichten")).size() == 11);
+    pruefe("Obergrenze: hoechstens vierzig Meldungen, die Zahl vor dem Kuerzen steht in gesamt; der Filter wirkt vor dem Kuerzen (11 Treffer, einer davon unter den aelteren)", Json.liste(Json.pfad(rg, "nachrichten")).size() == AnalyseDienst.MAX_ALLGEMEIN && AnalyseDienst.MAX_ALLGEMEIN == 40
+        && Json.zahl(Json.pfad(rg, "gesamt")).intValue() == 60 && Json.liste(Json.pfad(rg2, "nachrichten")).size() == 11);
     antwortTages[0] = feedA;
 
     kaputt.add("tagesschau");
