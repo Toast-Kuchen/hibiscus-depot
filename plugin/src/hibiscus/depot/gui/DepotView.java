@@ -22,12 +22,14 @@ import org.eclipse.swt.widgets.Label;
 import org.eclipse.swt.widgets.Listener;
 import org.eclipse.swt.widgets.TabFolder;
 import org.eclipse.swt.widgets.TabItem;
+import org.eclipse.swt.widgets.TableItem;
 
 import de.willuhn.datasource.rmi.DBIterator;
 import de.willuhn.jameica.gui.AbstractView;
 import de.willuhn.jameica.gui.Action;
 import de.willuhn.jameica.gui.GUI;
 import de.willuhn.jameica.gui.formatter.Formatter;
+import de.willuhn.jameica.gui.formatter.TableFormatter;
 import de.willuhn.jameica.gui.dialogs.YesNoDialog;
 import de.willuhn.jameica.gui.input.CheckboxInput;
 import de.willuhn.jameica.gui.input.DateInput;
@@ -61,6 +63,7 @@ import hibiscus.depot.io.DepotSyncJob;
 import hibiscus.depot.io.ProbeErgebnis;
 import hibiscus.depot.io.UpdDiagnose;
 import hibiscus.depot.model.Auswertung;
+import hibiscus.depot.model.BestandAnzeige;
 import hibiscus.depot.model.Betrag;
 import hibiscus.depot.model.Depot;
 import hibiscus.depot.model.Entwicklung;
@@ -123,6 +126,9 @@ public class DepotView extends AbstractView
   private CheckboxInput saldoBox = null;
   private volatile String saldoInfo = null;
   private TablePart table = null;
+  /** Spalten der IBKR-Positionstabelle, die kursiv stehen (G/V unrealisiert: Euro, Original, Prozent; Zaehlung ab 0). */
+  private final static int IBKR_SP_GV_ERSTE = 7;
+  private final static int IBKR_SP_GV_LETZTE = 9;
   private TablePart staende = null;
   private DateInput handTag = null;
   private TextInput handSumme = null;
@@ -380,18 +386,33 @@ public class DepotView extends AbstractView
     }
     else if (flexSeite)
     {
-      // Interactive Brokers: Kurse in der Handelswaehrung, Werte in Euro umgerechnet; Einstandskurse kennt der Bericht nicht.
+      // Interactive Brokers: Kurse in der Handelswaehrung, Werte in Euro umgerechnet. Der nicht realisierte Gewinn (G/V) kommt aus dem
+      // Einstandskurs des Berichts (siehe Unrealisiert); die Spalten dafuer stehen kursiv, weil der Gewinn nicht realisiert ist.
       this.table.addColumn("Bezeichnung", "name");
       this.table.addColumn("Klasse", "klasse");
-      this.table.addColumn("Bestand", "stueck", new ZahlFormatter(4));
+      this.table.addColumn("Bestand", "bestandAnzeige", new BestandFormatter());
       this.table.addColumn("Kurs (\u20ac)", "kursInEuro", new ZahlFormatter(4));
       this.table.addColumn("Kurs (Orig.)", "kursOriginal", new WaehrungsBetragFormatter(4));
       this.table.addColumn("Akt. Wert (Euro)", "wert", new ZahlFormatter(2));
       this.table.addColumn("Wert (Orig.)", "wertOriginal", new WaehrungsBetragFormatter(2));
+      this.table.addColumn("G/V unreal. (\u20ac)", "unrealEuro", new GewinnFormatter());
+      this.table.addColumn("G/V unreal. (Orig.)", "unrealOriginal", new WaehrungsBetragFormatter(2, true));
+      this.table.addColumn("G/V unreal. in %", "unrealProzent", new ProzentFormatter());
       this.table.addColumn("Anteil", "anteil", new AnteilFormatter());
       this.table.addColumn("Hinweis", "kursArt");
+      this.table.setFormatter(new TableFormatter()
+      {
+        public void format(TableItem item)
+        {
+          org.eclipse.swt.graphics.Font kursiv = de.willuhn.jameica.gui.util.Font.ITALIC.getSWTFont();
+          for (int spalte = IBKR_SP_GV_ERSTE; spalte <= IBKR_SP_GV_LETZTE; ++spalte)
+            item.setFont(spalte, kursiv);
+        }
+      });
       tabPositionen.addText("Die Werte in Fremdw\u00e4hrung hat IBKR zum Berichtstag in Euro umgerechnet. Der Kurs in Euro ist der Kurs in der Handelsw\u00e4hrung mal dem Wechselkurs vom Berichtstag (bei Optionen je Aktie, nicht je Kontrakt). "
-          + "Verkaufte Optionen (Short-Positionen) haben einen negativen Wert.", true);
+          + "Verkaufte Optionen (Short-Positionen) haben einen negativen Wert: das ist der Preis, den der R\u00fcckkauf jetzt kostet. Bei Optionen steht im Bestand die Zahl der Kontrakte, in Klammern die St\u00fcckzahl. "
+          + "G/V unreal. (kursiv, weil nicht realisiert) ist der Wert minus der Einstand aus dem Bericht; bei einer verkauften Option die erhaltene Pr\u00e4mie minus dem aktuellen R\u00fcckkaufpreis, in Prozent der Pr\u00e4mie. "
+          + "Die Zahlen sind eine Anzeige, keine Empfehlung; Geb\u00fchren stecken im Einstand, deshalb kann es kleine Abweichungen zur Bank geben. Die Euro-Spalte ist zum Wechselkurs des Berichtstags umgerechnet. Fehlt der Einstandskurs im Bericht, bleiben die G/V-Spalten leer.", true);
     }
     else
     {
@@ -1710,14 +1731,21 @@ public class DepotView extends AbstractView
     }
   }
 
-  /** Zeigt einen Betrag mit seiner Waehrung, z.B. "104,50 USD". Leer bleibt leer. */
+  /** Zeigt einen Betrag mit seiner Waehrung, z.B. "104,50 USD"; mit Vorzeichen bei Gewinnen ("+57,50 USD"). Leer bleibt leer. */
   static class WaehrungsBetragFormatter implements Formatter
   {
     private final int digits;
+    private final boolean mitVorzeichen;
 
     WaehrungsBetragFormatter(int digits)
     {
+      this(digits, false);
+    }
+
+    WaehrungsBetragFormatter(int digits, boolean mitVorzeichen)
+    {
       this.digits = digits;
+      this.mitVorzeichen = mitVorzeichen;
     }
 
     public String format(Object o)
@@ -1725,7 +1753,35 @@ public class DepotView extends AbstractView
       if (!(o instanceof WaehrungsBetrag))
         return "";
       WaehrungsBetrag b = (WaehrungsBetrag) o;
-      return ZahlFormatter.zahl(b.getZahl(), this.digits) + " " + b.getWaehrung();
+      return (this.mitVorzeichen && b.getZahl().signum() > 0 ? "+" : "") + ZahlFormatter.zahl(b.getZahl(), this.digits) + " " + b.getWaehrung();
+    }
+  }
+
+  /** Zeigt einen Gewinn oder Verlust in Euro mit Vorzeichen bei Gewinnen, z.B. "+53,90". Leer bleibt leer. */
+  static class GewinnFormatter implements Formatter
+  {
+    public String format(Object o)
+    {
+      if (!(o instanceof BigDecimal))
+        return "";
+      return vorzeichen((BigDecimal) o);
+    }
+  }
+
+  /**
+   * Zeigt den Bestand; bei Optionen mit Kontraktfaktor die Kontrakte und in Klammern die Stueckzahl, z.B. "-1 (= -100 Stueck)".
+   * Ohne Faktor wie die uebrigen Bestaende. Leer bleibt leer.
+   */
+  static class BestandFormatter implements Formatter
+  {
+    public String format(Object o)
+    {
+      if (!(o instanceof BestandAnzeige))
+        return "";
+      BestandAnzeige b = (BestandAnzeige) o;
+      if (!b.hatFaktor())
+        return ZahlFormatter.zahl(b.getStueck(), 4);
+      return ZahlFormatter.zahl(b.getStueck(), 4) + " (= " + ZahlFormatter.zahl(b.getGesamt(), 4) + " St\u00fcck)";
     }
   }
 

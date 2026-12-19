@@ -233,6 +233,42 @@ public class Position
     return u != null && u.istFremd() && u.getWert() != null ? new WaehrungsBetrag(u.getWert(), u.getWaehrung()) : null;
   }
 
+  /**
+   * @return der nicht realisierte Gewinn dieser Position (siehe {@link Unrealisiert}); null, wenn er sich nicht sicher rechnen laesst
+   *         (zum Beispiel ohne Einstandskurs im Bericht).
+   */
+  public Unrealisiert getUnrealisiert()
+  {
+    return Unrealisiert.von(this);
+  }
+
+  /** @return der nicht realisierte Gewinn in Euro (Wechselkurs des Berichtstags) oder null. */
+  public BigDecimal getUnrealEuro()
+  {
+    Unrealisiert u = getUnrealisiert();
+    return u != null ? u.getGewinnEuro() : null;
+  }
+
+  /** @return der nicht realisierte Gewinn in der Handelswaehrung, aber nur bei Fremdwaehrung (sonst null, er steht dann in Euro). */
+  public WaehrungsBetrag getUnrealOriginal()
+  {
+    Unrealisiert u = getUnrealisiert();
+    return u != null && !Umrechnung.EURO.equals(u.getWaehrung()) ? new WaehrungsBetrag(u.getGewinn(), u.getWaehrung()) : null;
+  }
+
+  /** @return der nicht realisierte Gewinn in Prozent des Einstands (bei verkauften Optionen der Praemie) oder null. */
+  public BigDecimal getUnrealProzent()
+  {
+    Unrealisiert u = getUnrealisiert();
+    return u != null ? u.getProzent() : null;
+  }
+
+  /** @return der Bestand mit dem Kontraktfaktor (bei Optionen "-1 = -100 Stueck"); null ohne Bestand. */
+  public BestandAnzeige getBestandAnzeige()
+  {
+    return this.stueck != null ? new BestandAnzeige(this.stueck, Unrealisiert.faktor(this)) : null;
+  }
+
   public String getWertWaehrung()
   {
     return this.wertWaehrung;

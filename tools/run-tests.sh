@@ -30,6 +30,8 @@ javac -nowarn -encoding ISO-8859-1 --release 11 -cp "$CP:$H2:$PDFBOX" -d "$OUT" 
   "$ROOT/plugin/src/hibiscus/depot/model/Position.java" \
   "$ROOT/plugin/src/hibiscus/depot/model/Umrechnung.java" \
   "$ROOT/plugin/src/hibiscus/depot/model/WaehrungsBetrag.java" \
+  "$ROOT/plugin/src/hibiscus/depot/model/Unrealisiert.java" \
+  "$ROOT/plugin/src/hibiscus/depot/model/BestandAnzeige.java" \
   "$ROOT/plugin/src/hibiscus/depot/model/Anlageklasse.java" \
   "$ROOT/plugin/src/hibiscus/depot/model/Klassen.java" \
   "$ROOT/plugin/src/hibiscus/depot/model/Aufteilung.java" \
@@ -95,6 +97,7 @@ javac -nowarn -encoding ISO-8859-1 --release 11 -cp "$CP:$H2:$PDFBOX" -d "$OUT" 
   "$ROOT/test/hibiscus/depot/model/CsvRechnerTest.java" \
   "$ROOT/test/hibiscus/depot/model/KlassenTest.java" \
   "$ROOT/test/hibiscus/depot/model/UmrechnungTest.java" \
+  "$ROOT/test/hibiscus/depot/model/UnrealisiertTest.java" \
   "$ROOT/test/hibiscus/depot/model/KursPlanTest.java" \
   "$ROOT/test/hibiscus/depot/kurse/YahooQuelleTest.java" \
   "$ROOT/test/hibiscus/depot/kurse/KursAbrufTest.java" \
@@ -147,6 +150,7 @@ java -cp "$OUT:$CP:$H2" hibiscus.depot.io.BitpandaLeserTest
 java -cp "$OUT:$CP:$H2" hibiscus.depot.model.CsvRechnerTest
 java -cp "$OUT:$CP:$H2" hibiscus.depot.model.KlassenTest
 java -cp "$OUT:$CP:$H2" hibiscus.depot.model.UmrechnungTest
+java -cp "$OUT:$CP:$H2" hibiscus.depot.model.UnrealisiertTest
 java -cp "$OUT:$CP:$H2:$PDFBOX" hibiscus.depot.konto.AuszugTest
 java -cp "$OUT:$CP:$H2:$PDFBOX" hibiscus.depot.konto.KontoTest
 java -cp "$OUT:$CP:$H2:$PDFBOX" hibiscus.depot.konto.ImportTest

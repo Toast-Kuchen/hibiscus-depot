@@ -32,13 +32,21 @@ public final class Umrechnung
   private final BigDecimal kurs;
   private final BigDecimal kursEuro;
   private final BigDecimal wert;
+  private final BigDecimal fx;
 
-  private Umrechnung(String waehrung, BigDecimal kurs, BigDecimal kursEuro, BigDecimal wert)
+  private Umrechnung(String waehrung, BigDecimal kurs, BigDecimal kursEuro, BigDecimal wert, BigDecimal fx)
   {
     this.waehrung = waehrung;
     this.kurs = kurs;
     this.kursEuro = kursEuro;
     this.wert = wert;
+    this.fx = fx;
+  }
+
+  /** @return der Wechselkurs des Berichtstags (1 Einheit der Handelswaehrung in Euro); 1 bei Euro-Papieren; null, wenn er nicht bekannt ist. */
+  public BigDecimal getWechselkurs()
+  {
+    return this.fx;
   }
 
   /** @return die Handelswaehrung des Kurses, zum Beispiel "USD" (bei Euro-Papieren "EUR"). */
@@ -84,7 +92,7 @@ public final class Umrechnung
     if (!WAEHRUNG.matcher(einheit).matches())
       return null;
     if (EURO.equals(einheit))
-      return new Umrechnung(EURO, p.getKurs(), p.getKurs(), EURO.equals(p.getWertWaehrung()) ? p.getWert() : null);
+      return new Umrechnung(EURO, p.getKurs(), p.getKurs(), EURO.equals(p.getWertWaehrung()) ? p.getWert() : null, BigDecimal.ONE);
 
     // Fremdwaehrung: Wert und Wechselkurs stehen im Hinweistext.
     if (p.getKursArt() != null)
@@ -96,10 +104,10 @@ public final class Umrechnung
         BigDecimal wertFremd = new BigDecimal(m.group(1));
         BigDecimal fx = new BigDecimal(m.group(4));
         if (fx.signum() > 0 && passt(wertFremd.multiply(fx), p.getWert()))
-          return new Umrechnung(einheit, p.getKurs(), p.getKurs().multiply(fx).setScale(6, RoundingMode.HALF_UP), wertFremd);
+          return new Umrechnung(einheit, p.getKurs(), p.getKurs().multiply(fx).setScale(6, RoundingMode.HALF_UP), wertFremd, fx);
       }
     }
-    return new Umrechnung(einheit, p.getKurs(), null, null);
+    return new Umrechnung(einheit, p.getKurs(), null, null, null);
   }
 
   /** Wert mal Wechselkurs muss den Wert in Euro treffen (der Wert in der Waehrung ist auf Cent gerundet). */
@@ -150,7 +158,7 @@ public final class Umrechnung
       else
         summe = summe.add(u.wert);
     }
-    return new Umrechnung(neueste.waehrung, neueste.kurs, neueste.kursEuro, wertDa ? summe : null);
+    return new Umrechnung(neueste.waehrung, neueste.kurs, neueste.kursEuro, wertDa ? summe : null, neueste.fx);
   }
 
   /**
