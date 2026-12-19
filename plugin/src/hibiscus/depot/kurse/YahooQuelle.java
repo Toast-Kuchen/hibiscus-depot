@@ -90,6 +90,109 @@ public class YahooQuelle implements Kursquelle
   }
 
   /**
+   * @see hibiscus.depot.kurse.Kursquelle#sucheText(java.lang.String)
+   */
+  public List<Treffer> sucheText(String text) throws IOException
+  {
+    if (text == null || text.trim().length() == 0 || text.trim().length() > 60)
+      throw new IOException("Kein g\u00fcltiger Suchtext.");
+    return parseSuche(hole(SUCHE + URLEncoder.encode(text.trim(), "UTF-8")));
+  }
+
+  /**
+   * @see hibiscus.depot.kurse.Kursquelle#kerzen(java.lang.String, java.util.Date, java.util.Date)
+   */
+  public Kerzen kerzen(String symbol, Date von, Date bis) throws IOException
+  {
+    if (symbol == null || !SYMBOL.matcher(symbol.trim()).matches())
+      throw new IOException("Kein g\u00fcltiges Symbol: " + symbol);
+    long p1 = von.getTime() / 1000L - 86400L;
+    long p2 = bis.getTime() / 1000L + 2L * 86400L;
+    String url = CHART + URLEncoder.encode(symbol.trim(), "UTF-8") + "?interval=1d&period1=" + p1 + "&period2=" + p2;
+    Kerzen k = parseKerzen(hole(url));
+    if (k.getSymbol() == null)
+      k.setSymbol(symbol.trim());
+    return k;
+  }
+
+  /**
+   * Liest die Antwort des Kursverlaufs als Tageskerzen. Tage ohne Schlusskurs, Hoch oder Tief werden ausgelassen; fehlt nur die
+   * Eroeffnung, gilt der Schlusskurs; fehlt das Volumen, ist es 0. Kommt ein Tag doppelt vor, gilt der letzte Eintrag.
+   * @param json die Antwort.
+   * @return die Kerzen, aufsteigend nach Tag.
+   * @throws IOException wenn die Antwort nicht lesbar ist oder Yahoo einen Fehler meldet.
+   */
+  public static Kerzen parseKerzen(String json) throws IOException
+  {
+    Object root;
+    try
+    {
+      root = Json.parse(json);
+    }
+    catch (IllegalArgumentException e)
+    {
+      throw new IOException("Antwort nicht lesbar: " + e.getMessage());
+    }
+    Object fehler = Json.pfad(root, "chart", "error");
+    if (fehler != null)
+    {
+      String d = Json.text(Json.pfad(fehler, "description"));
+      throw new IOException("Yahoo meldet: " + (d != null ? d : "Fehler"));
+    }
+    Object res = Json.pfad(root, "chart", "result", Integer.valueOf(0));
+    if (res == null)
+      throw new IOException("Yahoo hat keine Daten geliefert.");
+
+    Kerzen k = new Kerzen();
+    k.setSymbol(Json.text(Json.pfad(res, "meta", "symbol")));
+    k.setWaehrung(Json.text(Json.pfad(res, "meta", "currency")));
+    String name = Json.text(Json.pfad(res, "meta", "longName"));
+    if (name == null)
+      name = Json.text(Json.pfad(res, "meta", "shortName"));
+    k.setName(name);
+    String boerse = Json.text(Json.pfad(res, "meta", "fullExchangeName"));
+    if (boerse == null)
+      boerse = Json.text(Json.pfad(res, "meta", "exchangeName"));
+    k.setBoerse(boerse);
+    BigDecimal offset = Json.zahl(Json.pfad(res, "meta", "gmtoffset"));
+    long gmt = offset != null ? offset.longValue() : 0L;
+
+    List<Object> ts = Json.liste(Json.pfad(res, "timestamp"));
+    Object q = Json.pfad(res, "indicators", "quote", Integer.valueOf(0));
+    List<Object> op = Json.liste(Json.pfad(q, "open"));
+    List<Object> hi = Json.liste(Json.pfad(q, "high"));
+    List<Object> lo = Json.liste(Json.pfad(q, "low"));
+    List<Object> cl = Json.liste(Json.pfad(q, "close"));
+    List<Object> vo = Json.liste(Json.pfad(q, "volume"));
+    if (ts == null || hi == null || lo == null || cl == null)
+      return k;
+
+    Map<Long, Kerzen.Kerze> tage = new LinkedHashMap<Long, Kerzen.Kerze>();
+    int n = Math.min(Math.min(ts.size(), cl.size()), Math.min(hi.size(), lo.size()));
+    for (int i = 0; i < n; ++i)
+    {
+      BigDecimal t = Json.zahl(ts.get(i));
+      BigDecimal c = Json.zahl(cl.get(i));
+      BigDecimal h = Json.zahl(hi.get(i));
+      BigDecimal l = Json.zahl(lo.get(i));
+      if (t == null || c == null || h == null || l == null || c.signum() <= 0 || h.signum() <= 0 || l.signum() <= 0)
+        continue;
+      BigDecimal o = (op != null && i < op.size()) ? Json.zahl(op.get(i)) : null;
+      if (o == null || o.signum() <= 0)
+        o = c;
+      BigDecimal v = (vo != null && i < vo.size()) ? Json.zahl(vo.get(i)) : null;
+      long epochTag = Math.floorDiv(t.longValue() + gmt, 86400L);
+      String tag = LocalDate.ofEpochDay(epochTag).toString();
+      tage.put(Long.valueOf(epochTag), new Kerzen.Kerze(tag, o, h, l, c, v == null || v.signum() < 0 ? 0L : v.longValue()));
+    }
+    List<Long> sortiert = new ArrayList<Long>(tage.keySet());
+    Collections.sort(sortiert);
+    for (Long tag : sortiert)
+      k.getKerzen().add(tage.get(tag));
+    return k;
+  }
+
+  /**
    * Liest die Antwort der Suche. Deutsche Boersen (Xetra .DE, Frankfurt .F, andere deutsche Plaetze) kommen zuerst.
    * @param json die Antwort.
    * @return die Treffer, der wahrscheinlichste zuerst.

@@ -1,0 +1,409 @@
+package hibiscus.depot.kurse;
+
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.Date;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.regex.Pattern;
+
+import hibiscus.depot.io.Json;
+import hibiscus.depot.model.Depot;
+import hibiscus.depot.model.Kennung;
+import hibiscus.depot.model.Papier;
+import hibiscus.depot.store.DepotSpeicher;
+
+/**
+ * Die Arbeit hinter der Analyse-Seite, ohne Oberflaeche: welche Papiere zur Schnellwahl stehen, Kerzen holen und zwischenspeichern,
+ * ein Papier suchen (Symbol, WKN, ISIN oder Name). Jede Antwort ist ein fertiger JSON-Text, den die Seite versteht.
+ *
+ * Kerzen: Beim ersten Mal holt die Quelle vier Jahre, danach nur noch die letzten Tage (mit zehn Tagen Ueberlappung, damit auch ein
+ * zuvor unvollstaendiger letzter Tag erneuert wird). Ein gespeicherter Stand, der juenger als eine Viertelstunde ist, wird ohne
+ * Netzzugriff gezeigt. Ist die Quelle nicht erreichbar, zeigt die Seite den gespeicherten Stand mit einem Hinweis; gibt es keinen,
+ * meldet sie den Fehler.
+ *
+ * Die Quelle sieht nur Symbole, Suchtexte und Zeitraeume, nie Bestaende oder Betraege.
+ */
+public class AnalyseDienst
+{
+  /** Hoechste Zahl Kerzen, die die Seite bekommt (etwa fuenf Jahre). */
+  public final static int MAX_KERZEN = 1300;
+  /** So viele Jahre holt die Quelle beim ersten Mal. */
+  public final static int JAHRE_START = 4;
+  /** So viele Tage vor dem juengsten gespeicherten Tag beginnt ein Nachholen. */
+  public final static int UEBERLAPP_TAGE = 10;
+  /** So lange (in Minuten) gilt ein gespeicherter Stand als frisch genug. */
+  public final static int FRISCH_MINUTEN = 15;
+  /** Hoechste Zahl Suchtreffer, die die Seite bekommt. */
+  public final static int MAX_TREFFER = 20;
+
+  private final static Pattern SYMBOL = Pattern.compile("[A-Za-z0-9.^=\\-]{1,24}");
+  /** Ein Abruf zur Zeit: sonst koennten zwei Anfragen nach demselben Symbol gleichzeitig dieselben Zeilen schreiben. */
+  private final static Object SPERRE = new Object();
+
+  private final DepotSpeicher speicher;
+  private final Kursquelle quelle;
+
+  /** Ein Papier der Schnellwahl. */
+  public static class Schnell
+  {
+    private final String name;
+    private final String isin;
+    private final String symbol;
+
+    public Schnell(String name, String isin, String symbol)
+    {
+      this.name = name;
+      this.isin = isin;
+      this.symbol = symbol;
+    }
+
+    public String getName()
+    {
+      return this.name;
+    }
+
+    public String getIsin()
+    {
+      return this.isin;
+    }
+
+    public String getSymbol()
+    {
+      return this.symbol;
+    }
+  }
+
+  /**
+   * @param speicher der Speicher (Papiere, Symbole, Kerzen).
+   * @param quelle die Kursquelle.
+   */
+  public AnalyseDienst(DepotSpeicher speicher, Kursquelle quelle)
+  {
+    this.speicher = speicher;
+    this.quelle = quelle;
+  }
+
+  /**
+   * @return die Papiere, die in einem sichtbaren Depot liegen (keine Anleihen, keine verkauften) und zu denen ein Symbol der Quelle
+   *         gespeichert ist, sortiert nach Name; ein Papier in mehreren Depots erscheint einmal.
+   * @throws Exception
+   */
+  public List<Schnell> schnellwahl() throws Exception
+  {
+    Map<String, String> symbole = this.speicher.symbole(this.quelle.getName());
+    Map<String, Schnell> map = new LinkedHashMap<String, Schnell>();
+    for (Depot d : this.speicher.depots())
+    {
+      for (Papier p : this.speicher.papiere(d.getId()))
+      {
+        String s = symbole.get(p.getIsin());
+        if (s == null || s.trim().length() == 0 || !p.isImDepot() || p.isAnleihe() || map.containsKey(p.getIsin()))
+          continue;
+        map.put(p.getIsin(), new Schnell(p.getName() != null ? p.getName() : p.getIsin(), p.getIsin(), s.trim()));
+      }
+    }
+    List<Schnell> l = new ArrayList<Schnell>(map.values());
+    Collections.sort(l, new Comparator<Schnell>()
+    {
+      public int compare(Schnell a, Schnell b)
+      {
+        return a.getName().compareToIgnoreCase(b.getName());
+      }
+    });
+    return l;
+  }
+
+  /**
+   * @param zustand der gemerkte Zustand der Seite (JSON-Objekt) oder null; Ungueltiges wird verworfen.
+   * @return der Startwert der Seite als JSON: {"schnellwahl":[...],"zustand":{...}|null}.
+   * @throws Exception
+   */
+  public String startJson(String zustand) throws Exception
+  {
+    StringBuilder sb = new StringBuilder("{\"schnellwahl\":[");
+    boolean erster = true;
+    for (Schnell s : schnellwahl())
+    {
+      sb.append(erster ? "" : ",").append("{\"name\":").append(quote(s.getName())).append(",\"isin\":").append(quote(s.getIsin()))
+          .append(",\"symbol\":").append(quote(s.getSymbol())).append('}');
+      erster = false;
+    }
+    sb.append("],\"zustand\":").append(gueltigesObjekt(zustand) ? zustand.trim() : "null").append('}');
+    return sb.toString();
+  }
+
+  private static boolean gueltigesObjekt(String json)
+  {
+    if (json == null || json.length() > 200000 || !json.trim().startsWith("{"))
+      return false;
+    try
+    {
+      return Json.parse(json) instanceof Map;
+    }
+    catch (RuntimeException e)
+    {
+      return false;
+    }
+  }
+
+  /**
+   * Antwort auf "Kerzen zu einem Symbol".
+   * @param id die Nummer der Anfrage (kommt in der Antwort zurueck).
+   * @param symbol das Symbol.
+   * @param name der Name, den die Seite zeigen soll (leer: der Name laut Quelle).
+   * @param jetzt der Zeitpunkt der Anfrage.
+   * @param erzwingen true: auch bei frischem Stand neu holen.
+   * @return die Antwort als JSON.
+   */
+  public String kerzenAntwort(int id, String symbol, String name, Date jetzt, boolean erzwingen)
+  {
+    String s = symbol == null ? "" : symbol.trim().toUpperCase(Locale.ROOT);
+    if (!SYMBOL.matcher(s).matches())
+      return fehler(id, "Das ist kein g\u00fcltiges Symbol.");
+    try
+    {
+      synchronized (SPERRE)
+      {
+        String hinweis = "";
+        String[] stand = this.speicher.kerzenStand(s);
+        boolean holen = erzwingen || stand == null || !frisch(stand[1], jetzt);
+        if (holen)
+        {
+          Date von = stand == null ? vorJahren(jetzt, JAHRE_START) : minusTage(tag(stand[0]), UEBERLAPP_TAGE);
+          try
+          {
+            Kerzen k = this.quelle.kerzen(s, von, jetzt);
+            if (k.getKerzen().isEmpty() && stand == null)
+              return fehler(id, "Zu " + s + " hat " + this.quelle.getName() + " keine Kurse geliefert.");
+            k.setSymbol(s);
+            this.speicher.kerzenSpeichern(k, jetzt);
+          }
+          catch (IOException e)
+          {
+            if (stand == null)
+              return fehler(id, e.getMessage() != null ? e.getMessage() : "Die Quelle ist nicht erreichbar.");
+            hinweis = this.quelle.getName() + " konnte nicht abgefragt werden (" + e.getMessage() + "). Gezeigt wird der gespeicherte Stand"
+                + (stand[1].length() >= 10 ? " vom " + datumDe(stand[1].substring(0, 10)) : "") + ".";
+          }
+        }
+        Kerzen k = this.speicher.kerzen(s, MAX_KERZEN);
+        if (k.getKerzen().isEmpty())
+          return fehler(id, "Zu " + s + " sind keine Kurse gespeichert.");
+        String[] jetztStand = this.speicher.kerzenStand(s);
+        String anzeige = name != null && name.trim().length() > 0 ? name.trim() : (k.getName() != null ? k.getName() : s);
+        return antwort(id, s, anzeige, k, this.quelle.getName(), jetztStand != null && jetztStand[1].length() >= 10 ? jetztStand[1].substring(0, 10) : "", hinweis);
+      }
+    }
+    catch (Exception e)
+    {
+      return fehler(id, "Die Kurse konnten nicht gelesen werden: " + (e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName()));
+    }
+  }
+
+  /**
+   * Antwort auf "Papier suchen".
+   * @param id die Nummer der Anfrage.
+   * @param text was getippt wurde: Symbol, WKN, ISIN oder Name.
+   * @return die Antwort als JSON: {"id":..,"ok":true,"treffer":[{"symbol","boerse","name"}],"hinweis":".."}.
+   */
+  public String sucheAntwort(int id, String text)
+  {
+    Kennung.Art art = Kennung.art(text);
+    String t = Kennung.bereinige(text);
+    try
+    {
+      String hinweis = "";
+      List<Kursquelle.Treffer> l;
+      switch (art)
+      {
+        case LEER:
+          return fehler(id, "Bitte ein Symbol, eine WKN, eine ISIN oder einen Namen eingeben.");
+        case ISIN_FALSCH:
+          return fehler(id, "Die ISIN " + t + " hat keine g\u00fcltige Pr\u00fcfziffer. Vielleicht ein Tippfehler?");
+        case ISIN:
+          l = this.quelle.suche(t);
+          if (l.isEmpty())
+            hinweis = this.quelle.getName() + " kennt diese ISIN nicht.";
+          break;
+        case WKN:
+          l = new ArrayList<Kursquelle.Treffer>();
+          String isin = hatZiffer(t) ? Kennung.wknZuIsin(t) : null;
+          if (isin != null)
+          {
+            l = this.quelle.suche(isin);
+            if (!l.isEmpty())
+              hinweis = "Die WKN wurde als deutsche ISIN " + isin + " gesucht.";
+          }
+          if (l.isEmpty())
+            l = this.quelle.sucheWkn(t);
+          break;
+        default:
+          l = this.quelle.sucheText(t);
+          break;
+      }
+      StringBuilder sb = new StringBuilder("{\"id\":").append(id).append(",\"ok\":true,\"treffer\":[");
+      for (int i = 0; i < l.size() && i < MAX_TREFFER; ++i)
+      {
+        Kursquelle.Treffer x = l.get(i);
+        sb.append(i > 0 ? "," : "").append("{\"symbol\":").append(quote(x.getSymbol())).append(",\"boerse\":").append(quote(x.getBoerse()))
+            .append(",\"name\":").append(quote(x.getName())).append('}');
+      }
+      sb.append("],\"hinweis\":").append(quote(hinweis)).append('}');
+      return sb.toString();
+    }
+    catch (IOException e)
+    {
+      return fehler(id, e.getMessage() != null ? e.getMessage() : "Die Suche ist fehlgeschlagen.");
+    }
+  }
+
+  private static boolean hatZiffer(String s)
+  {
+    for (int i = 0; i < s.length(); ++i)
+    {
+      if (Character.isDigit(s.charAt(i)))
+        return true;
+    }
+    return false;
+  }
+
+  private static boolean frisch(String zeitpunkt, Date jetzt)
+  {
+    try
+    {
+      Date d = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").parse(zeitpunkt);
+      long diff = jetzt.getTime() - d.getTime();
+      return diff >= 0 && diff < FRISCH_MINUTEN * 60000L;
+    }
+    catch (Exception e)
+    {
+      return false;
+    }
+  }
+
+  private static Date tag(String s) throws java.text.ParseException
+  {
+    return new SimpleDateFormat("yyyy-MM-dd").parse(s);
+  }
+
+  private static Date vorJahren(Date d, int jahre)
+  {
+    Calendar c = Calendar.getInstance();
+    c.setTime(d);
+    c.add(Calendar.YEAR, -jahre);
+    return c.getTime();
+  }
+
+  private static Date minusTage(Date d, int tage)
+  {
+    Calendar c = Calendar.getInstance();
+    c.setTime(d);
+    c.add(Calendar.DAY_OF_MONTH, -tage);
+    return c.getTime();
+  }
+
+  private static String datumDe(String iso)
+  {
+    return iso.substring(8, 10) + "." + iso.substring(5, 7) + "." + iso.substring(0, 4);
+  }
+
+  /** @return die Fehlerantwort. */
+  static String fehler(int id, String text)
+  {
+    return "{\"id\":" + id + ",\"ok\":false,\"fehler\":" + quote(text) + "}";
+  }
+
+  private static String antwort(int id, String symbol, String name, Kerzen k, String quelle, String stand, String hinweis)
+  {
+    StringBuilder sb = new StringBuilder("{\"id\":").append(id).append(",\"ok\":true,\"symbol\":").append(quote(symbol)).append(",\"name\":").append(quote(name))
+        .append(",\"waehrung\":").append(quote(k.getWaehrung())).append(",\"boerse\":").append(quote(k.getBoerse())).append(",\"quelle\":").append(quote(quelle))
+        .append(",\"stand\":").append(quote(stand)).append(",\"hinweis\":").append(quote(hinweis)).append(",\"kerzen\":{");
+    String[] namen = {"t", "o", "h", "l", "c", "v"};
+    for (int f = 0; f < namen.length; ++f)
+    {
+      sb.append(f > 0 ? "," : "").append('"').append(namen[f]).append("\":[");
+      for (int i = 0; i < k.getKerzen().size(); ++i)
+      {
+        Kerzen.Kerze c = k.getKerzen().get(i);
+        sb.append(i > 0 ? "," : "");
+        switch (f)
+        {
+          case 0:
+            sb.append(quote(c.getTag()));
+            break;
+          case 1:
+            sb.append(zahl(c.getOffen()));
+            break;
+          case 2:
+            sb.append(zahl(c.getHoch()));
+            break;
+          case 3:
+            sb.append(zahl(c.getTief()));
+            break;
+          case 4:
+            sb.append(zahl(c.getSchluss()));
+            break;
+          default:
+            sb.append(c.getVolumen());
+            break;
+        }
+      }
+      sb.append(']');
+    }
+    return sb.append("}}").toString();
+  }
+
+  private static String zahl(BigDecimal b)
+  {
+    return b.signum() == 0 ? "0" : b.stripTrailingZeros().toPlainString();
+  }
+
+  /**
+   * @param s ein Text oder null.
+   * @return der Text als JSON-Zeichenkette in Anfuehrungszeichen (null wird zu ""). Steuerzeichen und die Zeilentrenner U+2028/U+2029 sind
+   *         maskiert, damit der Text auch als JavaScript gelesen werden kann.
+   */
+  public static String quote(String s)
+  {
+    StringBuilder sb = new StringBuilder("\"");
+    if (s != null)
+    {
+      for (int i = 0; i < s.length(); ++i)
+      {
+        char c = s.charAt(i);
+        switch (c)
+        {
+          case '"':
+            sb.append("\\\"");
+            break;
+          case '\\':
+            sb.append("\\\\");
+            break;
+          case '\n':
+            sb.append("\\n");
+            break;
+          case '\r':
+            sb.append("\\r");
+            break;
+          case '\t':
+            sb.append("\\t");
+            break;
+          default:
+            if (c < 0x20 || c == '\u2028' || c == '\u2029')
+              sb.append(String.format("\\u%04x", Integer.valueOf(c)));
+            else
+              sb.append(c);
+        }
+      }
+    }
+    return sb.append('"').toString();
+  }
+}

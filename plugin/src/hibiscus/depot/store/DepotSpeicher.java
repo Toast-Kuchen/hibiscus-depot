@@ -31,6 +31,7 @@ import hibiscus.depot.model.CsvRechner;
 import hibiscus.depot.model.CsvBuchung;
 import hibiscus.depot.model.Umsatz;
 import hibiscus.depot.model.Verlauf;
+import hibiscus.depot.kurse.Kerzen;
 import hibiscus.depot.kurse.YahooQuelle;
 
 /**
@@ -230,6 +231,25 @@ public class DepotSpeicher
         + "art varchar(5) not null, "
         + "konto_id int not null, "
         + "primary key (depot_id, art))");
+
+    // Tageskerzen fuer die Analyse (nach 1.0): nur oeffentliche Marktdaten je Symbol, ein Zwischenspeicher fuer Yahoo. Andere Plugins lesen sie nicht.
+    this.sql.update("create table if not exists hibdepot_kerze ("
+        + "symbol varchar(40) not null, "
+        + "tag varchar(10) not null, "
+        + "offen decimal(28,10), "
+        + "hoch decimal(28,10), "
+        + "tief decimal(28,10), "
+        + "schluss decimal(28,10) not null, "
+        + "volumen decimal(24,0), "
+        + "erfasst varchar(19), "
+        + "primary key (symbol, tag))");
+    this.sql.update("create table if not exists hibdepot_kerzeninfo ("
+        + "symbol varchar(40) not null, "
+        + "name varchar(200), "
+        + "waehrung varchar(10), "
+        + "boerse varchar(100), "
+        + "erfasst varchar(19), "
+        + "primary key (symbol))");
 
     // Ohne Indizes sucht jede Abfrage die ganze Tabelle durch; das Speichern vieler Kurse und die Tageskurve werden dann sehr langsam.
     index("hibdepot_kurs_isin_tag", "hibdepot_kurs", "isin, tag");
@@ -1113,6 +1133,104 @@ public class DepotSpeicher
     for (Object[] r : this.sql.abfrage("select isin,symbol from hibdepot_symbol where quelle = ?", quelle))
       map.put(text(r[0]), text(r[1]));
     return map;
+  }
+
+  /**
+   * Speichert Tageskerzen eines Symbols. Ab dem ersten gelieferten Tag werden gespeicherte Kerzen des Symbols ersetzt, aeltere bleiben.
+   * Name, Waehrung und Boerse werden mitgemerkt, soweit die Quelle sie nennt.
+   * @param k die Kerzen; Symbol muss gesetzt sein.
+   * @param jetzt der Zeitpunkt des Abrufs.
+   * @return die Zahl der gespeicherten Kerzen.
+   * @throws Exception
+   */
+  public int kerzenSpeichern(Kerzen k, Date jetzt) throws Exception
+  {
+    if (k.getSymbol() == null || k.getSymbol().length() == 0)
+      throw new IllegalArgumentException("Symbol fehlt");
+    if (k.getName() != null || k.getWaehrung() != null || k.getBoerse() != null)
+    {
+      this.sql.update("delete from hibdepot_kerzeninfo where symbol = ?", k.getSymbol());
+      this.sql.update("insert into hibdepot_kerzeninfo (symbol,name,waehrung,boerse,erfasst) values (?, ?, ?, ?, ?)",
+          k.getSymbol(), kuerze(k.getName(), 200), kuerze(k.getWaehrung(), 10), kuerze(k.getBoerse(), 100), zeit(jetzt));
+    }
+    List<Kerzen.Kerze> l = k.getKerzen();
+    if (l.isEmpty())
+      return 0;
+    this.sql.update("delete from hibdepot_kerze where symbol = ? and tag >= ?", k.getSymbol(), l.get(0).getTag());
+    String erfasst = zeit(jetzt);
+    int n = 0;
+    for (int von = 0; von < l.size(); von += 100)
+    {
+      int bis = Math.min(l.size(), von + 100);
+      StringBuilder sb = new StringBuilder("insert into hibdepot_kerze (symbol,tag,offen,hoch,tief,schluss,volumen,erfasst) values ");
+      List<String> p = new ArrayList<String>();
+      for (int i = von; i < bis; ++i)
+      {
+        Kerzen.Kerze c = l.get(i);
+        sb.append(i > von ? ", " : "").append("(?, ?, cast(? as decimal(28,10)), cast(? as decimal(28,10)), cast(? as decimal(28,10)), cast(? as decimal(28,10)), cast(? as decimal(24,0)), ?)");
+        p.add(k.getSymbol());
+        p.add(c.getTag());
+        p.add(zahl(c.getOffen()));
+        p.add(zahl(c.getHoch()));
+        p.add(zahl(c.getTief()));
+        p.add(zahl(c.getSchluss()));
+        p.add(String.valueOf(c.getVolumen()));
+        p.add(erfasst);
+        ++n;
+      }
+      this.sql.update(sb.toString(), p.toArray(new String[0]));
+    }
+    return n;
+  }
+
+  /**
+   * @param symbol das Symbol.
+   * @param max die hoechste Zahl Kerzen; es werden die juengsten geliefert.
+   * @return die gespeicherten Kerzen (aufsteigend nach Tag) mit den gemerkten Angaben zum Papier; ohne Kerzen eine leere Liste.
+   * @throws Exception
+   */
+  public Kerzen kerzen(String symbol, int max) throws Exception
+  {
+    Kerzen k = new Kerzen();
+    k.setSymbol(symbol);
+    for (Object[] r : this.sql.abfrage("select name,waehrung,boerse from hibdepot_kerzeninfo where symbol = ?", symbol))
+    {
+      k.setName(text(r[0]));
+      k.setWaehrung(text(r[1]));
+      k.setBoerse(text(r[2]));
+    }
+    List<Kerzen.Kerze> alle = new ArrayList<Kerzen.Kerze>();
+    for (Object[] r : this.sql.abfrage("select tag,offen,hoch,tief,schluss,volumen from hibdepot_kerze where symbol = ? order by tag", symbol))
+    {
+      BigDecimal schluss = zahl(r[4]);
+      BigDecimal offen = r[1] != null ? zahl(r[1]) : schluss;
+      BigDecimal hoch = r[2] != null ? zahl(r[2]) : schluss;
+      BigDecimal tief = r[3] != null ? zahl(r[3]) : schluss;
+      alle.add(new Kerzen.Kerze(text(r[0]), offen, hoch, tief, schluss, r[5] != null ? zahl(r[5]).longValue() : 0L));
+    }
+    k.getKerzen().addAll(alle.subList(Math.max(0, alle.size() - Math.max(0, max)), alle.size()));
+    return k;
+  }
+
+  /**
+   * @param symbol das Symbol.
+   * @return null, wenn es keine gespeicherten Kerzen gibt; sonst {juengster Tag, Zeitpunkt des letzten Abrufs (yyyy-MM-dd HH:mm:ss), Zahl der Kerzen}.
+   * @throws Exception
+   */
+  public String[] kerzenStand(String symbol) throws Exception
+  {
+    for (Object[] r : this.sql.abfrage("select max(tag),max(erfasst),count(*) from hibdepot_kerze where symbol = ?", symbol))
+    {
+      if (r[0] == null || ((Number) r[2]).intValue() == 0)
+        return null;
+      return new String[] {text(r[0]), text(r[1]) != null ? text(r[1]) : "", String.valueOf(((Number) r[2]).intValue())};
+    }
+    return null;
+  }
+
+  private static String kuerze(String s, int max)
+  {
+    return s == null ? null : (s.length() > max ? s.substring(0, max) : s);
   }
 
   /**

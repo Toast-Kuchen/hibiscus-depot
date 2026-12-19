@@ -74,6 +74,10 @@ javac -nowarn -encoding ISO-8859-1 --release 11 -cp "$CP:$H2:$PDFBOX" -d "$OUT" 
   "$ROOT/plugin/src/hibiscus/depot/kurse/YahooQuelle.java" \
   "$ROOT/plugin/src/hibiscus/depot/kurse/KursAbruf.java" \
   "$ROOT/plugin/src/hibiscus/depot/kurse/KursLauf.java" \
+  "$ROOT/plugin/src/hibiscus/depot/kurse/Kerzen.java" \
+  "$ROOT/plugin/src/hibiscus/depot/kurse/AnalyseDienst.java" \
+  "$ROOT/plugin/src/hibiscus/depot/kurse/AnalyseSeite.java" \
+  "$ROOT/plugin/src/hibiscus/depot/model/Kennung.java" \
   "$ROOT/plugin/src/hibiscus/depot/store/SqlZugriff.java" \
   "$ROOT/plugin/src/hibiscus/depot/store/StandInfo.java" \
   "$ROOT/plugin/src/hibiscus/depot/store/DepotSpeicher.java" \
@@ -103,6 +107,7 @@ javac -nowarn -encoding ISO-8859-1 --release 11 -cp "$CP:$H2:$PDFBOX" -d "$OUT" 
   "$ROOT/test/hibiscus/depot/kurse/KursAbrufTest.java" \
   "$ROOT/test/hibiscus/depot/store/DepotSpeicherTest.java" \
   "$ROOT/test/hibiscus/depot/store/KursLaufTest.java" \
+  "$ROOT/test/hibiscus/depot/store/AnalyseTest.java" \
   "$ROOT/plugin/src/hibiscus/depot/konto/Buchung.java" \
   "$ROOT/plugin/src/hibiscus/depot/konto/Auszug.java" \
   "$ROOT/plugin/src/hibiscus/depot/konto/Geld.java" \
@@ -139,6 +144,7 @@ java -cp "$OUT:$CP:$H2" hibiscus.depot.kurse.YahooQuelleTest
 java -cp "$OUT:$CP:$H2" hibiscus.depot.kurse.KursAbrufTest
 java -cp "$OUT:$CP:$H2" hibiscus.depot.model.KursPlanTest
 java -cp "$OUT:$CP:$H2" hibiscus.depot.store.KursLaufTest
+java -cp "$OUT:$CP:$H2" hibiscus.depot.store.AnalyseTest "$ROOT"
 java -cp "$OUT:$CP:$H2" hibiscus.depot.model.UebersichtTest
 java -cp "$OUT:$CP:$H2" hibiscus.depot.model.VerlaufTest
 java -cp "$OUT:$CP:$H2" hibiscus.depot.model.PerformanceTest
@@ -157,4 +163,4 @@ java -cp "$OUT:$CP:$H2:$PDFBOX" hibiscus.depot.konto.ImportTest
 java -cp "$OUT:$CP:$H2:$PDFBOX" hibiscus.depot.konto.QuellenTest
 java -cp "$OUT:$CP:$H2" hibiscus.depot.konto.AusgeblendeteQuellenTest
 java -cp "$OUT" hibiscus.depot.MenueVertragTest "$ROOT"
-java -cp "$OUT:$CP:$H2" hibiscus.depot.gui.HilfeTest "$ROOT/plugin/src/hibiscus/depot/gui"
+java -cp "$OUT:$CP:$H2" hibiscus.depot.gui.HilfeTest "$ROOT/plugin/src/hibiscus/depot/gui" "$ROOT/plugin/resources/analyse/index.html"

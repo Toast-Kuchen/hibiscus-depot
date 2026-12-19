@@ -38,6 +38,31 @@ public interface Kursquelle
   }
 
   /**
+   * Sucht Symbole zu einem frei getippten Text (Symbol oder Name). Nur fuer die Analyse gedacht; standardmaessig leer, wenn die
+   * Quelle keine Textsuche kann.
+   * @param text der Text.
+   * @return Treffer, der wahrscheinlichste zuerst; leer, wenn es nichts gibt.
+   * @throws IOException bei Netz- oder Quellenfehlern.
+   */
+  public default List<Treffer> sucheText(String text) throws IOException
+  {
+    return new java.util.ArrayList<Treffer>();
+  }
+
+  /**
+   * Holt die Tageskerzen (Eroeffnung, Hoch, Tief, Schluss, Volumen) eines Symbols fuer die Analyse.
+   * @param symbol das Symbol.
+   * @param von erster gewuenschter Tag.
+   * @param bis letzter gewuenschter Tag.
+   * @return die Kerzen, ohne Tage ohne Kurs.
+   * @throws IOException bei Netz- oder Quellenfehlern, oder wenn die Quelle keine Kerzen liefert (Standard).
+   */
+  public default Kerzen kerzen(String symbol, Date von, Date bis) throws IOException
+  {
+    throw new IOException("Diese Kursquelle liefert keine Kerzen.");
+  }
+
+  /**
    * Holt die Schlusskurse eines Symbols.
    * @param symbol das Symbol.
    * @param von erster gewuenschter Tag.

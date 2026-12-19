@@ -6,8 +6,8 @@ import java.nio.file.Files;
 
 /**
  * Prueft den Vertrag mit dem Menue "myFinance" im Cockpit: Das Depot-Plugin hat seit 0.40 keinen eigenen Menueeintrag mehr;
- * das Cockpit (plugin.xml von hibiscus-auswertung, ab 0.11) oeffnet seine Seiten ueber die Klassennamen DepotOpen und
- * ImportOpen und zeigt das Symbol hibiscus-depot.png. Fehlt eines davon, bleibt der Menuepunkt stumm.
+ * das Cockpit (plugin.xml von hibiscus-auswertung, ab 0.11) oeffnet seine Seiten ueber die Klassennamen DepotOpen,
+ * ImportOpen und AnalyseOpen und zeigt das Symbol hibiscus-depot.png. Fehlt eines davon, bleibt der Menuepunkt stumm.
  * Aufruf: MenueVertragTest [Wurzelordner des Repositories]
  */
 public class MenueVertragTest
@@ -32,7 +32,7 @@ public class MenueVertragTest
     String xml = new String(Files.readAllBytes(new File(root, "plugin/plugin.xml").toPath()), StandardCharsets.ISO_8859_1);
     pruefe(!xml.contains("<item "), "plugin.xml hat keinen eigenen Menueeintrag (der Zweig myFinance liegt im Cockpit)");
 
-    for (String aktion : new String[] { "hibiscus.depot.gui.DepotOpen", "hibiscus.depot.gui.ImportOpen" })
+    for (String aktion : new String[] { "hibiscus.depot.gui.DepotOpen", "hibiscus.depot.gui.ImportOpen", "hibiscus.depot.gui.AnalyseOpen" })
     {
       File f = new File(root, "plugin/src/" + aktion.replace('.', '/') + ".java");
       pruefe(f.isFile(), "Aktion fuer das Cockpit-Menue vorhanden: " + aktion);

@@ -10,7 +10,7 @@ import java.util.regex.Pattern;
  * Prueft am Quelltext der Oberflaeche, dass kein Knopf ohne Hilfezeile bleibt: Jeder Knopf von Jameica entsteht als
  * HilfeButton mit einem Hilfetext, und jeder Knopf aus SWT bekommt direkt danach eine Hilfezeile. Wer einen neuen Knopf
  * mit "new Button(" oder "addButton(\"Name\", ...)" einbaut, laesst diesen Test scheitern. Der Aufruf braucht den Pfad
- * des Ordners "gui" als Argument.
+ * des Ordners "gui" als Argument; mit der Seite der Analyse (HTML) als zweitem Argument werden auch deren Knoepfe geprueft.
  */
 public class HilfeTest
 {
@@ -118,6 +118,29 @@ public class HilfeTest
       }
     }
     pruefe("es wurden Knoepfe geprueft", geprueft > 10);
+
+    // Die Seite der Analyse (HTML): jeder Knopf braucht einen Hilfetext (title), der beim Darueberfahren erscheint.
+    if (args.length > 1)
+    {
+      File seite = new File(args[1]);
+      pruefe("die Seite der Analyse ist vorhanden: " + seite, seite.isFile());
+      if (seite.isFile())
+      {
+        String html = new String(Files.readAllBytes(seite.toPath()), StandardCharsets.UTF_8);
+        Matcher m = Pattern.compile("<button\\b([^>]*)>").matcher(html);
+        int knoepfe = 0;
+        while (m.find())
+        {
+          ++knoepfe;
+          Matcher t = Pattern.compile("\\btitle=\"([^\"]*)\"").matcher(m.group(1));
+          boolean ok = t.find() && t.group(1).trim().length() > 0;
+          int zeile = html.substring(0, m.start()).split("\n", -1).length;
+          pruefe("Analyse-Seite, Zeile " + zeile + ": Knopf ohne Hilfetext (title)", ok);
+        }
+        pruefe("die Analyse-Seite hat Knoepfe im Quelltext", knoepfe > 10);
+        geprueft += knoepfe;
+      }
+    }
     if (fehler > 0)
     {
       System.out.println(fehler + " Fehler");

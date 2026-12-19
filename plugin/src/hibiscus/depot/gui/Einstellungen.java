@@ -76,6 +76,22 @@ public class Einstellungen
   }
 
   /**
+   * @return der gemerkte Zustand der Analyse-Seite (JSON: gewaehlte Indikatoren und Laengen, Zeitraum, zuletzt gezeigtes Papier) oder null.
+   */
+  public static String analyseZustand()
+  {
+    return SETTINGS.getString("analyse.zustand", null);
+  }
+
+  /**
+   * @param json der Zustand der Analyse-Seite (JSON-Objekt, bis 200000 Zeichen).
+   */
+  public static void setAnalyseZustand(String json)
+  {
+    SETTINGS.setAttribute("analyse.zustand", json);
+  }
+
+  /**
    * @param version die Version der angelegten Platzhalter.
    */
   public static void setPlatzhalterVersion(int version)

@@ -1,0 +1,1099 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Analyse</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --ink:#1f2933; --mute:#6b7785; --line:#d9dee5; --acc:#2563eb; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+  .wrap { max-width:1180px; margin:0 auto; padding:10px 12px 28px; }
+  h1 { font-size:17px; margin:4px 0 2px; font-weight:650; }
+  .sub { color:var(--mute); font-size:12.5px; margin-bottom:8px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px 12px; margin-bottom:10px; }
+  .card h2 { font-size:14px; margin:0 0 6px; font-weight:650; display:flex; align-items:center; gap:8px; }
+  .row { display:flex; flex-wrap:wrap; gap:6px 14px; align-items:center; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; }
+  .ctl { display:grid; grid-template-columns:repeat(auto-fill, minmax(240px, 1fr)); gap:8px 14px; }
+  .ind { border:1px solid var(--line); border-radius:8px; padding:6px 8px; background:#fbfcfd; }
+  .ind.off { opacity:.6; }
+  .ind .hd { display:flex; align-items:center; gap:6px; font-weight:600; }
+  .ind .hd .gap { flex:1; }
+  .sw { display:inline-block; width:18px; height:3px; border-radius:2px; vertical-align:middle; }
+  .ind .ps { display:flex; flex-wrap:wrap; gap:4px 10px; margin-top:5px; color:var(--mute); font-size:12.5px; }
+  .ind label.p { display:inline-flex; align-items:center; gap:4px; }
+  .ind .hinweis { font-size:12px; line-height:1.35; }
+  input[type=number] { width:62px; padding:3px 4px; border:1px solid var(--line); border-radius:6px; font:inherit; background:#fff; color:var(--ink); }
+  input[type=number].bad { border-color:#d33; background:#fff0f0; }
+  input[type=text] { padding:5px 8px; border:1px solid var(--line); border-radius:8px; font:inherit; background:#fff; color:var(--ink); min-width:200px; flex:1; max-width:420px; }
+  input[type=checkbox] { width:17px; height:17px; accent-color:var(--acc); }
+  button { font:inherit; border:1px solid var(--line); background:#fff; color:var(--ink); border-radius:8px; padding:5px 10px; cursor:pointer; }
+  button.on { background:var(--acc); border-color:var(--acc); color:#fff; }
+  button.klein { padding:1px 7px; font-size:12px; color:var(--mute); }
+  button.q { padding:0; width:22px; height:22px; border-radius:50%; font-size:12px; font-weight:650; color:var(--acc); border-color:#bcd0f5; line-height:1; }
+  button:focus-visible, input:focus-visible { outline:2px solid var(--acc); outline-offset:1px; }
+  #status { color:var(--mute); font-size:12.5px; margin-top:6px; min-height:1em; }
+  #status.fehler { color:#c62828; }
+  #status.warn { color:#b45309; }
+  #treffer { margin-top:8px; display:flex; flex-direction:column; gap:4px; }
+  #treffer button { text-align:left; display:flex; flex-wrap:wrap; gap:2px 12px; }
+  #treffer .sy { font-weight:650; min-width:84px; }
+  #treffer .bo { color:var(--mute); }
+  #head { display:flex; flex-wrap:wrap; gap:4px 16px; align-items:baseline; margin-bottom:4px; font-variant-numeric:tabular-nums; }
+  #head b { font-size:15px; }
+  .up { color:#0a8a4a; } .dn { color:#c62828; }
+  #chart { width:100%; display:block; touch-action:pan-y; cursor:crosshair; }
+  .note { color:var(--mute); font-size:12px; margin-top:6px; }
+  details summary { cursor:pointer; color:var(--mute); }
+  table.v { border-collapse:collapse; font-variant-numeric:tabular-nums; margin-top:6px; }
+  table.v td, table.v th { padding:2px 10px 2px 0; text-align:left; font-weight:normal; }
+  table.v th { color:var(--mute); }
+  table.ueb { border-collapse:collapse; width:100%; }
+  table.ueb td { padding:5px 8px 5px 0; vertical-align:top; border-top:1px solid #eef1f4; }
+  table.ueb tr:first-child td { border-top:0; }
+  table.ueb td.l { white-space:nowrap; font-weight:600; width:1%; }
+  table.ueb .z { color:var(--mute); font-size:12.5px; }
+  .dlg { position:fixed; top:0; left:0; right:0; bottom:0; background:rgba(15,23,32,.4); display:flex; align-items:center; justify-content:center; padding:12px; z-index:10; }
+  .dlg[hidden] { display:none; }
+  .dlgBox { background:#fff; border-radius:12px; max-width:580px; width:100%; max-height:86vh; overflow:auto; padding:12px 16px 14px; box-shadow:0 8px 30px rgba(0,0,0,.25); }
+  .dlgHead { display:flex; align-items:center; gap:10px; margin-bottom:6px; }
+  .dlgHead b { font-size:15px; flex:1; }
+  .dlgBox h3 { font-size:12.5px; margin:10px 0 2px; color:var(--mute); text-transform:uppercase; letter-spacing:.03em; }
+  .dlgBox p { margin:0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Analyse</h1>
+  <div class="sub" id="sub"></div>
+
+  <div class="card">
+    <h2>Papier wählen</h2>
+    <div class="chips" id="schnell"></div>
+    <div class="row" style="margin-top:8px">
+      <input type="text" id="suchfeld" placeholder="Symbol, WKN, ISIN oder Name" autocomplete="off" aria-label="Symbol, WKN, ISIN oder Name eines Papiers">
+      <button id="suchen" type="button" title="Sucht das Papier bei Yahoo Finance und zeigt die Treffer zur Auswahl.">Suchen</button>
+      <span style="flex:1"></span>
+      <button id="neuLaden" type="button" hidden title="Holt die Kurse des gezeigten Papiers noch einmal von Yahoo, auch wenn der gespeicherte Stand jünger als eine Viertelstunde ist.">Kurse neu laden</button>
+    </div>
+    <div id="treffer"></div>
+    <div id="status" role="status" aria-live="polite"></div>
+  </div>
+
+  <div class="card" id="uebCard" hidden>
+    <h2>Überblick <button id="hilfeUeb" class="q" type="button" title="Erklärt, was die sieben Zeilen bedeuten und welche Schwellen dahinterstehen.">?</button></h2>
+    <table class="ueb" id="ueb"></table>
+    <div class="note" id="uebFuss"></div>
+  </div>
+
+  <div class="card" id="bedienCard">
+    <details id="bedien" open><summary style="margin-bottom:8px">Zeitraum und Indikatoren einstellen</summary>
+    <div class="row" style="margin-bottom:8px">
+      <span style="color:var(--mute)">Zeitraum:</span>
+      <span id="zeitraum" class="row" style="gap:6px"></span>
+      <span style="flex:1"></span>
+      <button id="standard" type="button" title="Setzt alle Indikatoren auf die üblichen Werte zurück und blendet sie so ein oder aus, wie sie am Anfang stehen.">Alles auf Standard</button>
+      <button id="adx21" type="button" title="Stellt die Länge von ADX und DMI auf 21 statt 14, wie manche Anwender es nutzen.">ADX/DMI 21</button>
+      <button id="neu" type="button" title="Erzeugt neue erfundene Beispieldaten, um die Anzeige auszuprobieren.">Andere Daten</button>
+    </div>
+    <div class="ctl" id="ctl"></div>
+    </details>
+  </div>
+
+  <div class="card" id="chartCard">
+    <div id="head"></div>
+    <canvas id="chart"></canvas>
+    <div class="note" id="fuss"></div>
+  </div>
+
+  <div class="card" id="werteCard">
+    <details id="werte">
+      <summary>Werte des gewählten Tages (zum Gegenrechnen)</summary>
+      <table class="v" id="wtab"></table>
+    </details>
+  </div>
+</div>
+
+<div class="dlg" id="hilfeDlg" hidden>
+  <div class="dlgBox" role="dialog" aria-modal="true" aria-labelledby="hilfeTitel">
+    <div class="dlgHead"><b id="hilfeTitel"></b><button id="hilfeZu" type="button" title="Schließt die Erklärung.">Schließen</button></div>
+    <div id="hilfeInhalt"></div>
+  </div>
+</div>
+
+<script>
+/*INDIKATOREN*/
+</script>
+<script>
+(function () {
+  'use strict';
+  var I = window.Indikatoren;
+
+  /* ---------- Start: im Plugin kommt hier die Papierliste und der gemerkte Zustand von Hibiscus, im Prototyp bleibt es null ---------- */
+  var START = /*ANALYSE_START*/null;
+  var PLUGIN = !!(START && typeof START === 'object');
+
+  /* ---------- erfundene Daten (nur Prototyp) ---------- */
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      var t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function gauss(r) {
+    var u = 0, v = 0;
+    while (u === 0) u = r();
+    while (v === 0) v = r();
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+  }
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function iso(d) { return d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate()); }
+
+  function erfinde(n, seed) {
+    var r = mulberry32(seed), tage = [], d = new Date(Date.UTC(2026, 11, 18)), i;
+    while (tage.length < n) {
+      if (d.getUTCDay() !== 0 && d.getUTCDay() !== 6) tage.push(iso(d));
+      d = new Date(d.getTime() - 86400000);
+    }
+    tage.reverse();
+    var out = [], c = 80 + r() * 60, drift = 0, vol = 0.012, o, ret, cl, h, l, v;
+    for (i = 0; i < n; i++) {
+      if (i % 60 === 0) drift = (r() * 0.0028) - 0.0012;
+      vol = Math.max(0.006, Math.min(0.03, vol * Math.exp(gauss(r) * 0.08)));
+      o = c * (1 + gauss(r) * vol * 0.3);
+      ret = drift + gauss(r) * vol;
+      cl = o * (1 + ret);
+      h = Math.max(o, cl) * (1 + Math.abs(gauss(r)) * vol * 0.5);
+      l = Math.min(o, cl) * (1 - Math.abs(gauss(r)) * vol * 0.5);
+      v = Math.round(100000 * Math.exp(gauss(r) * 0.3) * (1 + 25 * Math.abs(ret)));
+      out.push({ t: tage[i], o: o, h: h, l: l, c: cl, v: v });
+      c = cl;
+    }
+    return out;
+  }
+  function hash(s) { var h = 7, i; for (i = 0; i < s.length; i++) h = (Math.imul(h, 31) + s.charCodeAt(i)) | 0; return Math.abs(h) + 1; }
+
+  /* ---------- Brücke zu Hibiscus (Plugin) oder erfundene Antworten (Prototyp) ---------- */
+  var nr = 0, wartend = {};
+  function anfrage(art, nutz, ok, fehl) {
+    var id = ++nr, w = { ok: ok, fehl: fehl, zeit: null };
+    wartend[id] = w;
+    w.zeit = setTimeout(function () { if (wartend[id]) { delete wartend[id]; fehl('Keine Antwort (Zeitüberschreitung).'); } }, 90000);
+    if (!PLUGIN) { setTimeout(function () { mock(id, art, nutz); }, 300); return; }
+    nutz.id = id; nutz.art = art;
+    bruecke(function () {
+      try { window.analyseAnfrage(JSON.stringify(nutz)); }
+      catch (e) { antwort({ id: id, ok: false, fehler: 'Die Verbindung zu Hibiscus ist nicht verfügbar: ' + e.message }); }
+    }, function () { antwort({ id: id, ok: false, fehler: 'Die Verbindung zu Hibiscus steht nicht bereit.' }); });
+  }
+  function bruecke(los, nichts) {
+    var versuche = 0;
+    (function warte() {
+      if (typeof window.analyseAnfrage === 'function') { los(); return; }
+      if (++versuche > 60) { nichts(); return; }
+      setTimeout(warte, 100);
+    })();
+  }
+  function antwort(a) {
+    var w = a && wartend[a.id];
+    if (!w) return;
+    clearTimeout(w.zeit); delete wartend[a.id];
+    if (a.ok) w.ok(a); else w.fehl(a.fehler || 'Unbekannter Fehler.');
+  }
+  window.analyseAntwort = antwort;
+
+  var MOCK_PAPIERE = [
+    { name: 'Beispiel AG', isin: '', symbol: 'BSP.DE' },
+    { name: 'Muster Holding', isin: '', symbol: 'MSH.DE' },
+    { name: 'Probe Chemie', isin: '', symbol: 'PRC.F' }
+  ];
+  function mock(id, art, nutz) {
+    var i, s, d, n;
+    if (art === 'kerzen') {
+      if (nutz.symbol === 'FEHLER') { antwort({ id: id, ok: false, fehler: 'Yahoo antwortet mit Fehler 404: erfundener Fehler zum Ausprobieren.' }); return; }
+      d = erfinde(1000, hash(nutz.symbol)); s = { t: [], o: [], h: [], l: [], c: [], v: [] };
+      for (i = 0; i < d.length; i++) { s.t.push(d[i].t); s.o.push(d[i].o); s.h.push(d[i].h); s.l.push(d[i].l); s.c.push(d[i].c); s.v.push(d[i].v); }
+      n = nutz.name || nutz.symbol;
+      for (i = 0; i < MOCK_PAPIERE.length; i++) if (MOCK_PAPIERE[i].symbol === nutz.symbol) n = MOCK_PAPIERE[i].name;
+      antwort({ id: id, ok: true, symbol: nutz.symbol, name: n + ' (erfunden)', waehrung: 'EUR', boerse: 'Beispielbörse', quelle: 'erfundene Daten', stand: '', kerzen: s });
+    } else if (art === 'suche') {
+      s = String(nutz.text || '').toUpperCase().replace(/[^A-Z0-9.\-]/g, '');
+      if (nutz.text === 'fehler') { antwort({ id: id, ok: false, fehler: 'Yahoo bremst (zu viele Abfragen). Bitte später erneut versuchen.' }); return; }
+      if (!s) { antwort({ id: id, ok: true, treffer: [] }); return; }
+      antwort({ id: id, ok: true, treffer: [
+        { symbol: s + '.DE', boerse: 'XETRA', name: 'Erfundene Beispiel AG zu "' + nutz.text + '"' },
+        { symbol: s + '.F', boerse: 'Frankfurt', name: 'Erfundene Beispiel AG zu "' + nutz.text + '"' },
+        { symbol: s, boerse: 'NASDAQ', name: 'Erfundene Example Inc. zu "' + nutz.text + '"' } ] });
+    }
+  }
+
+  /* ---------- Einstellungen ---------- */
+  var STANDARD = {
+    ema1: { an: true, n: 50 }, ema2: { an: true, n: 200 },
+    bb: { an: true, n: 20, f: 2 },
+    sar: { an: true, s: 0.02, st: 0.02, m: 0.2 },
+    vol: { an: true },
+    adx: { an: true, dmi: true, dx: true, n: 14 },
+    rsi: { an: true, n: 14 },
+    macd: { an: false, a: 12, b: 26, s: 9 }
+  };
+  function kopie(o) { return JSON.parse(JSON.stringify(o)); }
+
+  var FARBE = { ema1: '#e07b00', ema2: '#1e57d6', bb: '#8a63d2', sarUp: '#0a8a4a', sarDn: '#c62828',
+    adx: '#1b8fb5', dx: '#1f2933', pdi: '#0a8a4a', mdi: '#c62828', rsi: '#7a3fb0', macd: '#1e57d6', sig: '#e07b00' };
+
+  var DEF = [
+    { id: 'ema1', titel: 'EMA (kurz)', hilfe: 'ema', farbe: FARBE.ema1, felder: [['n', 'Länge', 2, 400, 1]] },
+    { id: 'ema2', titel: 'EMA (lang)', hilfe: 'ema', farbe: FARBE.ema2, felder: [['n', 'Länge', 2, 400, 1]] },
+    { id: 'bb', titel: 'Bollinger-Bänder', hilfe: 'bb', farbe: FARBE.bb, felder: [['n', 'Länge', 2, 200, 1], ['f', 'Faktor', 0.5, 5, 0.1]] },
+    { id: 'sar', titel: 'Parabolic SAR', hilfe: 'sar', farbe: FARBE.sarUp, felder: [['s', 'Start', 0.001, 0.5, 0.01], ['st', 'Schritt', 0.001, 0.5, 0.01], ['m', 'Maximum', 0.01, 1, 0.05]] },
+    { id: 'vol', titel: 'Volumen', hilfe: 'vol', farbe: '#9aa5b1', felder: [] },
+    { id: 'adx', titel: 'ADX (eigenes Fenster)', hilfe: 'adx', farbe: FARBE.adx, felder: [['n', 'Länge für ADX und DMI', 2, 100, 1]],
+      hinweis: 'Übliche Stufen: unter 20 kein Trend \u00b7 20\u201325 Übergang \u00b7 25\u201340 Trend \u00b7 40\u201350 stark \u00b7 über 50 sehr stark, oft schon weit fortgeschritten',
+      extras: [['dmi', 'DMI-Fenster (+DI, \u2212DI)', 'dmi'], ['dx', 'DX-Linie im DMI-Fenster', 'dx']] },
+    { id: 'rsi', titel: 'RSI', hilfe: 'rsi', farbe: FARBE.rsi, felder: [['n', 'Länge', 2, 100, 1]] },
+    { id: 'macd', titel: 'MACD', hilfe: 'macd', farbe: FARBE.macd, felder: [['a', 'schnell', 2, 100, 1], ['b', 'langsam', 3, 200, 1], ['s', 'Signal', 2, 100, 1]] }
+  ];
+
+  /* ---------- Hilfetexte (eigene Worte; die Schwellen sind Konventionen, keine Naturgesetze) ---------- */
+  var HILFE = {
+    ueberblick: { titel: 'Überblick', teile: [
+      ['Was ist das', 'Sieben Zeilen, die den letzten Handelstag in Worten beschreiben: Trend, Trendstärke, Momentum, Schwankung, Volumen, Lage im Jahresbereich und Kursveränderung. Alles stammt aus den Indikatoren darunter und wird nur anders ausgedrückt.'],
+      ['Keine Empfehlung', 'Die Zeilen sagen, wie es gerade aussieht, nicht, was du tun sollst. Kein Indikator kennt die Zukunft; die meisten hinken dem Kurs hinterher.'],
+      ['Die Schwellen', 'Wörter wie "Trend" oder "überkauft" hängen an Grenzen, auf die sich Anwender geeinigt haben (ADX 20/25/40/50, RSI 30/70). Andere Quellen ziehen die Grenzen etwas anders. Sie sind Gewohnheit und keine Messgröße.'],
+      ['Mehrere Blickwinkel', 'Die Zeilen gehören zu verschiedenen Familien (Trend, Momentum, Schwankung, Volumen). Wenn mehrere in dieselbe Richtung zeigen, ist das ein Hinweis, mehr nicht; zeigen sie auseinander, ist die Lage uneindeutig.'],
+      ['Datenstand', 'Der letzte Tag kann noch unvollständig sein, solange die Börse geöffnet ist. Bei kurzem Verlauf fehlen Werte (zum Beispiel EMA 200 braucht etwa 200 Tage).']
+    ] },
+    ema: { titel: 'EMA (exponentieller gleitender Durchschnitt)', teile: [
+      ['Was es zeigt', 'Den Durchschnitt der letzten Schlusskurse, wobei neuere Tage mehr Gewicht haben als alte. Die Linie glättet das tägliche Auf und Ab.'],
+      ['Übliche Werte', '50 Tage für den mittleren und 200 Tage für den langen Trend. Kürzere Längen wie 9 oder 20 reagieren schneller, rauschen aber mehr.'],
+      ['So liest man es', 'Liegt der Kurs über der Linie und steigt sie, spricht das für einen Aufwärtstrend; darunter und fallend für einen Abwärtstrend. Liegt der kurze EMA über dem langen, ist der Trend insgesamt aufwärts gerichtet. Kreuzungen beider Linien sind beliebt, kommen aber spät.'],
+      ['Wo es täuscht', 'In Seitwärtsphasen kreuzt der Kurs die Linie dauernd hin und her. Ein Durchschnitt zeigt immer die Vergangenheit.']
+    ] },
+    bb: { titel: 'Bollinger-Bänder', teile: [
+      ['Was es zeigt', 'Eine Mittellinie (einfacher Durchschnitt der letzten Schlusskurse) und zwei Bänder darum im Abstand von ein paar Standardabweichungen. Die Bänder zeigen, wie stark der Kurs zuletzt geschwankt hat.'],
+      ['Übliche Werte', 'Länge 20 und Faktor 2.'],
+      ['So liest man es', 'Weit auseinander heißt: starke Schwankung; eng zusammen heißt: Ruhe. Auf sehr enge Bänder folgt oft eine größere Bewegung, in welche Richtung, sagen sie nicht. Im Normalfall liegt der Kurs meist innerhalb der Bänder.'],
+      ['Wo es täuscht', 'Ein Kurs am oberen Band ist nicht automatisch zu teuer: In starken Trends läuft er oft lange am Band entlang. Die Bänder sagen nichts über die Richtung.']
+    ] },
+    sar: { titel: 'Parabolic SAR', teile: [
+      ['Was es zeigt', 'Eine Punktreihe, die dem Kurs folgt und ihm im Trend immer schneller entgegenkommt. Punkte unter dem Kurs gehören zu einem Aufwärtstrend, Punkte darüber zu einem Abwärtstrend.'],
+      ['Übliche Werte', 'Start 0,02, Schritt 0,02, Maximum 0,2.'],
+      ['So liest man es', 'Springen die Punkte auf die andere Seite des Kurses, wird das als möglicher Trendwechsel gelesen. Die Punkte eignen sich auch als nachgezogene Stopp-Marke.'],
+      ['Wo es täuscht', 'Ohne klaren Trend wechselt die Seite oft und liefert viele Fehlalarme. Deshalb wird er gern zusammen mit dem ADX benutzt: Bei schwachem Trend nimmt man die Wechsel nicht ernst.']
+    ] },
+    vol: { titel: 'Volumen', teile: [
+      ['Was es zeigt', 'Wie viele Stücke an dem Tag gehandelt wurden. Grüne Balken: der Kurs schloss über der Eröffnung, rote: darunter.'],
+      ['Übliche Werte', 'Es gibt nichts einzustellen. Verglichen wird meist mit dem Durchschnitt der letzten 20 Tage (so auch im Überblick).'],
+      ['So liest man es', 'Eine Kursbewegung mit hohem Volumen gilt als gewichtiger als eine mit geringem. Ausbrüche mit wenig Volumen halten oft nicht.'],
+      ['Wo es täuscht', 'Yahoo meldet teils nur das Volumen einer Börse, nicht das ganze Handelsvolumen. Bei Indizes und Währungen steht oft 0. Der letzte Tag ist bis zum Handelsschluss unvollständig.']
+    ] },
+    adx: { titel: 'ADX (Average Directional Index)', teile: [
+      ['Was es zeigt', 'Wie stark ein Trend ist, nicht in welche Richtung. Der Wert liegt zwischen 0 und 100; er steigt, wenn der Kurs deutlich in eine Richtung läuft, egal ob auf oder ab.'],
+      ['Übliche Werte', 'Länge 14; manche nehmen 21 für ruhigere Linien.'],
+      ['So liest man es', 'Üblich ist: unter 20 kein Trend, 20 bis 25 Übergang, 25 bis 40 Trend, 40 bis 50 starker Trend, über 50 sehr stark und oft schon weit fortgeschritten. Wichtig ist auch die Richtung des ADX: steigend heißt, der Trend gewinnt an Stärke, fallend heißt, er verliert sie, auch bei hohem Wert. Die Richtung des Trends liest man aus +DI und −DI (DMI-Fenster).'],
+      ['Wo es täuscht', 'Die Schwellen sind Konvention und werden von Quellen unterschiedlich gezogen. Der ADX ist stark geglättet und hinkt dem Kurs hinterher; ein hoher Wert kann ein Trend sein, der bald ausläuft.']
+    ] },
+    dmi: { titel: 'DMI (+DI, −DI) und DX', teile: [
+      ['Was es zeigt', '+DI misst, wie stark der Kurs zuletzt nach oben ausgebrochen ist, −DI, wie stark nach unten (jeweils bezogen auf die durchschnittliche Tagesspanne). Aus dem Abstand beider entsteht die DX-Linie, und deren Glättung ist der ADX.'],
+      ['Übliche Werte', 'Dieselbe Länge wie der ADX, meist 14.'],
+      ['So liest man es', 'Liegt +DI über −DI, überwiegt der Aufwärtsdruck, sonst der Abwärtsdruck. Eine Kreuzung gilt als Richtungswechsel, sollte aber nur ernst genommen werden, wenn der ADX über etwa 20 bis 25 liegt. Die DX-Linie ist die ungeglättete Rohform des ADX und springt stärker.'],
+      ['Wo es täuscht', 'Bei schwachem Trend kreuzen sich die Linien ständig. +DI und −DI werden hier immer gemeinsam gezeigt; die DX-Linie lässt sich getrennt ausblenden.']
+    ] },
+    rsi: { titel: 'RSI (Relative-Stärke-Index)', teile: [
+      ['Was es zeigt', 'Wie sich in den letzten Tagen Gewinne und Verluste zueinander verhalten, auf einer Skala von 0 bis 100. Hoch heißt: überwiegend Kursgewinne, niedrig: überwiegend Verluste.'],
+      ['Übliche Werte', 'Länge 14; Marken bei 30 und 70, Mitte bei 50.'],
+      ['So liest man es', 'Über 70 spricht man von "überkauft", unter 30 von "überverkauft". Über 50 überwiegt der Aufwärtsschwung, unter 50 der Abwärtsschwung. Auffällig ist auch, wenn der Kurs ein neues Hoch macht, der RSI aber nicht (Divergenz).'],
+      ['Wo es täuscht', '"Überkauft" ist kein Verkaufssignal: In starken Trends bleibt der RSI wochenlang über 70. Er ist am nützlichsten in Seitwärtsphasen.']
+    ] },
+    macd: { titel: 'MACD', teile: [
+      ['Was es zeigt', 'Den Abstand zweier gleitender Durchschnitte (hier 12 und 26 Tage), dazu eine Signallinie (Durchschnitt des MACD über 9 Tage) und als Balken den Abstand beider (Histogramm).'],
+      ['Übliche Werte', '12, 26 und 9.'],
+      ['So liest man es', 'Kreuzt der MACD die Signallinie von unten, nimmt der Aufwärtsschwung zu; von oben, der Abwärtsschwung. Über der Nulllinie liegt der kurze Durchschnitt über dem langen, darunter umgekehrt.'],
+      ['Wo es täuscht', 'Er ist aus Durchschnitten gerechnet und kommt deshalb spät. In Seitwärtsphasen gibt es viele Kreuzungen ohne Folgen. Er überlappt stark mit EMA und RSI, deshalb ist er hier standardmäßig aus.']
+    ] }
+  };
+
+  var P = kopie(STANDARD);
+  var data = [];
+  var papier = null;            // { name, symbol, waehrung, boerse, quelle, stand }
+  var seedZaehler = 7;
+  var rangeDays = (window.innerWidth < 600) ? 126 : 252;    // 0 = alles
+  var hover = null;
+  var R = null;           // Ergebnis der Indikatoren
+  var layout = null;
+  var legTreffer = [];
+
+  /* ---------- Rechnen ---------- */
+  function rechne() {
+    var o = [], h = [], l = [], c = [], v = [], i;
+    for (i = 0; i < data.length; i++) { o.push(data[i].o); h.push(data[i].h); l.push(data[i].l); c.push(data[i].c); v.push(data[i].v); }
+    R = {
+      ema1: I.ema(c, P.ema1.n), ema2: I.ema(c, P.ema2.n),
+      bb: I.bollinger(c, P.bb.n, P.bb.f),
+      sar: I.parabolicSar(h, l, P.sar.s, P.sar.st, P.sar.m),
+      dmi: I.dmiAdx(h, l, c, P.adx.n),
+      rsi: I.rsi(c, P.rsi.n),
+      macd: I.macd(c, P.macd.a, P.macd.b, P.macd.s),
+      atr: I.atr(h, l, c, 14)
+    };
+  }
+
+  /* ---------- Hilfen ---------- */
+  function ok(x) { return typeof x === 'number' && x === x; }
+  function fmt(x, d) {
+    if (!ok(x)) return '\u2013';
+    if (x === 0) x = 0;   // aus -0 wird 0
+    return x.toLocaleString('de-DE', { minimumFractionDigits: d === undefined ? 2 : d, maximumFractionDigits: d === undefined ? 2 : d });
+  }
+  function fmtVol(x) {
+    if (x >= 1e6) return fmt(x / 1e6, 2) + ' Mio';
+    if (x >= 1e3) return fmt(x / 1e3, 0) + ' Tsd';
+    return fmt(x, 0);
+  }
+  function datumDe(t) { return t.substr(8, 2) + '.' + t.substr(5, 2) + '.' + t.substr(0, 4); }
+  function esc(s) { return String(s === null || s === undefined ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  function niceTicks(min, max, count) {
+    var range = max - min, raw, mag, n, s, step, start, t = [], x;
+    if (!(range > 0)) return [min];
+    raw = range / count;
+    mag = Math.pow(10, Math.floor(Math.log(raw) / Math.LN10));
+    n = raw / mag;
+    s = n < 1.5 ? 1 : n < 3 ? 2 : n < 7 ? 5 : 10;
+    step = s * mag;
+    start = Math.ceil(min / step) * step;
+    for (x = start; x <= max + step * 1e-9; x += step) t.push(Math.round(x / step) * step + 0);
+    return t;
+  }
+  function setStatus(text, fehler, warnung) {
+    var el = document.getElementById('status');
+    el.textContent = text || '';
+    el.className = fehler ? 'fehler' : warnung ? 'warn' : '';
+  }
+
+  /* ---------- Überblick in Worten ---------- */
+  function proz(x, d) { return fmt(x, d === undefined ? 1 : d) + ' %'; }
+  function vorzProz(x) { return '<span class="' + (x >= 0 ? 'up' : 'dn') + '">' + (x >= 0 ? '+' : '\u2212') + fmt(Math.abs(x), 1) + ' %</span>'; }
+  function parseIso(s) { return new Date(Date.UTC(parseInt(s.substr(0, 4), 10), parseInt(s.substr(5, 2), 10) - 1, parseInt(s.substr(8, 2), 10))); }
+  function tageZurueck(s, n) { return iso(new Date(parseIso(s).getTime() - n * 86400000)); }
+  function monateZurueck(s, m) {
+    var y = parseInt(s.substr(0, 4), 10), mo = parseInt(s.substr(5, 2), 10) - 1 - m, tag = parseInt(s.substr(8, 2), 10), t = new Date(Date.UTC(y, mo, 1)), ende;
+    ende = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0)).getUTCDate();
+    return iso(new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), Math.min(tag, ende))));
+  }
+  /** Schlusskurs des letzten Handelstags am oder vor dem Stichtag; null, wenn der Verlauf erst danach beginnt. */
+  function schlussBis(stichtag) {
+    var i;
+    if (!data.length || data[0].t > stichtag) return null;
+    for (i = data.length - 1; i >= 0; i--) if (data[i].t <= stichtag) return data[i].c;
+    return null;
+  }
+  function adxWort(a) {
+    if (a < 20) return 'kein Trend';
+    if (a < 25) return 'Übergang';
+    if (a < 40) return 'Trend';
+    if (a < 50) return 'starker Trend';
+    return 'sehr stark, oft schon weit fortgeschritten';
+  }
+  function abstandText(c, e) {
+    var p = (c / e - 1) * 100;
+    return proz(Math.abs(p)) + (p >= 0 ? ' über' : ' unter');
+  }
+
+  /** Die sieben Zeilen des Überblicks: [Name, Text als HTML, Zusatz als HTML]. Rechnet nur auf dem letzten Tag. */
+  function ueberblickZeilen() {
+    var n = data.length, k = n - 1, d, rows = [], t, c, e1, e2, a, a5, pdi, mdi, r, atr, w, i, j, ws, vs, sum, vol, ratio, lb, hi, lo, hiI, loI, L, refs, parts, s;
+    if (n < 2) return rows;
+    d = data[k]; c = d.c;
+
+    // 1 Trend
+    e1 = R.ema1[k]; e2 = R.ema2[k]; t = [];
+    t.push(ok(e1) ? 'Kurs ' + abstandText(c, e1) + ' dem EMA ' + P.ema1.n : 'EMA ' + P.ema1.n + ' noch nicht berechenbar (zu wenig Verlauf)');
+    t.push(ok(e2) ? 'Kurs ' + abstandText(c, e2) + ' dem EMA ' + P.ema2.n : 'EMA ' + P.ema2.n + ' noch nicht berechenbar (zu wenig Verlauf)');
+    s = t.join('; ') + '.';
+    if (ok(e1) && ok(e2)) s += ' Der EMA ' + P.ema1.n + ' liegt ' + (e1 >= e2 ? 'über' : 'unter') + ' dem EMA ' + P.ema2.n + '.';
+    rows.push(['Trend', esc(s), '']);
+
+    // 2 Trendstärke und Richtung
+    a = R.dmi.adx[k]; a5 = k >= 5 ? R.dmi.adx[k - 5] : NaN; pdi = R.dmi.plusDI[k]; mdi = R.dmi.minusDI[k];
+    if (ok(a)) {
+      w = ok(a5) ? (a - a5 > 0.5 ? 'steigend' : a - a5 < -0.5 ? 'fallend' : 'etwa gleich') + ' (vor 5 Tagen ' + fmt(a5, 1) + ')' : '';
+      s = 'ADX ' + P.adx.n + ': ' + fmt(a, 1) + ' \u2013 ' + adxWort(a) + (w ? ', ' + w : '') + '.';
+      if (ok(pdi) && ok(mdi)) s += ' +DI ' + fmt(pdi, 1) + ' liegt ' + (pdi >= mdi ? 'über' : 'unter') + ' \u2212DI ' + fmt(mdi, 1) + ': ' + (pdi >= mdi ? 'Aufwärtsdruck' : 'Abwärtsdruck') + (a < 20 ? ' (bei schwachem Trend wenig aussagekräftig)' : '') + '.';
+    } else s = 'ADX ' + P.adx.n + ' noch nicht berechenbar (zu wenig Verlauf).';
+    rows.push(['Trendstärke', esc(s), '']);
+
+    // 3 Momentum
+    r = R.rsi[k];
+    if (ok(r)) s = 'RSI ' + P.rsi.n + ': ' + fmt(r, 1) + ' \u2013 ' + (r >= 70 ? 'hoch, im überkauften Bereich (ab 70)' : r <= 30 ? 'niedrig, im überverkauften Bereich (bis 30)' : 'im Mittelfeld, ' + (r >= 50 ? 'über' : 'unter') + ' der Mitte von 50') + '.';
+    else s = 'RSI ' + P.rsi.n + ' noch nicht berechenbar (zu wenig Verlauf).';
+    rows.push(['Momentum', esc(s), '']);
+
+    // 4 Schwankung
+    atr = R.atr[k]; s = '';
+    if (ok(atr)) s = 'ATR 14: ' + proz(atr / c * 100) + ' des Kurses (' + fmt(atr) + ') pro Tag.';
+    else s = 'ATR 14 noch nicht berechenbar (zu wenig Verlauf).';
+    ws = [];
+    for (i = Math.max(0, n - 252); i < n; i++) if (ok(R.bb.oben[i]) && ok(R.bb.unten[i]) && ok(R.bb.mitte[i]) && R.bb.mitte[i] !== 0) ws.push((R.bb.oben[i] - R.bb.unten[i]) / R.bb.mitte[i] * 100);
+    if (ws.length >= 60) {
+      w = ws[ws.length - 1]; j = 0;
+      for (i = 0; i < ws.length; i++) if (ws[i] <= w) j++;
+      vs = j / ws.length;
+      s += ' Bollinger-Bandbreite ' + proz(w) + ' des Mittelwerts \u2013 im Vergleich zum letzten Jahr ' + (vs <= 0.2 ? 'eng' : vs >= 0.8 ? 'weit' : 'mittel') + ' (weiter als bei ' + fmt(vs * 100, 0) + ' % der Tage).';
+    } else if (ok(R.bb.oben[k])) s += ' Für den Vergleich der Bandbreite mit dem letzten Jahr reicht der Verlauf nicht.';
+    rows.push(['Schwankung', esc(s), '']);
+
+    // 5 Volumen
+    if (k >= 20) {
+      sum = 0; for (i = k - 20; i < k; i++) sum += data[i].v;
+      vol = sum / 20;
+      if (vol > 0 && d.v > 0) {
+        ratio = d.v / vol;
+        s = 'Volumen ' + fmtVol(d.v) + ' \u2013 das ' + fmt(ratio, 1) + '-Fache des 20-Tage-Durchschnitts (' + fmtVol(vol) + '): ' + (ratio < 0.7 ? 'unterdurchschnittlich' : ratio < 1.3 ? 'durchschnittlich' : ratio < 2 ? 'überdurchschnittlich' : 'sehr hoch') + '.';
+      } else s = 'Kein Volumen vorhanden (bei manchen Papieren und Indizes meldet Yahoo keines).';
+    } else s = 'Zu wenig Verlauf für den Vergleich mit dem 20-Tage-Durchschnitt.';
+    rows.push(['Volumen', esc(s), '']);
+
+    // 6 Lage im Jahresbereich
+    lb = Math.min(252, n); hi = -Infinity; lo = Infinity; hiI = k; loI = k;
+    for (i = n - lb; i < n; i++) { if (data[i].h > hi) { hi = data[i].h; hiI = i; } if (data[i].l < lo) { lo = data[i].l; loI = i; } }
+    s = (lb < 252 ? 'Seit Verlaufsbeginn (' + lb + ' Tage): ' : '52-Wochen-') + 'Hoch ' + fmt(hi) + ' am ' + datumDe(data[hiI].t) + ' \u2013 Kurs ' + proz((1 - c / hi) * 100) + ' darunter; Tief ' + fmt(lo) + ' am ' + datumDe(data[loI].t) + ' \u2013 Kurs ' + proz((c / lo - 1) * 100) + ' darüber.';
+    rows.push(['Lage', esc(s), '']);
+
+    // 7 Kursveränderung (Schlusskurse; Stichtage: 7 Tage, 1 Monat, Jahreswechsel, 1 Jahr zurück)
+    L = d.t; parts = [];
+    refs = [['1 Woche', schlussBis(tageZurueck(L, 7))], ['1 Monat', schlussBis(monateZurueck(L, 1))], ['seit Jahresbeginn', schlussBis((parseInt(L.substr(0, 4), 10) - 1) + '-12-31')], ['1 Jahr', schlussBis(monateZurueck(L, 12))]];
+    for (i = 0; i < refs.length; i++) parts.push(refs[i][0] + ' ' + (refs[i][1] ? vorzProz((c / refs[i][1] - 1) * 100) : '\u2013'));
+    rows.push(['Veränderung', parts.join('<span class="z"> &nbsp;|&nbsp; </span>'), '']);
+    return rows;
+  }
+  function ueberblickZeigen() {
+    var card = document.getElementById('uebCard');
+    if (data.length < 2) { card.hidden = true; return; }
+    card.hidden = false;
+    var rows = ueberblickZeilen(), h = '', i;
+    for (i = 0; i < rows.length; i++) h += '<tr><td class="l">' + rows[i][0] + '</td><td>' + rows[i][1] + '</td></tr>';
+    document.getElementById('ueb').innerHTML = h;
+    document.getElementById('uebFuss').textContent = 'Stand ' + datumDe(data[data.length - 1].t) + '. Beschreibung in Worten, keine Kauf- oder Verkaufsaussage. Die Schwellen (zum Beispiel ADX 25, RSI 30 und 70) sind Konventionen, siehe das Fragezeichen.';
+  }
+
+  /* ---------- Hilfe-Fenster ---------- */
+  var dlg = document.getElementById('hilfeDlg');
+  function zeigeHilfe(id) {
+    var h = HILFE[id], html = '', i;
+    if (!h) return;
+    for (i = 0; i < h.teile.length; i++) html += '<h3>' + esc(h.teile[i][0]) + '</h3><p>' + esc(h.teile[i][1]) + '</p>';
+    if (id === 'adx' ) html += '<h3>Siehe auch</h3><p>DMI (+DI, \u2212DI) und DX im Kasten darunter.</p>';
+    document.getElementById('hilfeTitel').textContent = h.titel;
+    document.getElementById('hilfeInhalt').innerHTML = html;
+    dlg.hidden = false;
+    document.getElementById('hilfeZu').focus();
+  }
+  function schliesseHilfe() { dlg.hidden = true; }
+  document.getElementById('hilfeZu').addEventListener('click', schliesseHilfe);
+  dlg.addEventListener('click', function (e) { if (e.target === dlg) schliesseHilfe(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !dlg.hidden) schliesseHilfe(); });
+  document.getElementById('hilfeUeb').addEventListener('click', function () { zeigeHilfe('ueberblick'); });
+
+  /* ---------- Bedienfeld ---------- */
+  var ctl = document.getElementById('ctl');
+  function beschreibe(d) {
+    var t = [], j;
+    for (j = 0; j < d.felder.length; j++) t.push(d.felder[j][1] + ' ' + String(STANDARD[d.id][d.felder[j][0]]).replace('.', ','));
+    return t.join(', ');
+  }
+  function baueBedienfeld() {
+    var html = '', i, j, d, f, x;
+    for (i = 0; i < DEF.length; i++) {
+      d = DEF[i];
+      html += '<div class="ind" id="ind_' + d.id + '"><div class="hd"><input type="checkbox" id="an_' + d.id + '" aria-label="' + d.titel + ' anzeigen">' +
+        '<span class="sw" style="background:' + d.farbe + '"></span><label for="an_' + d.id + '">' + d.titel + '</label><span class="gap"></span>' +
+        '<button type="button" class="klein" id="std_' + d.id + '" title="Setzt ' + d.titel + ' auf die üblichen Werte zurück' + (d.felder.length ? ' (' + beschreibe(d) + ')' : '') + '.">Standard</button>' +
+        '<button type="button" class="q" id="hq_' + d.id + '" title="Erklärt kurz, was ' + d.titel + ' zeigt, welche Werte üblich sind und wie man die Linie liest.">?</button></div>';
+      if (d.felder.length) {
+        html += '<div class="ps">';
+        for (j = 0; j < d.felder.length; j++) {
+          f = d.felder[j];
+          html += '<label class="p">' + f[1] + ' <input type="number" id="f_' + d.id + '_' + f[0] + '" min="' + f[2] + '" max="' + f[3] + '" step="' + f[4] + '"></label>';
+        }
+        html += '</div>';
+      }
+      if (d.hinweis) html += '<div class="ps hinweis">' + d.hinweis + '</div>';
+      if (d.extras) {
+        html += '<div class="ps">';
+        for (j = 0; j < d.extras.length; j++) {
+          x = d.extras[j];
+          html += '<label class="p"><input type="checkbox" id="x_' + d.id + '_' + x[0] + '"> ' + x[1] + '</label>' +
+            (x[0] === 'dmi' ? '<button type="button" class="q" id="hq_dmi" title="Erklärt +DI, \u2212DI und die DX-Linie.">?</button>' : '');
+        }
+        html += '</div>';
+      }
+      html += '</div>';
+    }
+    ctl.innerHTML = html;
+    for (i = 0; i < DEF.length; i++) {
+      (function (d) {
+        document.getElementById('an_' + d.id).addEventListener('change', function (e) {
+          P[d.id].an = e.target.checked; zeigeStand(); neuZeichnen(false); merke();
+        });
+        document.getElementById('std_' + d.id).addEventListener('click', function () {
+          P[d.id] = kopie(STANDARD[d.id]); rechne(); zeigeStand(); felderPruefen(); neuZeichnen(false); merke();
+        });
+        document.getElementById('hq_' + d.id).addEventListener('click', function () { zeigeHilfe(d.hilfe); });
+        d.felder.forEach(function (f) {
+          var el = document.getElementById('f_' + d.id + '_' + f[0]);
+          el.addEventListener('input', function () { feldGeaendert(d, f, el); });
+        });
+        (d.extras || []).forEach(function (x) {
+          document.getElementById('x_' + d.id + '_' + x[0]).addEventListener('change', function (e) { P[d.id][x[0]] = e.target.checked; zeigeStand(); neuZeichnen(false); merke(); });
+        });
+      })(DEF[i]);
+    }
+    document.getElementById('hq_dmi').addEventListener('click', function () { zeigeHilfe('dmi'); });
+  }
+  function zeigeStand() {
+    DEF.forEach(function (d) {
+      var box = document.getElementById('an_' + d.id);
+      box.checked = !!P[d.id].an;
+      document.getElementById('ind_' + d.id).className = 'ind' + (P[d.id].an ? '' : ' off');
+      d.felder.forEach(function (f) {
+        var el = document.getElementById('f_' + d.id + '_' + f[0]);
+        if (document.activeElement !== el) el.value = P[d.id][f[0]];
+      });
+      (d.extras || []).forEach(function (x) { document.getElementById('x_' + d.id + '_' + x[0]).checked = !!P[d.id][x[0]]; });
+    });
+  }
+  function feldGeaendert(d, f, el) {
+    var x = parseFloat(String(el.value).replace(',', '.')), integer = (f[4] === 1);
+    var gueltig = ok(x) && x >= f[2] && x <= f[3] && (!integer || Math.floor(x) === x);
+    if (d.id === 'macd') {
+      var a = f[0] === 'a' ? x : P.macd.a, b = f[0] === 'b' ? x : P.macd.b;
+      if (!(a < b)) gueltig = false;
+    }
+    el.className = gueltig ? '' : 'bad';
+    if (!gueltig) return;
+    P[d.id][f[0]] = x;
+    rechne();
+    neuZeichnen(false);
+    merke();
+  }
+  /** Schaltet eine Anzeige um (Klick auf die Legende im Diagramm). DMI schaltet +DI und \u2212DI gemeinsam, DX getrennt. */
+  function schalte(a) {
+    if (a === 'dmi') P.adx.dmi = !P.adx.dmi;
+    else if (a === 'dx') P.adx.dx = !P.adx.dx;
+    else if (P[a]) P[a].an = !P[a].an;
+    zeigeStand(); neuZeichnen(false); merke();
+  }
+
+  /* ---------- Zeichnen ---------- */
+  var cv = document.getElementById('chart'), ctx = cv.getContext('2d');
+  var PAD_L = 8, PAD_R = 60, AXIS_H = 24;
+
+  function paneListe() {
+    var l = ['price'];
+    if (P.vol.an) l.push('vol');
+    if (P.adx.an) l.push('adx');
+    if (P.adx.dmi) l.push('dmi');
+    if (P.rsi.an) l.push('rsi');
+    if (P.macd.an) l.push('macd');
+    return l;
+  }
+
+  function sichtbar() {
+    var n = data.length, k = rangeDays === 0 ? n : Math.min(rangeDays, n);
+    return { first: n - k, last: n - 1, n: k };
+  }
+
+  function berechneLayout() {
+    var w = Math.max(320, cv.parentNode.clientWidth - 24);
+    var s = sichtbar(), panes = paneListe(), h = 0, y = 4, out = [], i, ph;
+    for (i = 0; i < panes.length; i++) {
+      ph = panes[i] === 'price' ? (w < 600 ? 300 : 380) : (w < 600 ? 90 : 110);
+      out.push({ id: panes[i], top: y, h: ph });
+      y += ph + (i < panes.length - 1 ? 16 : 0);
+    }
+    h = y + AXIS_H;
+    layout = { w: w, h: h, panes: out, first: s.first, last: s.last, n: s.n,
+      plotW: w - PAD_L - PAD_R };
+    layout.step = layout.plotW / s.n;
+  }
+  function xOf(i) { return PAD_L + (i - layout.first + 0.5) * layout.step; }
+
+  function setzeGroesse() {
+    var dpr = window.devicePixelRatio || 1;
+    cv.style.width = layout.w + 'px';
+    cv.style.height = layout.h + 'px';
+    cv.width = Math.round(layout.w * dpr);
+    cv.height = Math.round(layout.h * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function bereich(pane) {
+    var a = layout.first, b = layout.last, i, lo = Infinity, hi = -Infinity, x;
+    function bez(v) { if (ok(v)) { if (v < lo) lo = v; if (v > hi) hi = v; } }
+    if (pane.id === 'price') {
+      for (i = a; i <= b; i++) {
+        bez(data[i].h); bez(data[i].l);
+        if (P.bb.an) { bez(R.bb.oben[i]); bez(R.bb.unten[i]); }
+        if (P.sar.an) bez(R.sar.sar[i]);
+      }
+      x = (hi - lo) * 0.05; lo -= x; hi += x;
+    } else if (pane.id === 'vol') {
+      lo = 0; for (i = a; i <= b; i++) bez(data[i].v); hi *= 1.08;
+    } else if (pane.id === 'adx') {
+      lo = 0; for (i = a; i <= b; i++) bez(R.dmi.adx[i]);
+      hi = Math.max(hi * 1.1, 30);
+    } else if (pane.id === 'dmi') {
+      lo = 0; for (i = a; i <= b; i++) { bez(R.dmi.plusDI[i]); bez(R.dmi.minusDI[i]); if (P.adx.dx) bez(R.dmi.dx[i]); }
+      hi = P.adx.dx ? 100 : Math.max(hi * 1.1, 30);
+    } else if (pane.id === 'rsi') {
+      lo = 0; hi = 100;
+    } else if (pane.id === 'macd') {
+      for (i = a; i <= b; i++) { bez(R.macd.macd[i]); bez(R.macd.signal[i]); bez(R.macd.hist[i]); bez(0); }
+      x = (hi - lo) * 0.08; lo -= x; hi += x;
+    }
+    if (!(hi > lo)) { lo = lo - 1; hi = hi + 1; }
+    return { lo: lo, hi: hi };
+  }
+
+  function yOf(pane, v) { return pane.top + pane.h * (1 - (v - pane.lo) / (pane.hi - pane.lo)); }
+
+  function linie(pane, arr, farbe, breite, dash) {
+    var i, started = false, a = layout.first, b = layout.last, y;
+    ctx.beginPath();
+    for (i = a; i <= b; i++) {
+      if (!ok(arr[i])) { started = false; continue; }
+      y = yOf(pane, arr[i]);
+      if (!started) { ctx.moveTo(xOf(i), y); started = true; } else ctx.lineTo(xOf(i), y);
+    }
+    ctx.strokeStyle = farbe; ctx.lineWidth = breite || 1.4;
+    if (ctx.setLineDash) ctx.setLineDash(dash || []);
+    ctx.stroke();
+    if (ctx.setLineDash) ctx.setLineDash([]);
+  }
+
+  function waagerecht(pane, v, farbe, dash) {
+    var y = yOf(pane, v);
+    ctx.beginPath(); ctx.moveTo(PAD_L, y); ctx.lineTo(PAD_L + layout.plotW, y);
+    ctx.strokeStyle = farbe; ctx.lineWidth = 1;
+    if (ctx.setLineDash) ctx.setLineDash(dash || []);
+    ctx.stroke();
+    if (ctx.setLineDash) ctx.setLineDash([]);
+  }
+
+  function achse(pane, dez, fmtFn) {
+    var ticks = niceTicks(pane.lo, pane.hi, Math.max(2, Math.floor(pane.h / 48))), i, y;
+    ctx.font = '11px system-ui, Arial, sans-serif';
+    ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+    for (i = 0; i < ticks.length; i++) {
+      y = yOf(pane, ticks[i]);
+      ctx.beginPath(); ctx.moveTo(PAD_L, y); ctx.lineTo(PAD_L + layout.plotW, y);
+      ctx.strokeStyle = '#eef1f4'; ctx.lineWidth = 1; ctx.stroke();
+      ctx.fillStyle = '#6b7785';
+      ctx.fillText(fmtFn ? fmtFn(ticks[i]) : fmt(ticks[i], dez), PAD_L + layout.plotW + 6, y);
+    }
+  }
+
+  /** Legende eines Fensters. Teile: [Text, Farbe, Aktion]; ein Klick auf einen Teil mit Aktion blendet ihn aus (siehe schalte). */
+  function legende(pane, teile) {
+    var x0 = PAD_L + 6, x = x0, y = pane.top + 12, i, w, maxX = PAD_L + layout.plotW - 6, zeilen = [[]], z = 0, k, seg;
+    ctx.font = '11.5px system-ui, Arial, sans-serif';
+    ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+    // erst in Zeilen einteilen (Umbruch zwischen den Teilen), dann mit heller Unterlage zeichnen
+    for (i = 0; i < teile.length; i++) {
+      w = ctx.measureText(teile[i][0]).width;
+      if (x + w > maxX && zeilen[z].length) { z++; zeilen[z] = []; x = x0; }
+      zeilen[z].push([teile[i][0], teile[i][1], x, w, teile[i][2] || null]);
+      x += w;
+    }
+    for (z = 0; z < zeilen.length; z++) {
+      if (!zeilen[z].length) continue;
+      var last = zeilen[z][zeilen[z].length - 1];
+      ctx.fillStyle = 'rgba(255,255,255,0.78)';
+      ctx.fillRect(x0 - 3, y + z * 14 - 7, last[2] + last[3] - x0 + 5, 14);
+      for (k = 0; k < zeilen[z].length; k++) {
+        seg = zeilen[z][k];
+        ctx.fillStyle = seg[1];
+        ctx.fillText(seg[0], seg[2], y + z * 14);
+        if (seg[4]) legTreffer.push({ x: seg[2], y: y + z * 14 - 7, w: seg[3], h: 14, a: seg[4] });
+      }
+    }
+  }
+
+  function idx() { return hover === null ? layout.last : hover; }
+
+  function zeichnePreis(pane) {
+    var a = layout.first, b = layout.last, i, d, bw = Math.max(1, layout.step * 0.68), up, x, yo, yc, yh, yl, k = idx();
+    achse(pane, 2);
+    // Bollinger: Fläche und Linien
+    if (P.bb.an) {
+      var gestartet = false, j;
+      ctx.beginPath();
+      for (i = a; i <= b; i++) {
+        if (!ok(R.bb.oben[i])) continue;
+        if (!gestartet) { ctx.moveTo(xOf(i), yOf(pane, R.bb.oben[i])); gestartet = true; } else ctx.lineTo(xOf(i), yOf(pane, R.bb.oben[i]));
+      }
+      for (j = b; j >= a; j--) { if (ok(R.bb.unten[j])) ctx.lineTo(xOf(j), yOf(pane, R.bb.unten[j])); }
+      ctx.closePath(); ctx.fillStyle = 'rgba(138,99,210,0.08)'; ctx.fill();
+      linie(pane, R.bb.oben, FARBE.bb, 1.1); linie(pane, R.bb.unten, FARBE.bb, 1.1);
+      linie(pane, R.bb.mitte, FARBE.bb, 1, [4, 3]);
+    }
+    if (P.ema2.an) linie(pane, R.ema2, FARBE.ema2, 1.6);
+    if (P.ema1.an) linie(pane, R.ema1, FARBE.ema1, 1.6);
+    for (i = a; i <= b; i++) {
+      d = data[i]; up = d.c >= d.o; x = xOf(i);
+      yh = yOf(pane, d.h); yl = yOf(pane, d.l); yo = yOf(pane, d.o); yc = yOf(pane, d.c);
+      ctx.strokeStyle = up ? '#0a8a4a' : '#c62828'; ctx.fillStyle = up ? '#0a8a4a' : '#c62828'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(Math.round(x) + 0.5, yh); ctx.lineTo(Math.round(x) + 0.5, yl); ctx.stroke();
+      ctx.fillRect(x - bw / 2, Math.min(yo, yc), bw, Math.max(1, Math.abs(yc - yo)));
+    }
+    if (P.sar.an) {
+      for (i = a; i <= b; i++) {
+        if (!ok(R.sar.sar[i])) continue;
+        ctx.beginPath(); ctx.arc(xOf(i), yOf(pane, R.sar.sar[i]), Math.max(1.3, Math.min(2.4, layout.step * 0.28)), 0, 6.2832);
+        ctx.fillStyle = R.sar.steigend[i] ? FARBE.sarUp : FARBE.sarDn; ctx.fill();
+      }
+    }
+    var t = [['Kurs ' + fmt(data[k].c) + '   ', '#1f2933']];
+    if (P.ema1.an) t.push(['EMA ' + P.ema1.n + ' ' + fmt(R.ema1[k]) + '   ', FARBE.ema1, 'ema1']);
+    if (P.ema2.an) t.push(['EMA ' + P.ema2.n + ' ' + fmt(R.ema2[k]) + '   ', FARBE.ema2, 'ema2']);
+    if (P.bb.an) t.push(['Bollinger ' + P.bb.n + '/' + fmt(P.bb.f, 1).replace(',0', '') + ' ' + fmt(R.bb.unten[k]) + ' | ' + fmt(R.bb.mitte[k]) + ' | ' + fmt(R.bb.oben[k]) + '   ', FARBE.bb, 'bb']);
+    if (P.sar.an) t.push(['SAR ' + fmt(R.sar.sar[k]), R.sar.steigend[k] ? FARBE.sarUp : FARBE.sarDn, 'sar']);
+    legende(pane, t);
+  }
+
+  function zeichneVol(pane) {
+    var a = layout.first, b = layout.last, i, d, bw = Math.max(1, layout.step * 0.68), y0 = yOf(pane, 0);
+    achse(pane, 0, fmtVol);
+    for (i = a; i <= b; i++) {
+      d = data[i]; ctx.fillStyle = d.c >= d.o ? 'rgba(10,138,74,.55)' : 'rgba(198,40,40,.55)';
+      ctx.fillRect(xOf(i) - bw / 2, yOf(pane, d.v), bw, y0 - yOf(pane, d.v));
+    }
+    legende(pane, [['Volumen ' + fmtVol(data[idx()].v), '#6b7785', 'vol']]);
+  }
+
+  function zeichneAdx(pane) {
+    var k = idx();
+    achse(pane, 0);
+    waagerecht(pane, 20, '#e1e5ea', [2, 3]);
+    waagerecht(pane, 25, '#c9d0d8', [4, 3]);
+    linie(pane, R.dmi.adx, FARBE.adx, 1.8);
+    legende(pane, [['ADX(' + P.adx.n + ') ' + fmt(R.dmi.adx[k], 3) + (ok(R.dmi.adx[k]) ? ' \u2013 ' + adxWort(R.dmi.adx[k]) : ''), FARBE.adx, 'adx']]);
+  }
+
+  function zeichneDmi(pane) {
+    var k = idx(), t = [];
+    achse(pane, 0);
+    waagerecht(pane, 25, '#c9d0d8', [4, 3]);
+    if (P.adx.dx) linie(pane, R.dmi.dx, FARBE.dx, 1.4);
+    linie(pane, R.dmi.plusDI, FARBE.pdi, 1.4);
+    linie(pane, R.dmi.minusDI, FARBE.mdi, 1.4);
+    t.push(['DMI(' + P.adx.n + ')   ', '#1f2933', 'dmi']);
+    if (P.adx.dx) t.push(['DX ' + fmt(R.dmi.dx[k], 2) + '   ', FARBE.dx, 'dx']);
+    t.push(['+DI ' + fmt(R.dmi.plusDI[k], 2) + '   ', FARBE.pdi, 'dmi']); t.push(['\u2212DI ' + fmt(R.dmi.minusDI[k], 2), FARBE.mdi, 'dmi']);
+    legende(pane, t);
+  }
+
+  function zeichneRsi(pane) {
+    var k = idx();
+    achse(pane, 0);
+    waagerecht(pane, 70, '#c9d0d8', [4, 3]); waagerecht(pane, 30, '#c9d0d8', [4, 3]);
+    linie(pane, R.rsi, FARBE.rsi, 1.5);
+    legende(pane, [['RSI ' + P.rsi.n + ' ' + fmt(R.rsi[k]), FARBE.rsi, 'rsi']]);
+  }
+
+  function zeichneMacd(pane) {
+    var a = layout.first, b = layout.last, i, v, bw = Math.max(1, layout.step * 0.6), y0, k = idx();
+    achse(pane, 2);
+    waagerecht(pane, 0, '#b8c0ca');
+    y0 = yOf(pane, 0);
+    for (i = a; i <= b; i++) {
+      v = R.macd.hist[i]; if (!ok(v)) continue;
+      ctx.fillStyle = v >= 0 ? 'rgba(10,138,74,.5)' : 'rgba(198,40,40,.5)';
+      ctx.fillRect(xOf(i) - bw / 2, Math.min(y0, yOf(pane, v)), bw, Math.max(1, Math.abs(yOf(pane, v) - y0)));
+    }
+    linie(pane, R.macd.macd, FARBE.macd, 1.4);
+    linie(pane, R.macd.signal, FARBE.sig, 1.4);
+    legende(pane, [['MACD ' + P.macd.a + '/' + P.macd.b + '/' + P.macd.s + ' ' + fmt(R.macd.macd[k]) + '   ', FARBE.macd, 'macd'], ['Signal ' + fmt(R.macd.signal[k]) + '   ', FARBE.sig, 'macd'], ['Histogramm ' + fmt(R.macd.hist[k]), '#6b7785', 'macd']]);
+  }
+
+  function zeichneDatum() {
+    var a = layout.first, b = layout.last, i, lastM = '', labels = [], y = layout.panes[layout.panes.length - 1].top + layout.panes[layout.panes.length - 1].h, minAbstand = 62, lastX = -1e9, x, m, ms = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'], txt;
+    for (i = a; i <= b; i++) {
+      m = data[i].t.substr(0, 7);
+      if (m !== lastM) { labels.push(i); lastM = m; }
+    }
+    ctx.font = '11px system-ui, Arial, sans-serif'; ctx.textBaseline = 'top'; ctx.textAlign = 'center'; ctx.fillStyle = '#6b7785';
+    for (i = 0; i < labels.length; i++) {
+      x = xOf(labels[i]);
+      if (x - lastX < minAbstand || x < PAD_L + 14 || x > PAD_L + layout.plotW - 14) continue;
+      txt = ms[parseInt(data[labels[i]].t.substr(5, 2), 10) - 1] + (data[labels[i]].t.substr(5, 2) === '01' || i === 0 ? ' ' + data[labels[i]].t.substr(2, 2) : '');
+      ctx.fillText(txt, x, y + 6);
+      lastX = x;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + 4); ctx.strokeStyle = '#b8c0ca'; ctx.lineWidth = 1; ctx.stroke();
+    }
+  }
+
+  function zeichneFadenkreuz() {
+    if (hover === null) return;
+    var x = xOf(hover), last = layout.panes[layout.panes.length - 1], y1 = last.top + last.h;
+    ctx.beginPath(); ctx.moveTo(Math.round(x) + 0.5, layout.panes[0].top); ctx.lineTo(Math.round(x) + 0.5, y1);
+    ctx.strokeStyle = 'rgba(31,41,51,.35)'; ctx.lineWidth = 1; ctx.stroke();
+    ctx.font = '11px system-ui, Arial, sans-serif'; ctx.textBaseline = 'top'; ctx.textAlign = 'center';
+    var txt = datumDe(data[hover].t), w = ctx.measureText(txt).width + 10, bx = Math.max(PAD_L, Math.min(PAD_L + layout.plotW - w, x - w / 2));
+    ctx.fillStyle = '#1f2933'; ctx.fillRect(bx, y1 + 2, w, 17);
+    ctx.fillStyle = '#fff'; ctx.fillText(txt, bx + w / 2, y1 + 5);
+  }
+
+  function zeichne() {
+    var i, p;
+    legTreffer = [];
+    ctx.clearRect(0, 0, layout.w, layout.h);
+    for (i = 0; i < layout.panes.length; i++) {
+      p = layout.panes[i];
+      var br = bereich(p); p.lo = br.lo; p.hi = br.hi;
+      ctx.fillStyle = '#fff'; ctx.fillRect(PAD_L, p.top, layout.plotW, p.h);
+      ctx.strokeStyle = '#d9dee5'; ctx.lineWidth = 1; ctx.strokeRect(PAD_L + 0.5, p.top + 0.5, layout.plotW - 1, p.h - 1);
+      ctx.save(); ctx.beginPath(); ctx.rect(PAD_L, p.top, layout.plotW, p.h); ctx.clip();
+      if (p.id === 'price') zeichnePreis(p);
+      else if (p.id === 'vol') zeichneVol(p);
+      else if (p.id === 'adx') zeichneAdx(p);
+      else if (p.id === 'dmi') zeichneDmi(p);
+      else if (p.id === 'rsi') zeichneRsi(p);
+      else if (p.id === 'macd') zeichneMacd(p);
+      ctx.restore();
+      // Achsenbeschriftung liegt rechts außerhalb des Ausschnitts
+      ctx.save(); ctx.beginPath(); ctx.rect(PAD_L + layout.plotW, p.top - 6, PAD_R, p.h + 12); ctx.clip();
+      var ticks = niceTicks(p.lo, p.hi, Math.max(2, Math.floor(p.h / 48))), j;
+      ctx.fillStyle = '#fff'; ctx.fillRect(PAD_L + layout.plotW, p.top - 6, PAD_R, p.h + 12);
+      ctx.font = '11px system-ui, Arial, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.fillStyle = '#6b7785';
+      for (j = 0; j < ticks.length; j++) ctx.fillText(p.id === 'vol' ? fmtVol(ticks[j]) : fmt(ticks[j], p.id === 'adx' || p.id === 'dmi' || p.id === 'rsi' ? 0 : 2), PAD_L + layout.plotW + 6, yOf(p, ticks[j]));
+      ctx.restore();
+    }
+    zeichneDatum();
+    zeichneFadenkreuz();
+    kopfzeile();
+  }
+
+  function kopfzeile() {
+    var k = idx(), d = data[k], vor = k > 0 ? data[k - 1].c : d.o, ch = (d.c / vor - 1) * 100;
+    var titel = papier ? papier.name + ' (' + papier.symbol + (papier.waehrung ? ', ' + papier.waehrung : '') + ')' : '';
+    document.getElementById('head').innerHTML = '<b>' + esc(titel) + '</b><span>' + datumDe(d.t) + '</span><span>Eröffnung ' + fmt(d.o) + '</span><span>Hoch ' + fmt(d.h) + '</span><span>Tief ' + fmt(d.l) + '</span><span>Schluss <b>' + fmt(d.c) + '</b></span><span class="' + (ch >= 0 ? 'up' : 'dn') + '">' + (ch >= 0 ? '+' : '') + fmt(ch) + ' % zum Vortag</span>';
+    // Wertetabelle
+    var zeilen = [['Schlusskurs', fmt(d.c)]];
+    if (P.ema1.an) zeilen.push(['EMA ' + P.ema1.n, fmt(R.ema1[k], 4)]);
+    if (P.ema2.an) zeilen.push(['EMA ' + P.ema2.n, fmt(R.ema2[k], 4)]);
+    if (P.bb.an) { zeilen.push(['Bollinger oben', fmt(R.bb.oben[k], 4)]); zeilen.push(['Bollinger Mitte', fmt(R.bb.mitte[k], 4)]); zeilen.push(['Bollinger unten', fmt(R.bb.unten[k], 4)]); }
+    if (P.sar.an) zeilen.push(['Parabolic SAR (' + (R.sar.steigend[k] ? 'unter dem Kurs' : 'über dem Kurs') + ')', fmt(R.sar.sar[k], 4)]);
+    if (P.adx.an) zeilen.push(['ADX ' + P.adx.n, fmt(R.dmi.adx[k], 4)]);
+    if (P.adx.dmi) { zeilen.push(['+DI ' + P.adx.n, fmt(R.dmi.plusDI[k], 4)]); zeilen.push(['\u2212DI ' + P.adx.n, fmt(R.dmi.minusDI[k], 4)]); if (P.adx.dx) zeilen.push(['DX ' + P.adx.n, fmt(R.dmi.dx[k], 4)]); }
+    if (P.rsi.an) zeilen.push(['RSI ' + P.rsi.n, fmt(R.rsi[k], 4)]);
+    if (P.macd.an) { zeilen.push(['MACD', fmt(R.macd.macd[k], 4)]); zeilen.push(['Signal', fmt(R.macd.signal[k], 4)]); zeilen.push(['Histogramm', fmt(R.macd.hist[k], 4)]); }
+    zeilen.push(['ATR 14', fmt(R.atr[k], 4)]);
+    var h = '<tr><th>' + datumDe(d.t) + '</th><th></th></tr>', i;
+    for (i = 0; i < zeilen.length; i++) h += '<tr><td>' + zeilen[i][0] + '</td><td>' + zeilen[i][1] + '</td></tr>';
+    document.getElementById('wtab').innerHTML = h;
+  }
+
+  function fussText() {
+    var s = sichtbar(), t = data.length + ' Tageskerzen' + (papier && papier.quelle ? ' (' + papier.quelle + (papier.stand ? ', abgerufen ' + datumDe(papier.stand) : '') + ')' : '') + ', gezeigt ' + s.n + '. ';
+    t += 'Die Werte oben in jedem Fenster gelten für den Tag unter dem Fadenkreuz (ohne Fadenkreuz: letzter Tag). Ein Klick auf eine Legendenzeile blendet sie aus; zurück geht es im Bedienfeld oben. ';
+    t += 'Der Start der Linien (zum Beispiel EMA 200) braucht so viele Tage Vorlauf, wie die Länge angibt. Der letzte Tag kann unvollständig sein, solange die Börse geöffnet ist.';
+    document.getElementById('fuss').textContent = t;
+  }
+
+  function neuZeichnen(layoutNeu) {
+    var da = data.length > 1;
+    document.getElementById('chartCard').hidden = !da;
+    document.getElementById('werteCard').hidden = !da;
+    if (!da) { document.getElementById('uebCard').hidden = true; return; }
+    berechneLayout(); setzeGroesse();
+    fussText();
+    zeichne();
+    ueberblickZeigen();
+  }
+
+  /* ---------- Ereignisse ---------- */
+  function indexAus(ev) {
+    var r = cv.getBoundingClientRect(), x = ev.clientX - r.left, i = layout.first + Math.floor((x - PAD_L) / layout.step);
+    if (x < PAD_L || x > PAD_L + layout.plotW) return null;
+    return Math.max(layout.first, Math.min(layout.last, i));
+  }
+  function treffer(ev) {
+    var r = cv.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top, i, t;
+    for (i = 0; i < legTreffer.length; i++) {
+      t = legTreffer[i];
+      if (x >= t.x && x <= t.x + t.w && y >= t.y && y <= t.y + t.h) return t;
+    }
+    return null;
+  }
+  cv.addEventListener('pointermove', function (ev) {
+    if (!layout) return;
+    var i = indexAus(ev), t = treffer(ev);
+    cv.style.cursor = t ? 'pointer' : 'crosshair';
+    if (i !== hover) { hover = i; zeichne(); }
+  });
+  cv.addEventListener('pointerleave', function () { if (hover !== null) { hover = null; zeichne(); } });
+  cv.addEventListener('pointerdown', function (ev) {
+    if (!layout) return;
+    var t = treffer(ev);
+    if (t) { schalte(t.a); return; }
+    var i = indexAus(ev); if (i !== hover) { hover = i; zeichne(); }
+  });
+
+  var zr = document.getElementById('zeitraum');
+  [['3 Monate', 63], ['6 Monate', 126], ['1 Jahr', 252], ['2 Jahre', 504], ['Alles', 0]].forEach(function (z) {
+    var b = document.createElement('button');
+    b.type = 'button'; b.textContent = z[0]; b.setAttribute('data-n', z[1]);
+    b.title = z[1] === 0 ? 'Zeigt den ganzen vorhandenen Verlauf.' : 'Zeigt die letzten ' + z[0] + ' (etwa ' + z[1] + ' Handelstage).';
+    b.addEventListener('click', function () { rangeDays = z[1]; hover = null; markiereZeitraum(); neuZeichnen(); merke(); });
+    zr.appendChild(b);
+  });
+  function markiereZeitraum() {
+    var bs = zr.getElementsByTagName('button'), i;
+    for (i = 0; i < bs.length; i++) bs[i].className = (parseInt(bs[i].getAttribute('data-n'), 10) === rangeDays) ? 'on' : '';
+  }
+
+  document.getElementById('standard').addEventListener('click', function () { P = kopie(STANDARD); rechne(); zeigeStand(); felderPruefen(); neuZeichnen(); merke(); });
+  document.getElementById('adx21').addEventListener('click', function () { P.adx.an = true; P.adx.n = 21; rechne(); zeigeStand(); felderPruefen(); neuZeichnen(); merke(); });
+  document.getElementById('neu').addEventListener('click', function () {
+    seedZaehler += 1; data = erfinde(1000, seedZaehler); papier = { name: 'Beispiel AG (erfunden)', symbol: 'BSP.DE', waehrung: 'EUR', quelle: 'erfundene Daten', stand: '' };
+    hover = null; rechne(); neuZeichnen();
+  });
+  function felderPruefen() {
+    var els = document.getElementsByTagName('input'), i;
+    for (i = 0; i < els.length; i++) if (els[i].type === 'number') els[i].className = '';
+  }
+
+  var rt = null;
+  window.addEventListener('resize', function () { clearTimeout(rt); rt = setTimeout(function () { if (data.length > 1) neuZeichnen(); }, 80); });
+  if (window.ResizeObserver) { new ResizeObserver(function () { clearTimeout(rt); rt = setTimeout(function () { if (layout && data.length > 1 && Math.abs((cv.parentNode.clientWidth - 24) - layout.w) > 2) neuZeichnen(); }, 60); }).observe(cv.parentNode); }
+
+  /* ---------- Papier wählen ---------- */
+  var schnell = (PLUGIN ? (START.schnellwahl || []) : MOCK_PAPIERE);
+  var gewaehlt = null;
+  function zeigeSchnellwahl() {
+    var el = document.getElementById('schnell'), i, b;
+    el.innerHTML = '';
+    if (!schnell.length) {
+      el.innerHTML = '<span class="z" style="color:var(--mute);font-size:12.5px">' + (PLUGIN ? 'Keine Depotpapiere mit bekanntem Yahoo-Symbol gefunden. Symbole werden im Depot unter Kurse gespeichert; hier kannst du auch direkt suchen.' : '') + '</span>';
+      return;
+    }
+    for (i = 0; i < schnell.length; i++) {
+      b = document.createElement('button');
+      b.type = 'button'; b.textContent = schnell[i].name || schnell[i].symbol;
+      b.setAttribute('data-symbol', schnell[i].symbol);
+      b.title = 'Zeigt ' + (schnell[i].name || schnell[i].symbol) + ' (Symbol ' + schnell[i].symbol + ').';
+      b.className = (gewaehlt === schnell[i].symbol) ? 'on' : '';
+      (function (s) { b.addEventListener('click', function () { ladePapier(s.symbol, s.name); }); })(schnell[i]);
+      el.appendChild(b);
+    }
+  }
+  var ladeNr = 0;
+  function ladePapier(symbol, name, erzwingen) {
+    var mein = ++ladeNr;
+    gewaehlt = symbol; zeigeSchnellwahl();
+    setStatus('Lade ' + (name || symbol) + ' \u2026', false);
+    anfrage('kerzen', { symbol: symbol, name: name || '', neu: !!erzwingen }, function (a) {
+      if (mein !== ladeNr) return;
+      var k = a.kerzen, i, d = [];
+      for (i = 0; i < k.t.length; i++) d.push({ t: k.t[i], o: k.o[i], h: k.h[i], l: k.l[i], c: k.c[i], v: k.v[i] });
+      data = d;
+      papier = { name: a.name || name || symbol, symbol: a.symbol || symbol, waehrung: a.waehrung || '', boerse: a.boerse || '', quelle: a.quelle || '', stand: a.stand || '' };
+      hover = null; rechne();
+      if (data.length < 2) setStatus('Zu ' + symbol + ' gibt es keine Kurse.', true);
+      else setStatus(a.hinweis || '', false, !!a.hinweis);
+      document.getElementById('neuLaden').hidden = !PLUGIN || data.length < 2;
+      neuZeichnen(); merke();
+    }, function (text) {
+      if (mein !== ladeNr) return;
+      setStatus('Die Kurse konnten nicht geladen werden: ' + text, true);
+    });
+  }
+  function sucheStarten() {
+    var text = document.getElementById('suchfeld').value.trim(), el = document.getElementById('treffer');
+    if (!text) { setStatus('Bitte ein Symbol, eine WKN, eine ISIN oder einen Namen eingeben.', true); return; }
+    el.innerHTML = '';
+    setStatus('Suche \u201e' + text + '\u201c \u2026', false);
+    anfrage('suche', { text: text }, function (a) {
+      var t = a.treffer || [], i, h = '';
+      if (!t.length) { setStatus('Nichts gefunden zu \u201e' + text + '\u201c.' + (a.hinweis ? ' ' + a.hinweis : ''), true); return; }
+      setStatus((a.hinweis ? a.hinweis + ' ' : '') + t.length + ' Treffer \u2013 bitte einen wählen. Die ersten sind meist die deutschen Börsenplätze (in Euro).', false);
+      for (i = 0; i < t.length; i++)
+        h += '<button type="button" data-i="' + i + '" title="Zeigt ' + esc(t[i].symbol) + ' mit Kerzendiagramm und Indikatoren."><span class="sy">' + esc(t[i].symbol) + '</span><span class="bo">' + esc(t[i].boerse || '') + '</span><span>' + esc(t[i].name || '') + '</span></button>';
+      el.innerHTML = h;
+      var bs = el.getElementsByTagName('button');
+      for (i = 0; i < bs.length; i++) (function (x) { bs[i].addEventListener('click', function () { el.innerHTML = ''; ladePapier(x.symbol, x.name); }); })(t[i]);
+    }, function (text) { setStatus('Die Suche hat nicht geklappt: ' + text, true); });
+  }
+  document.getElementById('suchen').addEventListener('click', sucheStarten);
+  document.getElementById('neuLaden').addEventListener('click', function () { if (papier) ladePapier(papier.symbol, papier.name, true); });
+  document.getElementById('suchfeld').addEventListener('keydown', function (e) { if (e.key === 'Enter') sucheStarten(); });
+
+  /* ---------- Zustand merken (Plugin) ---------- */
+  var mt = null;
+  function merke() {
+    if (!PLUGIN) return;
+    clearTimeout(mt);
+    mt = setTimeout(function () {
+      if (typeof window.analyseAnfrage !== 'function') return;
+      try { window.analyseAnfrage(JSON.stringify({ art: 'merke', zustand: JSON.stringify({ P: P, rangeDays: rangeDays, symbol: papier ? papier.symbol : '', name: papier ? papier.name : '' }) })); } catch (e) { /* nicht schlimm */ }
+    }, 500);
+  }
+  /** Übernimmt gemerkte Einstellungen nur, soweit sie zu den Feldern passen; alles andere bleibt Standard. */
+  function bereinige(q) {
+    var out = kopie(STANDARD);
+    if (!q || typeof q !== 'object') return out;
+    DEF.forEach(function (d) {
+      var s = q[d.id];
+      if (!s || typeof s !== 'object') return;
+      if (typeof s.an === 'boolean') out[d.id].an = s.an;
+      d.felder.forEach(function (f) { var x = s[f[0]]; if (ok(x) && x >= f[2] && x <= f[3] && (f[4] !== 1 || Math.floor(x) === x)) out[d.id][f[0]] = x; });
+      (d.extras || []).forEach(function (e) { if (typeof s[e[0]] === 'boolean') out[d.id][e[0]] = s[e[0]]; });
+    });
+    if (!(out.macd.a < out.macd.b)) { out.macd.a = STANDARD.macd.a; out.macd.b = STANDARD.macd.b; }
+    return out;
+  }
+
+  /* ---------- Start ---------- */
+  if (window.innerWidth < 600) document.getElementById('bedien').removeAttribute('open');
+  var hot = window.claude && window.claude.hot;
+  function starte(d) {
+    var z = null, s0 = null;
+    if (PLUGIN) {
+      z = START.zustand;
+      document.getElementById('sub').textContent = 'Kurse von Yahoo Finance (inoffiziell, nur für den privaten Gebrauch), Tageskerzen. Reine Anzeige, keine Anlageempfehlung. Die Indikatoren sind eigener Code und rechnen über den ganzen gespeicherten Verlauf; gezeigt wird nur der gewählte Ausschnitt.';
+      document.getElementById('neu').hidden = true;
+      if (z && typeof z === 'object') { P = bereinige(z.P); if (ok(z.rangeDays) && z.rangeDays >= 0) rangeDays = z.rangeDays; }
+    } else {
+      document.getElementById('sub').textContent = 'Prototyp mit erfundenen Beispieldaten (Zufallsbewegung, Tageskerzen), keine Anlageempfehlung. Reine Anzeige. Alle Indikatoren sind eigener Code und rechnen über den ganzen Verlauf; gezeigt wird nur der gewählte Ausschnitt.';
+      if (d && d.P && d.P.ema1) { P = bereinige(d.P); rangeDays = d.rangeDays; seedZaehler = d.seed || seedZaehler; }
+    }
+    baueBedienfeld();
+    zeigeStand();
+    markiereZeitraum();
+    zeigeSchnellwahl();
+    rechne();
+    neuZeichnen();
+    if (PLUGIN) {
+      if (z && z.symbol) s0 = { symbol: z.symbol, name: z.name };
+      else if (schnell.length) s0 = schnell[0];
+    } else s0 = MOCK_PAPIERE[0];
+    if (s0) ladePapier(s0.symbol, s0.name);
+    else setStatus('Wähle ein Papier oben aus oder suche ein Symbol, eine WKN oder eine ISIN.', false);
+  }
+  if (hot && hot.snapshot) hot.snapshot(function () { return { P: P, rangeDays: rangeDays, seed: seedZaehler }; });
+  if (hot && hot.ready) hot.ready(function (d) { starte(d || {}); }); else starte((hot && hot.data) || {});
+
+  // Für die Prüfung von außen (Testskript): Daten und Ergebnisse
+  window.Analyse = { daten: function () { return data; }, ergebnis: function () { return R; }, einstellungen: function () { return P; },
+    setze: function (neu) { P = neu; rechne(); zeigeStand(); neuZeichnen(); }, hover: function (i) { hover = i; zeichne(); },
+    ueberblick: function () { return ueberblickZeilen(); }, laden: function (s, n) { ladePapier(s, n); }, treffer: function () { return legTreffer; },
+    setzeDaten: function (d, p) { data = d; papier = p || papier; rechne(); neuZeichnen(); } };
+})();
+</script>
+</body>
+</html>
