@@ -101,7 +101,7 @@
       <span style="color:var(--mute)">Zeitraum:</span>
       <span id="zeitraum" class="row" style="gap:6px"></span>
       <span style="flex:1"></span>
-      <button id="standard" type="button" title="Setzt alle Indikatoren auf die üblichen Werte zurück und blendet sie so ein oder aus, wie sie am Anfang stehen.">Alles auf Standard</button>
+      <button id="standard" type="button" title="Setzt alle Indikatoren auf die üblichen Werte zurück und blendet sie so ein oder aus, wie sie am Anfang stehen. Zugeklappte Fenster werden wieder aufgeklappt.">Alles auf Standard</button>
       <button id="adx21" type="button" title="Wechselt die Länge von ADX und DMI zwischen 14 und 21 Tagen: ein Klick stellt 21 ein, der nächste wieder 14.">ADX/DMI auf 21</button>
       <button id="neu" type="button" title="Erzeugt neue erfundene Beispieldaten, um die Anzeige auszuprobieren.">Andere Daten</button>
     </div>
@@ -399,6 +399,8 @@
   var versatz = 0;                 // so viele Kerzen ist der Ausschnitt vom jüngsten Tag nach links verschoben
   var yF = {};                     // Fenster-Id -> Streckung der Achse von Hand (1 = automatisch)
   var yV = {};                     // Fenster-Id -> Verschiebung des Bildes nach oben oder unten von Hand (Anteil der Fensterhöhe; nach unten ist positiv)
+  var zu = {};                     // Fenster-Id -> true, wenn das Fenster zugeklappt ist (nur ein Streifen mit der Legende); wird gemerkt
+  var knHover = null;              // Fenster-Id, wenn der Zeiger auf dem Kästchen zum Zu- und Aufklappen steht
   var zug = null;                  // laufendes Ziehen mit der Maus: { art: 'x' | 'y', ... }
   var MIN_KERZEN = 20;
   var hover = null;
@@ -685,6 +687,7 @@
   /* ---------- Zeichnen ---------- */
   var cv = document.getElementById('chart'), ctx = cv.getContext('2d');
   var PAD_L = 8, PAD_R = 60, AXIS_H = 24;
+  var ZU_H = 24, KN = 16, KN_X = PAD_L + 4, KN_Y = 4, LEG_X = PAD_L + 26;   // Streifenhöhe zugeklappt; Kästchen: Größe, Lage im Rahmen; Beginn der Legende rechts davon
 
   function paneListe() {
     var l = ['price'];
@@ -739,8 +742,8 @@
       }
       if (i > 0) y += hh ? 8 : 16;
       y += hh;
-      ph = pid === 'price' ? (w < 600 ? 300 : 380) : (w < 600 ? 90 : 110);
-      out.push({ id: pid, top: y, h: ph, kopf: zl, kopfH: hh, kopfLw: lw[pid] || 0 });
+      ph = zu[pid] ? ZU_H : pid === 'price' ? (w < 600 ? 300 : 380) : (w < 600 ? 90 : 110);
+      out.push({ id: pid, top: y, h: ph, zu: !!zu[pid], kopf: zl, kopfH: hh, kopfLw: lw[pid] || 0 });
       y += ph;
     }
     h = y + AXIS_H;
@@ -836,9 +839,9 @@
     }
   }
 
-  /** Legende eines Fensters. Teile: [Text, Farbe, Aktion]; ein Klick auf einen Teil mit Aktion blendet ihn aus (siehe schalte). */
+  /** Legende eines Fensters. Teile: [Text, Farbe, Aktion]; ein Klick auf einen Teil mit Aktion blendet ihn aus (siehe schalte). Im zugeklappten Fenster nur eine Zeile und ohne Klick. */
   function legende(pane, teile) {
-    var x0 = PAD_L + 6, x = x0, y = pane.top + 12, i, w, maxX = PAD_L + layout.plotW - 6, zeilen = [[]], z = 0, k, seg;
+    var x0 = LEG_X, x = x0, y = pane.top + 12, i, w, maxX = PAD_L + layout.plotW - 6, zeilen = [[]], z = 0, k, seg;
     ctx.font = '11.5px system-ui, Arial, sans-serif';
     ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
     // erst in Zeilen einteilen (Umbruch zwischen den Teilen), dann mit heller Unterlage zeichnen
@@ -848,6 +851,7 @@
       zeilen[z].push([teile[i][0], teile[i][1], x, w, teile[i][2] || null]);
       x += w;
     }
+    if (pane.zu) zeilen = zeilen.slice(0, 1);
     for (z = 0; z < zeilen.length; z++) {
       if (!zeilen[z].length) continue;
       var last = zeilen[z][zeilen[z].length - 1];
@@ -857,15 +861,42 @@
         seg = zeilen[z][k];
         ctx.fillStyle = seg[1];
         ctx.fillText(seg[0], seg[2], y + z * 14);
-        if (seg[4]) legTreffer.push({ x: seg[2], y: y + z * 14 - 7, w: seg[3], h: 14, a: seg[4] });
+        if (seg[4] && !pane.zu) legTreffer.push({ x: seg[2], y: y + z * 14 - 7, w: seg[3], h: 14, a: seg[4] });
       }
     }
   }
 
   function idx() { return hover === null ? layout.last : hover; }
 
+  /** Die Teile der Legende eines Fensters für den Tag unter dem Fadenkreuz (Text, Farbe, Aktion); im aufgeklappten und im zugeklappten Fenster dieselben. */
+  function legendenTeile(pane) {
+    var k = idx(), t = [];
+    if (pane.id === 'price') {
+      t.push(['Kurs ' + fmt(data[k].c) + '   ', '#1f2933']);
+      if (P.ema1.an) t.push(['EMA ' + P.ema1.n + ' ' + fmt(R.ema1[k]) + '   ', FARBE.ema1, 'ema1']);
+      if (P.ema2.an) t.push(['EMA ' + P.ema2.n + ' ' + fmt(R.ema2[k]) + '   ', FARBE.ema2, 'ema2']);
+      if (P.bb.an) t.push(['Bollinger ' + P.bb.n + '/' + fmt(P.bb.f, 1).replace(',0', '') + ' ' + fmt(R.bb.unten[k]) + ' | ' + fmt(R.bb.mitte[k]) + ' | ' + fmt(R.bb.oben[k]) + '   ', FARBE.bb, 'bb']);
+      if (P.sar.an) t.push(['SAR ' + fmt(R.sar.sar[k]), R.sar.steigend[k] ? FARBE.sarUp : FARBE.sarDn, 'sar']);
+    } else if (pane.id === 'vol') {
+      t.push(['Volumen ' + fmtVol(data[k].v), '#6b7785', 'vol']);
+    } else if (pane.id === 'adx') {
+      t.push(['ADX(' + P.adx.n + ') ' + fmt(R.dmi.adx[k], 3) + (ok(R.dmi.adx[k]) ? ' \u2013 ' + adxWort(R.dmi.adx[k]) : ''), FARBE.adx, 'adx']);
+    } else if (pane.id === 'dmi') {
+      t.push(['DMI(' + P.adx.n + ')   ', '#1f2933', 'dmi']);
+      if (P.adx.dx) t.push(['DX ' + fmt(R.dmi.dx[k], 2) + '   ', FARBE.dx, 'dx']);
+      t.push(['+DI ' + fmt(R.dmi.plusDI[k], 2) + '   ', FARBE.pdi, 'dmi']); t.push(['\u2212DI ' + fmt(R.dmi.minusDI[k], 2), FARBE.mdi, 'dmi']);
+    } else if (pane.id === 'rsi') {
+      t.push(['RSI ' + P.rsi.n + ' ' + fmt(R.rsi[k]), FARBE.rsi, 'rsi']);
+    } else if (pane.id === 'macd') {
+      t.push(['MACD ' + P.macd.a + '/' + P.macd.b + '/' + P.macd.s + ' ' + fmt(R.macd.macd[k]) + '   ', FARBE.macd, 'macd']);
+      t.push(['Signal ' + fmt(R.macd.signal[k]) + '   ', FARBE.sig, 'macd']);
+      t.push(['Histogramm ' + fmt(R.macd.hist[k]), '#6b7785', 'macd']);
+    }
+    return t;
+  }
+
   function zeichnePreis(pane) {
-    var a = layout.first, b = layout.last, i, d, bw = Math.max(1, layout.step * 0.68), up, x, yo, yc, yh, yl, k = idx();
+    var a = layout.first, b = layout.last, i, d, bw = Math.max(1, layout.step * 0.68), up, x, yo, yc, yh, yl;
     achse(pane, 2);
     // Bollinger: Fläche und Linien
     if (P.bb.an) {
@@ -896,12 +927,7 @@
         ctx.fillStyle = R.sar.steigend[i] ? FARBE.sarUp : FARBE.sarDn; ctx.fill();
       }
     }
-    var t = [['Kurs ' + fmt(data[k].c) + '   ', '#1f2933']];
-    if (P.ema1.an) t.push(['EMA ' + P.ema1.n + ' ' + fmt(R.ema1[k]) + '   ', FARBE.ema1, 'ema1']);
-    if (P.ema2.an) t.push(['EMA ' + P.ema2.n + ' ' + fmt(R.ema2[k]) + '   ', FARBE.ema2, 'ema2']);
-    if (P.bb.an) t.push(['Bollinger ' + P.bb.n + '/' + fmt(P.bb.f, 1).replace(',0', '') + ' ' + fmt(R.bb.unten[k]) + ' | ' + fmt(R.bb.mitte[k]) + ' | ' + fmt(R.bb.oben[k]) + '   ', FARBE.bb, 'bb']);
-    if (P.sar.an) t.push(['SAR ' + fmt(R.sar.sar[k]), R.sar.steigend[k] ? FARBE.sarUp : FARBE.sarDn, 'sar']);
-    legende(pane, t);
+    legende(pane, legendenTeile(pane));
   }
 
   function zeichneVol(pane) {
@@ -911,41 +937,35 @@
       d = data[i]; ctx.fillStyle = d.c >= d.o ? 'rgba(10,138,74,.55)' : 'rgba(198,40,40,.55)';
       ctx.fillRect(xOf(i) - bw / 2, yOf(pane, d.v), bw, y0 - yOf(pane, d.v));
     }
-    legende(pane, [['Volumen ' + fmtVol(data[idx()].v), '#6b7785', 'vol']]);
+    legende(pane, legendenTeile(pane));
   }
 
   function zeichneAdx(pane) {
-    var k = idx();
     achse(pane, 0);
     waagerecht(pane, 20, '#e1e5ea', [2, 3]);
     waagerecht(pane, 25, '#c9d0d8', [4, 3]);
     linie(pane, R.dmi.adx, FARBE.adx, 1.8);
-    legende(pane, [['ADX(' + P.adx.n + ') ' + fmt(R.dmi.adx[k], 3) + (ok(R.dmi.adx[k]) ? ' \u2013 ' + adxWort(R.dmi.adx[k]) : ''), FARBE.adx, 'adx']]);
+    legende(pane, legendenTeile(pane));
   }
 
   function zeichneDmi(pane) {
-    var k = idx(), t = [];
     achse(pane, 0);
     waagerecht(pane, 25, '#c9d0d8', [4, 3]);
     if (P.adx.dx) linie(pane, R.dmi.dx, FARBE.dx, 1.4);
     linie(pane, R.dmi.plusDI, FARBE.pdi, 1.4);
     linie(pane, R.dmi.minusDI, FARBE.mdi, 1.4);
-    t.push(['DMI(' + P.adx.n + ')   ', '#1f2933', 'dmi']);
-    if (P.adx.dx) t.push(['DX ' + fmt(R.dmi.dx[k], 2) + '   ', FARBE.dx, 'dx']);
-    t.push(['+DI ' + fmt(R.dmi.plusDI[k], 2) + '   ', FARBE.pdi, 'dmi']); t.push(['\u2212DI ' + fmt(R.dmi.minusDI[k], 2), FARBE.mdi, 'dmi']);
-    legende(pane, t);
+    legende(pane, legendenTeile(pane));
   }
 
   function zeichneRsi(pane) {
-    var k = idx();
     achse(pane, 0);
     waagerecht(pane, 70, '#c9d0d8', [4, 3]); waagerecht(pane, 30, '#c9d0d8', [4, 3]);
     linie(pane, R.rsi, FARBE.rsi, 1.5);
-    legende(pane, [['RSI ' + P.rsi.n + ' ' + fmt(R.rsi[k]), FARBE.rsi, 'rsi']]);
+    legende(pane, legendenTeile(pane));
   }
 
   function zeichneMacd(pane) {
-    var a = layout.first, b = layout.last, i, v, bw = Math.max(1, layout.step * 0.6), y0, k = idx();
+    var a = layout.first, b = layout.last, i, v, bw = Math.max(1, layout.step * 0.6), y0;
     achse(pane, 2);
     waagerecht(pane, 0, '#b8c0ca');
     y0 = yOf(pane, 0);
@@ -956,7 +976,7 @@
     }
     linie(pane, R.macd.macd, FARBE.macd, 1.4);
     linie(pane, R.macd.signal, FARBE.sig, 1.4);
-    legende(pane, [['MACD ' + P.macd.a + '/' + P.macd.b + '/' + P.macd.s + ' ' + fmt(R.macd.macd[k]) + '   ', FARBE.macd, 'macd'], ['Signal ' + fmt(R.macd.signal[k]) + '   ', FARBE.sig, 'macd'], ['Histogramm ' + fmt(R.macd.hist[k]), '#6b7785', 'macd']]);
+    legende(pane, legendenTeile(pane));
   }
 
   function zeichneDatum() {
@@ -987,10 +1007,10 @@
    */
   function zeigerInfo() {
     var i, p, v;
-    if (hover === null || hoverY === null || !layout) return null;
+    if (hover === null || hoverY === null || !layout || knHover !== null) return null;
     for (i = 0; i < layout.panes.length; i++) {
       p = layout.panes[i];
-      if (hoverY >= p.top && hoverY <= p.top + p.h && p.hi > p.lo) {
+      if (!p.zu && hoverY >= p.top && hoverY <= p.top + p.h && p.hi > p.lo) {
         v = p.lo + (p.hi - p.lo) * (1 - (hoverY - p.top) / p.h);
         return { p: p, y: hoverY, v: v, text: p.id === 'vol' ? fmtVol(Math.max(0, v)) : fmt(v, zeigerStellen(p)) };
       }
@@ -1019,6 +1039,7 @@
   function punktListe(k) {
     var out = [];
     layout.panes.forEach(function (p) {
+      if (p.zu) return;   // zugeklappt: keine Punkte und Marken
       function add(id, v, farbe, marke, text) { if (ok(v) && p.hi > p.lo && v >= p.lo && v <= p.hi) out.push({ p: p, pane: p.id, id: id, v: v, farbe: farbe, marke: !!marke, text: text || '' }); }
       if (p.id === 'price') {
         add('close', data[k].c, '#1f2933');
@@ -1063,7 +1084,7 @@
     if (hover === null) return;
     var x = xOf(hover), last = layout.panes[layout.panes.length - 1], y1 = last.top + last.h, i, q;
     ctx.beginPath();
-    for (i = 0; i < layout.panes.length; i++) { q = layout.panes[i]; ctx.moveTo(Math.round(x) + 0.5, q.top); ctx.lineTo(Math.round(x) + 0.5, q.top + q.h); }
+    for (i = 0; i < layout.panes.length; i++) { q = layout.panes[i]; if (q.zu) continue; ctx.moveTo(Math.round(x) + 0.5, q.top); ctx.lineTo(Math.round(x) + 0.5, q.top + q.h); }
     ctx.strokeStyle = 'rgba(31,41,51,.35)'; ctx.lineWidth = 1; ctx.stroke();
     zeichnePunkte();
     zeichneZeigerlinie();
@@ -1084,6 +1105,43 @@
     }
   }
 
+  /** Lage des Kästchens zum Zu- und Aufklappen eines Fensters (oben links im Rahmen). */
+  function kaestchenRect(p) { return { x: KN_X, y: p.top + KN_Y, w: KN, h: KN }; }
+  /** Das Fenster, dessen Kästchen unter dem Punkt (x, y) im Zeichenfeld liegt (mit zwei Pixel Rand), sonst null. */
+  function kaestchenBei(x, y) {
+    var i, p, r;
+    if (!layout) return null;
+    for (i = 0; i < layout.panes.length; i++) {
+      p = layout.panes[i]; r = kaestchenRect(p);
+      if (x >= r.x - 2 && x <= r.x + r.w + 2 && y >= r.y - 2 && y <= r.y + r.h + 2) return p;
+    }
+    return null;
+  }
+  function hinweisText(p) { return p.zu ? 'Fenster aufklappen' : 'Fenster zuklappen'; }
+  /** Das Kästchen mit dem Pfeil: nach unten im aufgeklappten Fenster (zuklappen), nach rechts im zugeklappten (aufklappen). */
+  function zeichneKaestchen(p) {
+    var r = kaestchenRect(p), cx = r.x + r.w / 2, cy = r.y + r.h / 2, an = knHover === p.id;
+    ctx.fillStyle = an ? '#e8f0fe' : '#fff'; ctx.fillRect(r.x, r.y, r.w, r.h);
+    ctx.strokeStyle = an ? '#1e57d6' : '#b8c0ca'; ctx.lineWidth = 1; ctx.strokeRect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1);
+    ctx.beginPath();
+    if (p.zu) { ctx.moveTo(cx - 2, cy - 4.5); ctx.lineTo(cx - 2, cy + 4.5); ctx.lineTo(cx + 3, cy); }
+    else { ctx.moveTo(cx - 4.5, cy - 2); ctx.lineTo(cx + 4.5, cy - 2); ctx.lineTo(cx, cy + 3); }
+    ctx.closePath(); ctx.fillStyle = an ? '#1e57d6' : '#4a5662'; ctx.fill();
+  }
+  /** Der Hinweistext rechts neben dem Kästchen, solange der Zeiger darauf steht. */
+  function zeichneHinweis() {
+    var i, p, r, w, h = 17, bx, by;
+    if (knHover === null || !layout) return;
+    for (i = 0; i < layout.panes.length; i++) if (layout.panes[i].id === knHover) p = layout.panes[i];
+    if (!p) return;
+    r = kaestchenRect(p);
+    ctx.font = '11px system-ui, Arial, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
+    w = Math.ceil(ctx.measureText(hinweisText(p)).width) + 12;
+    bx = r.x + r.w + 4; by = r.y - 0.5;
+    ctx.fillStyle = '#1f2933'; ctx.fillRect(bx, by, w, h);
+    ctx.fillStyle = '#fff'; ctx.fillText(hinweisText(p), bx + w / 2, by + h / 2 + 0.5);
+  }
+
   function zeichne() {
     var i, p;
     legTreffer = [];
@@ -1096,13 +1154,16 @@
       ctx.fillStyle = '#fff'; ctx.fillRect(PAD_L, p.top, layout.plotW, p.h);
       ctx.strokeStyle = '#d9dee5'; ctx.lineWidth = 1; ctx.strokeRect(PAD_L + 0.5, p.top + 0.5, layout.plotW - 1, p.h - 1);
       ctx.save(); ctx.beginPath(); ctx.rect(PAD_L, p.top, layout.plotW, p.h); ctx.clip();
-      if (p.id === 'price') zeichnePreis(p);
+      if (p.zu) legende(p, legendenTeile(p));   // zugeklappt: nur der Streifen mit der Legende
+      else if (p.id === 'price') zeichnePreis(p);
       else if (p.id === 'vol') zeichneVol(p);
       else if (p.id === 'adx') zeichneAdx(p);
       else if (p.id === 'dmi') zeichneDmi(p);
       else if (p.id === 'rsi') zeichneRsi(p);
       else if (p.id === 'macd') zeichneMacd(p);
       ctx.restore();
+      zeichneKaestchen(p);
+      if (p.zu) continue;
       // Achsenbeschriftung liegt rechts außerhalb des Ausschnitts
       ctx.save(); ctx.beginPath(); ctx.rect(PAD_L + layout.plotW, p.top - 6, PAD_R, p.h + 12); ctx.clip();
       var ticks = niceTicks(p.lo, p.hi, Math.max(2, Math.floor(p.h / 48))), j;
@@ -1113,6 +1174,7 @@
     }
     zeichneDatum();
     zeichneFadenkreuz();
+    zeichneHinweis();
     kopfzeile();
   }
 
@@ -1138,7 +1200,7 @@
 
   function fussText() {
     var s = sichtbar(), t = data.length + ' Tageskerzen' + (papier && papier.quelle ? ' (' + papier.quelle + (papier.stand ? ', abgerufen ' + datumDe(papier.stand) : '') + ')' : '') + ', gezeigt ' + s.n + '. ';
-    t += 'Die Werte oben in jedem Fenster gelten für den Tag unter dem Fadenkreuz (ohne Fadenkreuz: letzter Tag); die Sätze über den Fenstern gelten immer für den letzten Tag. Ein Klick auf eine Legendenzeile blendet sie aus; zurück geht es im Bedienfeld oben. ';
+    t += 'Die Werte oben in jedem Fenster gelten für den Tag unter dem Fadenkreuz (ohne Fadenkreuz: letzter Tag); die Sätze über den Fenstern gelten immer für den letzten Tag. Ein Klick auf eine Legendenzeile blendet sie aus; zurück geht es im Bedienfeld oben. Das Kästchen mit dem Pfeil oben links in jedem Fenster klappt es zu und wieder auf: zugeklappt bleibt ein schmaler Streifen mit der Legende, die Sätze darüber bleiben stehen, und "Alles auf Standard" klappt alle Fenster auf. ';
     t += 'Bedienung: Mausrad über dem Diagramm zoomt die Zeit, Ziehen mit der Maus verschiebt den Ausschnitt (hat man die Achse eines Fensters verstellt, schiebt das Ziehen nach oben oder unten auch dessen Bild), Ziehen an der Preisachse rechts streckt oder staucht die Achse (nach unten strecken, nach oben stauchen), Doppelklick stellt alles zurück. Im Fenster unter dem Zeiger läuft eine waagerechte Linie mit dem Wert dieser Höhe an der rechten Achse (nach der Achse genau dieses Fensters, auch nach dem Strecken). ';
     t += 'Der Start der Linien (zum Beispiel EMA 200) braucht so viele Tage Vorlauf, wie die Länge angibt. Der letzte Tag kann unvollständig sein, solange die Börse geöffnet ist.';
     document.getElementById('fuss').textContent = t;
@@ -1204,6 +1266,11 @@
     if (layout.h !== h0 || layout.w !== w0) setzeGroesse();
     fussText(); zeichne(); zeigeAnsichtKnopf();
   }
+  /** Klappt ein Fenster zu oder auf: zugeklappt bleibt ein Streifen mit der Legende, die Sätze darüber bleiben. */
+  function klappe(id) {
+    if (zu[id]) delete zu[id]; else zu[id] = true;
+    neuAnsicht(); merke();
+  }
   function ansichtGeaendert() {
     var k;
     for (k in yF) if (Object.prototype.hasOwnProperty.call(yF, k)) return true;
@@ -1225,7 +1292,7 @@
 
   cv.addEventListener('pointermove', function (ev) {
     if (!layout) return;
-    var s, n, k, nv, f, r, x, y, p, i, t, yz;
+    var s, n, k, nv, f, r, x, y, p, i, t, yz, kb, kn;
     if (zug) {
       if (hoverY !== null) { hoverY = null; zeichneZeiger(); }   // beim Ziehen verschwindet die Linie: der Wert an ihrer Höhe wäre sonst veraltet
       if (zug.art === 'x') {
@@ -1246,20 +1313,21 @@
       return;
     }
     r = cv.getBoundingClientRect(); x = ev.clientX - r.left; y = ev.clientY - r.top;
-    t = treffer(ev); p = paneBei(y);
-    cv.style.cursor = t ? 'pointer' : (p && x > PAD_L + layout.plotW) ? 'ns-resize' : 'crosshair';
+    t = treffer(ev); p = paneBei(y); kb = kaestchenBei(x, y); kn = kb ? kb.id : null;
+    cv.style.cursor = (t || kb) ? 'pointer' : (p && !p.zu && x > PAD_L + layout.plotW) ? 'ns-resize' : 'crosshair';
     i = indexAus(ev);
     yz = zeigerHoehe(i, y);
-    if (i !== hover || yz !== hoverY) { hover = i; hoverY = yz; zeichneZeiger(); }
+    if (i !== hover || yz !== hoverY || kn !== knHover) { hover = i; hoverY = yz; knHover = kn; zeichneZeiger(); }
   });
-  cv.addEventListener('pointerleave', function () { if (!zug && (hover !== null || hoverY !== null)) { hover = null; hoverY = null; zeichneZeiger(); } });
+  cv.addEventListener('pointerleave', function () { if (!zug && (hover !== null || hoverY !== null || knHover !== null)) { hover = null; hoverY = null; knHover = null; zeichneZeiger(); } });
   cv.addEventListener('pointerdown', function (ev) {
     if (!layout || (ev.button !== undefined && ev.button !== 0)) return;
-    var t = treffer(ev), r = cv.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top, p, i;
+    var t = treffer(ev), r = cv.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top, p, i, kb = kaestchenBei(x, y);
+    if (kb) { klappe(kb.id); return; }
     if (t) { schalte(t.a); return; }
     p = paneBei(y);
-    if (p && x > PAD_L + layout.plotW) zug = { art: 'y', pane: p.id, y0: ev.clientY, f0: yF[p.id] || 1 };
-    else if (x >= PAD_L && x <= PAD_L + layout.plotW) zug = { art: 'x', x0: ev.clientX, v0: versatz, y0: ev.clientY, pane: p ? p.id : null, ph: p ? p.h : 1, vy0: p ? (yV[p.id] || 0) : 0, senkrecht: !!(p && (yF[p.id] || yV[p.id])) };
+    if (p && !p.zu && x > PAD_L + layout.plotW) zug = { art: 'y', pane: p.id, y0: ev.clientY, f0: yF[p.id] || 1 };
+    else if (x >= PAD_L && x <= PAD_L + layout.plotW) zug = { art: 'x', x0: ev.clientX, v0: versatz, y0: ev.clientY, pane: p ? p.id : null, ph: p ? p.h : 1, vy0: p ? (yV[p.id] || 0) : 0, senkrecht: !!(p && !p.zu && (yF[p.id] || yV[p.id])) };
     if (zug) { try { cv.setPointerCapture(ev.pointerId); } catch (e) { /* ältere Browser */ } }
     i = indexAus(ev); y = ev.clientY - r.top; if (i !== hover || zeigerHoehe(i, y) !== hoverY) { hover = i; hoverY = zeigerHoehe(i, y); zeichne(); }
   });
@@ -1269,6 +1337,7 @@
   cv.addEventListener('dblclick', function (ev) {
     if (!layout) return;
     var r = cv.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top, p = paneBei(y);
+    if (kaestchenBei(x, y)) return;   // zweimal schnell aufs Kästchen klicken setzt die Ansicht nicht zurück
     if (p && x > PAD_L + layout.plotW) { delete yF[p.id]; delete yV[p.id]; hover = null; planeZeichnen(); }   // Doppelklick auf eine Achse: nur deren Streckung und Verschiebung zurück
     else ansichtZurueck();
   });
@@ -1304,7 +1373,7 @@
     for (i = 0; i < bs.length; i++) bs[i].className = (parseInt(bs[i].getAttribute('data-n'), 10) === rangeDays) ? 'on' : '';
   }
 
-  document.getElementById('standard').addEventListener('click', function () { P = kopie(STANDARD); rechne(); zeigeStand(); felderPruefen(); neuZeichnen(); merke(); });
+  document.getElementById('standard').addEventListener('click', function () { P = kopie(STANDARD); zu = {}; rechne(); zeigeStand(); felderPruefen(); neuZeichnen(); merke(); });
   document.getElementById('adx21').addEventListener('click', function () { P.adx.an = true; P.adx.n = P.adx.n === 21 ? 14 : 21; rechne(); zeigeStand(); felderPruefen(); neuZeichnen(); merke(); });
   document.getElementById('neu').addEventListener('click', function () {
     seedZaehler += 1; data = erfinde(1000, seedZaehler); papier = { name: 'Beispiel AG (erfunden)', symbol: 'BSP.DE', waehrung: 'EUR', quelle: 'erfundene Daten', stand: '' };
@@ -1604,8 +1673,16 @@
     clearTimeout(mt);
     mt = setTimeout(function () {
       if (typeof window.analyseAnfrage !== 'function') return;
-      try { window.analyseAnfrage(JSON.stringify({ art: 'merke', zustand: JSON.stringify({ P: P, rangeDays: rangeDays, symbol: papier ? papier.symbol : '', name: papier ? papier.name : '', isin: aktIsin || '', plaetze: platzWahl, quellen: gewaehlteQuellen() }) })); } catch (e) { /* nicht schlimm */ }
+      try { window.analyseAnfrage(JSON.stringify({ art: 'merke', zustand: JSON.stringify({ P: P, rangeDays: rangeDays, symbol: papier ? papier.symbol : '', name: papier ? papier.name : '', isin: aktIsin || '', plaetze: platzWahl, quellen: gewaehlteQuellen(), zu: zu }) })); } catch (e) { /* nicht schlimm */ }
     }, 500);
+  }
+  var FENSTER_IDS = ['price', 'vol', 'adx', 'dmi', 'rsi', 'macd'];
+  /** Übernimmt die gemerkten zugeklappten Fenster: nur bekannte Fenster mit dem Wert true, alles andere ist aufgeklappt. */
+  function bereinigeZu(q) {
+    var out = {};
+    if (!q || typeof q !== 'object') return out;
+    FENSTER_IDS.forEach(function (id) { if (q[id] === true) out[id] = true; });
+    return out;
   }
   /** Übernimmt gemerkte Einstellungen nur, soweit sie zu den Feldern passen; alles andere bleibt Standard. */
   function bereinige(q) {
@@ -1632,14 +1709,14 @@
       document.getElementById('sub').textContent = 'Kurse und Schlagzeilen von Yahoo Finance (inoffiziell, nur für den privaten Gebrauch), Tageskerzen. Reine Anzeige, keine Anlageempfehlung. Die Indikatoren sind eigener Code und rechnen über den ganzen gespeicherten Verlauf; gezeigt wird nur der gewählte Ausschnitt.';
       document.getElementById('neu').hidden = true;
       if (z && typeof z === 'object') {
-        P = bereinige(z.P); if (ok(z.rangeDays) && z.rangeDays >= 0) rangeDays = z.rangeDays;
+        P = bereinige(z.P); zu = bereinigeZu(z.zu); if (ok(z.rangeDays) && z.rangeDays >= 0) rangeDays = z.rangeDays;
         platzWahl = bereinigePlaetze(z.plaetze);
         setzeQuellen(z.quellen);
         if (typeof z.isin === 'string' && ISIN_FORM.test(z.isin)) aktIsin = z.isin;
       }
     } else {
       document.getElementById('sub').textContent = 'Prototyp mit erfundenen Beispieldaten (Zufallsbewegung, Tageskerzen), keine Anlageempfehlung. Reine Anzeige. Alle Indikatoren sind eigener Code und rechnen über den ganzen Verlauf; gezeigt wird nur der gewählte Ausschnitt.';
-      if (d && d.P && d.P.ema1) { P = bereinige(d.P); rangeDays = d.rangeDays; seedZaehler = d.seed || seedZaehler; }
+      if (d && d.P && d.P.ema1) { P = bereinige(d.P); zu = bereinigeZu(d.zu); rangeDays = d.rangeDays; seedZaehler = d.seed || seedZaehler; }
     }
     knopfTage = rangeDays;
     baueBedienfeld();
@@ -1656,7 +1733,7 @@
     else if (s0) ladePapier(s0.symbol, s0.name);
     else setStatus('Wähle ein Papier oben aus oder suche ein Symbol, eine WKN oder eine ISIN.', false);
   }
-  if (hot && hot.snapshot) hot.snapshot(function () { return { P: P, rangeDays: rangeDays, seed: seedZaehler }; });
+  if (hot && hot.snapshot) hot.snapshot(function () { return { P: P, rangeDays: rangeDays, seed: seedZaehler, zu: zu }; });
   if (hot && hot.ready) hot.ready(function (d) { starte(d || {}); }); else starte((hot && hot.data) || {});
 
   // Für die Prüfung von außen (Testskript): Daten und Ergebnisse
@@ -1664,7 +1741,8 @@
     setze: function (neu) { P = neu; rechne(); zeigeStand(); neuZeichnen(); }, hover: function (i) { hover = i; hoverY = null; zeichne(); },
     punkte: function () { return JSON.parse(JSON.stringify(letztePunkte)); },
     zeiger: function () { var z = zeigerInfo(); return z ? { pane: z.p.id, y: z.y, wert: z.v, text: z.text, lo: z.p.lo, hi: z.p.hi, top: z.p.top, h: z.p.h } : null; },
-    ueberblick: function () { return ueberblickZeilen(); }, kopf: function () { return layout.panes.map(function (p) { return { id: p.id, zeilen: p.kopf ? p.kopf.length : 0, top: p.top, h: p.h, lo: p.lo, hi: p.hi }; }); },
+    ueberblick: function () { return ueberblickZeilen(); }, kopf: function () { return layout.panes.map(function (p) { return { id: p.id, zeilen: p.kopf ? p.kopf.length : 0, top: p.top, h: p.h, lo: p.lo, hi: p.hi, zu: !!p.zu }; }); },
+    kaestchen: function () { return layout.panes.map(function (p) { var r = kaestchenRect(p); return { pane: p.id, x: r.x, y: r.y, w: r.w, h: r.h, zu: !!p.zu }; }); }, hinweis: function () { var p = null; layout.panes.forEach(function (q) { if (q.id === knHover) p = q; }); return p ? hinweisText(p) : null; }, zugeklappt: function () { return JSON.parse(JSON.stringify(zu)); },
     ansicht: function () { return { k: layout.n, first: layout.first, last: layout.last, n: data.length, versatz: versatz, rangeDays: rangeDays, knopfTage: knopfTage, yF: yF, yV: yV, step: layout.step, plotW: layout.plotW, padL: PAD_L }; }, laden: function (s, n) { ladePapier(s, n); }, treffer: function () { return legTreffer; },
     setzeDaten: function (d, p) { data = d; papier = p || papier; rechne(); neuZeichnen(); },
     nachrichten: function () { return papier ? newsDaten[papier.symbol] || null : null; }, papier: function () { return papier; } };

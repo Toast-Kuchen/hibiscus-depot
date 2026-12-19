@@ -495,6 +495,19 @@ public class AnalyseTest
           quellenOk == RssQuelle.kennungen().length && boxen == RssQuelle.kennungen().length && quellenOk == 7);
       pruefe("Seite: der ADX/DMI-Knopf wechselt zwischen 21 und 14 und nennt in der Beschriftung, was der naechste Klick einstellt", echt.contains("P.adx.n = P.adx.n === 21 ? 14 : 21;") && echt.contains("'ADX/DMI auf ' + ziel")
           && echt.contains("id=\"adx21\"") && echt.contains("ADX/DMI auf 21</button>"));
+      // Zuklappen: Kaestchen je Fenster, Streifen, Merken
+      java.util.regex.Matcher mFenster = java.util.regex.Pattern.compile("FENSTER_IDS = \\[([^\\]]*)\\]").matcher(echt);
+      String fensterIds = mFenster.find() ? mFenster.group(1).replace("'", "").replace(" ", "") : "";
+      java.util.regex.Matcher mListe = java.util.regex.Pattern.compile("function paneListe\\(\\) \\{([^}]*)\\}").matcher(echt);
+      String paneKopf = mListe.find() ? mListe.group(1) : "";
+      boolean paneGleich = !paneKopf.isEmpty();
+      for (String pid : new String[] { "price", "vol", "adx", "dmi", "rsi", "macd" })
+        paneGleich &= paneKopf.contains("'" + pid + "'") && fensterIds.contains(pid);
+      pruefe("Seite: jedes Fenster ist zuklappbar (Kennungen der gemerkten Fenster = Fensterliste der Seite) und der Zustand wird gemerkt und bereinigt", paneGleich && "price,vol,adx,dmi,rsi,macd".equals(fensterIds)
+          && echt.contains(", zu: zu }) }))") && echt.contains("zu = bereinigeZu(z.zu);") && echt.contains("if (q[id] === true) out[id] = true;"));
+      pruefe("Seite: Kaestchen mit Hinweistexten, zugeklappt nur ein Streifen von 24 Pixeln, Standard klappt alles auf",
+          echt.contains("'Fenster aufklappen'") && echt.contains("'Fenster zuklappen'") && echt.contains("var ZU_H = 24,") && echt.contains("P = kopie(STANDARD); zu = {};")
+              && echt.contains("Zugeklappte Fenster werden wieder aufgeklappt.") && echt.contains("if (p.zu) return;   // zugeklappt: keine Punkte und Marken"));
       pruefe("Seite: die Vorlage ist die Seite ohne Startwert (Prototyp-Zweig bleibt erhalten)", new String(Files.readAllBytes(html.toPath()), StandardCharsets.UTF_8).contains("var START = /*ANALYSE_START*/null;"));
     }
 
