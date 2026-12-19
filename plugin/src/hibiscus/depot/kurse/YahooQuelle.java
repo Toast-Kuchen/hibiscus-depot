@@ -36,7 +36,9 @@ public class YahooQuelle implements Kursquelle
   public final static String NAME = "Yahoo";
 
   private final static String SUCHE = "https://query2.finance.yahoo.com/v1/finance/search?quotesCount=20&newsCount=0&lang=en-US&region=US&q=";
-  private final static String CHART = "https://query1.finance.yahoo.com/v8/finance/chart/";
+  private final static String NACHRICHTEN = "https://query2.finance.yahoo.com/v1/finance/search?quotesCount=0&newsCount=" + AnalyseDienst.MAX_NACHRICHTEN
+      + "&lang=en-US&region=US&q=";
+  private final static String CHART ="https://query1.finance.yahoo.com/v8/finance/chart/";
   private final static Pattern ISIN = Pattern.compile("[A-Z]{2}[A-Z0-9]{9}[0-9]");
   private final static Pattern WKN = Pattern.compile("[A-Za-z0-9]{6}");
   private final static Pattern SYMBOL = Pattern.compile("[A-Za-z0-9.^=\\-]{1,24}");
@@ -113,6 +115,66 @@ public class YahooQuelle implements Kursquelle
     if (k.getSymbol() == null)
       k.setSymbol(symbol.trim());
     return k;
+  }
+
+  /**
+   * @see hibiscus.depot.kurse.Kursquelle#nachrichten(java.lang.String)
+   */
+  public List<Nachricht> nachrichten(String symbol) throws IOException
+  {
+    if (symbol == null || !SYMBOL.matcher(symbol.trim()).matches())
+      throw new IOException("Kein g\u00fcltiges Symbol: " + symbol);
+    return parseNachrichten(hole(NACHRICHTEN + URLEncoder.encode(symbol.trim(), "UTF-8")));
+  }
+
+  /**
+   * Liest die Schlagzeilen aus der Antwort der Suche. Eintraege ohne Titel oder ohne brauchbaren Link werden ausgelassen, Titel und Namen
+   * bereinigt, doppelte Meldungen (gleicher Link oder gleicher Titel) einmal gezeigt; der juengste Eintrag steht vorn, Eintraege ohne
+   * Zeitpunkt zuletzt.
+   * @param json die Antwort.
+   * @return die Schlagzeilen.
+   * @throws IOException wenn die Antwort nicht lesbar ist.
+   */
+  public static List<Nachricht> parseNachrichten(String json) throws IOException
+  {
+    Object root;
+    try
+    {
+      root = Json.parse(json);
+    }
+    catch (IllegalArgumentException e)
+    {
+      throw new IOException("Antwort der Suche nicht lesbar: " + e.getMessage());
+    }
+    List<Nachricht> result = new ArrayList<Nachricht>();
+    List<Object> news = Json.liste(Json.pfad(root, "news"));
+    if (news == null)
+      return result;
+    java.util.Set<String> gesehen = new java.util.HashSet<String>();
+    for (Object n : news)
+    {
+      String titel = Nachricht.text(Json.text(Json.pfad(n, "title")), Nachricht.MAX_TITEL);
+      String link = Nachricht.linkPruefen(Json.text(Json.pfad(n, "link")));
+      if (titel == null || link == null)
+        continue;
+      String schluesselLink = "l:" + link;
+      String schluesselTitel = "t:" + titel.toLowerCase(java.util.Locale.ROOT);
+      if (gesehen.contains(schluesselLink) || gesehen.contains(schluesselTitel))
+        continue;
+      gesehen.add(schluesselLink);
+      gesehen.add(schluesselTitel);
+      BigDecimal t = Json.zahl(Json.pfad(n, "providerPublishTime"));
+      long zeit = t != null && t.signum() > 0 ? t.longValue() : 0L;
+      result.add(new Nachricht(titel, Nachricht.text(Json.text(Json.pfad(n, "publisher")), Nachricht.MAX_QUELLE), zeit, link));
+    }
+    Collections.sort(result, new Comparator<Nachricht>()
+    {
+      public int compare(Nachricht a, Nachricht b)
+      {
+        return Long.compare(b.getZeit(), a.getZeit());
+      }
+    });
+    return result;
   }
 
   /**

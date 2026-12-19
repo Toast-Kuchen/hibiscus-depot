@@ -43,6 +43,12 @@ public class AnalyseDienst
   public final static int FRISCH_MINUTEN = 15;
   /** Hoechste Zahl Suchtreffer, die die Seite bekommt. */
   public final static int MAX_TREFFER = 20;
+  /** Hoechste Zahl Schlagzeilen, die die Seite bekommt. */
+  public final static int MAX_NACHRICHTEN = 10;
+  /** Wie viele gelieferte Links sich der Dienst merkt (nur diese darf die Seite im Browser oeffnen lassen). */
+  public final static int MAX_LINKS = 300;
+  /** Laengster Suchtext, den die Kursquelle annimmt. */
+  private final static int MAX_SUCHTEXT = 60;
 
   private final static Pattern SYMBOL = Pattern.compile("[A-Za-z0-9.^=\\-]{1,24}");
   /** Ein Abruf zur Zeit: sonst koennten zwei Anfragen nach demselben Symbol gleichzeitig dieselben Zeilen schreiben. */
@@ -50,6 +56,9 @@ public class AnalyseDienst
 
   private final DepotSpeicher speicher;
   private final Kursquelle quelle;
+  private final WknAufloeser wkn;
+  /** Die Links der zuletzt gelieferten Schlagzeilen (aelteste zuerst). */
+  private final java.util.LinkedHashSet<String> links = new java.util.LinkedHashSet<String>();
 
   /** Ein Papier der Schnellwahl. */
   public static class Schnell
@@ -87,8 +96,19 @@ public class AnalyseDienst
    */
   public AnalyseDienst(DepotSpeicher speicher, Kursquelle quelle)
   {
+    this(speicher, quelle, null);
+  }
+
+  /**
+   * @param speicher der Speicher (Papiere, Symbole, Kerzen).
+   * @param quelle die Kursquelle.
+   * @param wkn Dienst, der eine WKN zuordnen kann, wenn die Kursquelle sie nicht kennt (zum Beispiel OpenFIGI); null: kein solcher Dienst.
+   */
+  public AnalyseDienst(DepotSpeicher speicher, Kursquelle quelle, WknAufloeser wkn)
+  {
     this.speicher = speicher;
     this.quelle = quelle;
+    this.wkn = wkn;
   }
 
   /**
@@ -244,6 +264,12 @@ public class AnalyseDienst
           }
           if (l.isEmpty())
             l = this.quelle.sucheWkn(t);
+          if (l.isEmpty() && this.wkn != null && hatZiffer(t))
+          {
+            String[] h = new String[] {hinweis};
+            l = ueberWknDienst(t, h);
+            hinweis = h[0];
+          }
           break;
         default:
           l = this.quelle.sucheText(t);
@@ -262,6 +288,158 @@ public class AnalyseDienst
     catch (IOException e)
     {
       return fehler(id, e.getMessage() != null ? e.getMessage() : "Die Suche ist fehlgeschlagen.");
+    }
+  }
+
+  /**
+   * Zweite Stufe der WKN-Suche: Der Dienst nennt Bezeichnung und Boersenkuerzel, die Kursquelle sucht damit. Zuerst die Kuerzel (hoechstens zwei,
+   * US-Boersen zuerst), zuletzt die Bezeichnung; die erste Frage mit Treffern gilt. Ein Fehler des Dienstes oder der Quelle ist hier kein Fehler
+   * der Suche, sondern nur ein Hinweis.
+   * @param w die WKN.
+   * @param hinweis Platz fuer den Hinweis an die Seite (Index 0).
+   * @return die Treffer; leer, wenn nichts gefunden wurde.
+   */
+  private List<Kursquelle.Treffer> ueberWknDienst(String w, String[] hinweis)
+  {
+    String dienst = this.wkn.getName();
+    List<Kursquelle.Treffer> leer = new ArrayList<Kursquelle.Treffer>();
+    List<WknAufloeser.Zuordnung> z;
+    try
+    {
+      z = this.wkn.aufloesen(w);
+    }
+    catch (IOException e)
+    {
+      hinweis[0] = dienst + " konnte nicht gefragt werden (" + (e.getMessage() != null ? e.getMessage() : "keine Verbindung") + ").";
+      return leer;
+    }
+    if (z == null || z.isEmpty())
+    {
+      hinweis[0] = dienst + " kennt diese WKN nicht.";
+      return leer;
+    }
+    String name = null;
+    List<String> fragen = new ArrayList<String>();
+    for (WknAufloeser.Zuordnung x : z)
+    {
+      if (name == null && x.getName() != null)
+        name = kuerzeSuchtext(x.getName());
+      String ticker = x.getTicker() != null ? kuerzeSuchtext(x.getTicker()) : null;
+      if (ticker != null && fragen.size() < 2 && !fragen.contains(ticker))
+        fragen.add(ticker);
+    }
+    if (name != null && !fragen.contains(name))
+      fragen.add(name);
+    String bez = name != null ? name : (fragen.isEmpty() ? "?" : fragen.get(0));
+    String von = "Laut " + dienst + " geh\u00f6rt die WKN zu \u201e" + bez + "\u201c";
+    try
+    {
+      for (String frage : fragen)
+      {
+        List<Kursquelle.Treffer> l = this.quelle.sucheText(frage);
+        if (!l.isEmpty())
+        {
+          hinweis[0] = von + "; gesucht wurde bei " + this.quelle.getName() + " nach \u201e" + frage + "\u201c. Bitte den Namen pr\u00fcfen.";
+          return l;
+        }
+      }
+    }
+    catch (IOException e)
+    {
+      hinweis[0] = von + ", aber " + this.quelle.getName() + " konnte nicht gefragt werden (" + (e.getMessage() != null ? e.getMessage() : "keine Verbindung") + ").";
+      return leer;
+    }
+    hinweis[0] = von + ", aber " + this.quelle.getName() + " findet dazu nichts.";
+    return leer;
+  }
+
+  private static String kuerzeSuchtext(String s)
+  {
+    String t = Nachricht.text(s, 200);
+    if (t == null)
+      return null;
+    if (t.length() > MAX_SUCHTEXT)
+    {
+      t = t.substring(0, MAX_SUCHTEXT);
+      int sp = t.lastIndexOf(' ');
+      if (sp > 10)
+        t = t.substring(0, sp);
+    }
+    return t.trim();
+  }
+
+  /**
+   * Antwort auf "Schlagzeilen zu einem Symbol". Die Links der gelieferten Schlagzeilen merkt sich der Dienst; nur sie darf {@link #linkErlaubt}
+   * freigeben.
+   * @param id die Nummer der Anfrage.
+   * @param symbol das Symbol.
+   * @param jetzt der Zeitpunkt der Anfrage (kommt als Abrufzeit in der Antwort zurueck).
+   * @return die Antwort als JSON: {"id":..,"ok":true,"symbol":"..","quelle":"..","abruf":Sekunden,"hinweis":"..","nachrichten":[{"titel","quelle","t","link"}]}.
+   */
+  public String nachrichtenAntwort(int id, String symbol, Date jetzt)
+  {
+    String s = symbol == null ? "" : symbol.trim().toUpperCase(Locale.ROOT);
+    if (!SYMBOL.matcher(s).matches())
+      return fehler(id, "Das ist kein g\u00fcltiges Symbol.");
+    try
+    {
+      List<Nachricht> l = this.quelle.nachrichten(s);
+      StringBuilder sb = new StringBuilder("{\"id\":").append(id).append(",\"ok\":true,\"symbol\":").append(quote(s)).append(",\"quelle\":")
+          .append(quote(this.quelle.getName())).append(",\"abruf\":").append(jetzt.getTime() / 1000L).append(",\"hinweis\":\"\",\"nachrichten\":[");
+      int n = 0;
+      java.util.List<String> geliefert = new ArrayList<String>();
+      for (int i = 0; l != null && i < l.size() && n < MAX_NACHRICHTEN; ++i)
+      {
+        Nachricht x = l.get(i);
+        String titel = Nachricht.text(x.getTitel(), Nachricht.MAX_TITEL);
+        String link = Nachricht.linkPruefen(x.getLink());
+        if (titel == null || link == null)
+          continue;
+        sb.append(n > 0 ? "," : "").append("{\"titel\":").append(quote(titel)).append(",\"quelle\":").append(quote(Nachricht.text(x.getQuelle(), Nachricht.MAX_QUELLE)))
+            .append(",\"t\":").append(Math.max(0L, x.getZeit())).append(",\"link\":").append(quote(link)).append('}');
+        geliefert.add(link);
+        ++n;
+      }
+      sb.append("]}");
+      merkeLinks(geliefert);
+      return sb.toString();
+    }
+    catch (IOException e)
+    {
+      return fehler(id, e.getMessage() != null ? e.getMessage() : "Die Nachrichten konnten nicht geholt werden.");
+    }
+  }
+
+  private void merkeLinks(List<String> neu)
+  {
+    synchronized (this.links)
+    {
+      for (String l : neu)
+      {
+        this.links.remove(l);
+        this.links.add(l);
+      }
+      java.util.Iterator<String> it = this.links.iterator();
+      while (this.links.size() > MAX_LINKS && it.hasNext())
+      {
+        it.next();
+        it.remove();
+      }
+    }
+  }
+
+  /**
+   * @param url eine Adresse, die die Seite im Browser oeffnen lassen will.
+   * @return true nur, wenn der Dienst genau diese Adresse zuvor als Link einer Schlagzeile geliefert hat. Alles andere (auch jede andere
+   *         Adresse, die die Seite sich ausdenkt) wird nicht geoeffnet.
+   */
+  public boolean linkErlaubt(String url)
+  {
+    if (url == null)
+      return false;
+    synchronized (this.links)
+    {
+      return this.links.contains(url);
     }
   }
 

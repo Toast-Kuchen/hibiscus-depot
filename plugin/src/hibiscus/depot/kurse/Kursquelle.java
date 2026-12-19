@@ -63,6 +63,17 @@ public interface Kursquelle
   }
 
   /**
+   * Holt aktuelle Schlagzeilen zu einem Symbol (nur Titel, Quelle, Zeitpunkt und Link, der juengste zuerst). Nur fuer die Analyse gedacht.
+   * @param symbol das Symbol.
+   * @return die Schlagzeilen; leer, wenn es keine gibt.
+   * @throws IOException bei Netz- oder Quellenfehlern, oder wenn die Quelle keine Schlagzeilen liefert (Standard).
+   */
+  public default List<Nachricht> nachrichten(String symbol) throws IOException
+  {
+    throw new IOException("Diese Kursquelle liefert keine Nachrichten.");
+  }
+
+  /**
    * Holt die Schlusskurse eines Symbols.
    * @param symbol das Symbol.
    * @param von erster gewuenschter Tag.

@@ -21,6 +21,9 @@ import hibiscus.depot.kurse.AnalyseDienst;
 import hibiscus.depot.kurse.AnalyseSeite;
 import hibiscus.depot.kurse.Kerzen;
 import hibiscus.depot.kurse.Kursquelle;
+import hibiscus.depot.kurse.Nachricht;
+import hibiscus.depot.kurse.OpenFigi;
+import hibiscus.depot.kurse.WknAufloeser;
 import hibiscus.depot.kurse.YahooQuelle;
 import hibiscus.depot.model.Depot;
 import hibiscus.depot.model.Kennung;
@@ -82,10 +85,20 @@ public class AnalyseTest
     Kerzen kerzen = null;
     String kerzenFehler = null;
     Date[] letzterZeitraum = null;
+    List<Nachricht> nachrichten = null;
+    String nachrichtenFehler = null;
 
     public String getName()
     {
       return "Test";
+    }
+
+    public List<Nachricht> nachrichten(String symbol) throws IOException
+    {
+      this.log.add("news:" + symbol);
+      if (this.nachrichtenFehler != null)
+        throw new IOException(this.nachrichtenFehler);
+      return this.nachrichten != null ? this.nachrichten : new ArrayList<Nachricht>();
     }
 
     public List<Treffer> suche(String isin) throws IOException
@@ -123,6 +136,28 @@ public class AnalyseTest
       if (this.kerzenFehler != null)
         throw new IOException(this.kerzenFehler);
       return this.kerzen;
+    }
+  }
+
+  /** Attrappe fuer den WKN-Dienst: festgelegte Zuordnungen, zaehlt jede Frage. */
+  private static class FigiAttrappe implements WknAufloeser
+  {
+    final List<String> log = new ArrayList<String>();
+    final Map<String, List<Zuordnung>> nachWkn = new HashMap<String, List<Zuordnung>>();
+    String fehler = null;
+
+    public String getName()
+    {
+      return "Figi-Test";
+    }
+
+    public List<Zuordnung> aufloesen(String wkn) throws IOException
+    {
+      this.log.add("figi:" + wkn);
+      if (this.fehler != null)
+        throw new IOException(this.fehler);
+      List<Zuordnung> l = this.nachWkn.get(wkn);
+      return l != null ? l : new ArrayList<Zuordnung>();
     }
   }
 
@@ -339,8 +374,9 @@ public class AnalyseTest
         && q2.log.get(0).equals("isin:US0378331005"));
     Object s2 = lies(d2.sucheAntwort(12, "US0378331004"));
     pruefe("Suche ISIN mit falscher Pruefziffer: Fehler, keine Abfrage", Boolean.FALSE.equals(Json.pfad(s2, "ok")) && Json.text(Json.pfad(s2, "fehler")).contains("Pr\u00fcfziffer") && q2.log.size() == 1);
-    Object s3 = lies(d2.sucheAntwort(13, "DE0000000000"));
-    pruefe("Suche ISIN ohne Treffer: ok, leer, mit Hinweis", Boolean.TRUE.equals(Json.pfad(s3, "ok")) || Boolean.FALSE.equals(Json.pfad(s3, "ok")));
+    Object s3 = lies(d2.sucheAntwort(13, "AU0000XVGZA3"));
+    pruefe("Suche ISIN ohne Treffer: ok, keine Treffer, mit Hinweis", Boolean.TRUE.equals(Json.pfad(s3, "ok")) && Json.liste(Json.pfad(s3, "treffer")).isEmpty()
+        && Json.text(Json.pfad(s3, "hinweis")).contains("kennt diese ISIN nicht"));
     List<Kursquelle.Treffer> sap = new ArrayList<Kursquelle.Treffer>();
     sap.add(new Kursquelle.Treffer("SAP.DE", "XETRA", "SAP SE"));
     q2.nachIsin.put("DE0007164600", sap);
@@ -439,8 +475,272 @@ public class AnalyseTest
       String echt = AnalyseSeite.bauen(new String(Files.readAllBytes(html.toPath()), StandardCharsets.UTF_8), new String(Files.readAllBytes(js.toPath()), StandardCharsets.UTF_8), d3.startJson(null));
       pruefe("Seite: die echte Vorlage laesst sich bauen, ohne Platzhalter, mit Bruecke und Indikatoren", !echt.contains("/*INDIKATOREN*/") && !echt.contains("/*ANALYSE_START*/null") && echt.contains("analyseAnfrage")
           && echt.contains("function atr(") && echt.contains("\"schnellwahl\""));
+      pruefe("Seite: die echte Vorlage fragt Nachrichten und Links ueber die Bruecke und zeigt Titel nur als Text", echt.contains("anfrage('news'") && echt.contains("anfrage('oeffne'") && echt.contains("id=\"newsLaden\"")
+          && echt.contains("b.textContent = x.titel;") && !echt.contains("innerHTML = x.titel"));
       pruefe("Seite: die Vorlage ist die Seite ohne Startwert (Prototyp-Zweig bleibt erhalten)", new String(Files.readAllBytes(html.toPath()), StandardCharsets.UTF_8).contains("var START = /*ANALYSE_START*/null;"));
     }
+
+
+    // 9) Nachrichten: Bereinigen, Lesen der Yahoo-Antwort, Antworten des Dienstes, Links
+    pruefe("Nachricht.text: Steuerzeichen und Leerraum werden zu einem Leerzeichen", "Hallo Welt !".equals(Nachricht.text("  Hallo\n\t Welt \u0000 ! ", 50)) && "a b".equals(Nachricht.text("a\u2028b", 50)));
+    pruefe("Nachricht.text: nichts uebrig bleibt null", Nachricht.text(null, 10) == null && Nachricht.text("  \n\t ", 10) == null && Nachricht.text("\u0000\u0001", 10) == null);
+    StringBuilder lang = new StringBuilder();
+    for (int i = 0; i < 400; ++i)
+      lang.append((char) ('a' + i % 26));
+    String gekuerzt = Nachricht.text(lang.toString(), Nachricht.MAX_TITEL);
+    pruefe("Nachricht.text: Laengeres wird auf 300 Zeichen mit Auslassungspunkten gekuerzt", gekuerzt.length() == 300 && gekuerzt.endsWith("\u2026") && gekuerzt.startsWith("abcdef"));
+    String[] gut = {"https://finance.yahoo.com/news/abc-123.html", "http://x.example/a?b=c&d=e", "HTTPS://Example.com/x", "https://example.com:8443/a%20b#teil"};
+    for (String gl : gut)
+      pruefe("linkPruefen: angenommen " + gl, gl.equals(Nachricht.linkPruefen(gl)));
+    StringBuilder zuLang = new StringBuilder("https://example.com/");
+    while (zuLang.length() <= Nachricht.MAX_LINK)
+      zuLang.append('a');
+    String[] schlecht = {"javascript:alert(1)", "file:///etc/passwd", "ftp://x.example/a", "//example.com/x", "https://user:pw@example.com/", "https://exa mple.com", "https://example.com/\u00e4",
+        "https:///nohost", "", "   ", "https://example.com/a\nb", "https://example.com/a\"b", "https://example.com/<b>", "data:text/html,<b>x</b>", "mailto:a@example.com", "https://", "example.com/ohne-schema", zuLang.toString()};
+    for (String sl : schlecht)
+      pruefe("linkPruefen: abgelehnt \"" + (sl.length() > 40 ? sl.substring(0, 40) : sl).replace("\n", "\\n") + "\"", Nachricht.linkPruefen(sl) == null);
+    pruefe("linkPruefen: null wird abgelehnt", Nachricht.linkPruefen(null) == null);
+
+    String yahooNews = "{\"quotes\":[],\"news\":["
+        + "{\"uuid\":\"1\",\"title\":\"Neuere Meldung\",\"publisher\":\"Beispiel-Agentur\",\"link\":\"https://news.example/a\",\"providerPublishTime\":1700003600,\"type\":\"STORY\"},"
+        + "{\"uuid\":\"2\",\"title\":\"  \u00c4ltere   Meldung\\n mit Umbruch \",\"publisher\":\"Muster\",\"link\":\"https://news.example/b\",\"providerPublishTime\":1700000000},"
+        + "{\"uuid\":\"3\",\"title\":\"Ohne Link\",\"publisher\":\"X\",\"providerPublishTime\":1700001000},"
+        + "{\"uuid\":\"4\",\"title\":\"Boeser Link\",\"link\":\"javascript:alert(1)\",\"providerPublishTime\":1700002000},"
+        + "{\"uuid\":\"5\",\"title\":\"Doppelt gleicher Link\",\"link\":\"https://news.example/a\",\"providerPublishTime\":1700003000},"
+        + "{\"uuid\":\"6\",\"title\":\"neuere meldung\",\"link\":\"https://news.example/c\",\"providerPublishTime\":1700003100},"
+        + "{\"uuid\":\"7\",\"title\":\"Ohne Zeit\",\"link\":\"https://news.example/d\"},"
+        + "{\"uuid\":\"8\",\"link\":\"https://news.example/e\",\"title\":\"\",\"providerPublishTime\":1700001100}]}";
+    List<Nachricht> pn = YahooQuelle.parseNachrichten(yahooNews);
+    pruefe("Yahoo-Nachrichten: unbrauchbare und doppelte Eintraege entfallen, juengster zuerst, ohne Zeit zuletzt", pn.size() == 3 && pn.get(0).getTitel().equals("Neuere Meldung") && pn.get(1).getLink().equals("https://news.example/b")
+        && pn.get(2).getTitel().equals("Ohne Zeit") && pn.get(2).getZeit() == 0L);
+    pruefe("Yahoo-Nachrichten: Titel bereinigt, Quelle und Zeit gelesen", pn.get(1).getTitel().equals("\u00c4ltere Meldung mit Umbruch") && "Muster".equals(pn.get(1).getQuelle()) && pn.get(0).getZeit() == 1700003600L
+        && "Beispiel-Agentur".equals(pn.get(0).getQuelle()) && pn.get(2).getQuelle() == null);
+    pruefe("Yahoo-Nachrichten: ohne Feld news oder mit falschem Feld ist die Liste leer", YahooQuelle.parseNachrichten("{\"quotes\":[]}").isEmpty() && YahooQuelle.parseNachrichten("{\"news\":\"x\"}").isEmpty()
+        && YahooQuelle.parseNachrichten("{\"news\":[]}").isEmpty());
+    boolean kaputtGelesen = false;
+    try
+    {
+      YahooQuelle.parseNachrichten("{nicht json");
+    }
+    catch (IOException e)
+    {
+      kaputtGelesen = true;
+    }
+    pruefe("Yahoo-Nachrichten: unlesbare Antwort ist ein Fehler", kaputtGelesen);
+    boolean symbolAbgewiesen = false;
+    try
+    {
+      new YahooQuelle().nachrichten("a b; x");
+    }
+    catch (IOException e)
+    {
+      symbolAbgewiesen = e.getMessage().contains("Symbol");
+    }
+    pruefe("Yahoo-Nachrichten: ungueltiges Symbol wird vor dem Netz abgewiesen", symbolAbgewiesen);
+
+    Attrappe q3 = new Attrappe();
+    AnalyseDienst d4 = new AnalyseDienst(speicher("analyse6"), q3);
+    List<Nachricht> meldungen = new ArrayList<Nachricht>();
+    meldungen.add(new Nachricht("Boeser Link", "X", 1700000000L, "javascript:alert(1)"));
+    meldungen.add(new Nachricht("Titel \"mit\" Anf\u00fchrung \\ und <b>Tag</b>", "Agentur \"A\"", 1700009999L, "https://news.example/sonder?x=1&y=%222%22"));
+    meldungen.add(new Nachricht("   ", "Y", 1700000001L, "https://news.example/leer"));
+    for (int i = 0; i < 12; ++i)
+      meldungen.add(new Nachricht("Meldung " + i, "Quelle " + i, 1700000000L + i, "https://news.example/m" + i));
+    meldungen.add(new Nachricht("Negative Zeit", null, -5L, "https://news.example/neg"));
+    q3.nachrichten = meldungen;
+    Date jetztN = FZ.parse("2030-02-06 12:00:00");
+    Object n1 = lies(d4.nachrichtenAntwort(21, " tst.de ", jetztN));
+    List<Object> nl = Json.liste(Json.pfad(n1, "nachrichten"));
+    pruefe("Nachrichten: ok, Symbol in Grossbuchstaben, Quelle, Abrufzeit", Boolean.TRUE.equals(Json.pfad(n1, "ok")) && "TST.DE".equals(Json.text(Json.pfad(n1, "symbol"))) && "Test".equals(Json.text(Json.pfad(n1, "quelle")))
+        && Json.zahl(Json.pfad(n1, "abruf")).longValue() == jetztN.getTime() / 1000L && Json.zahl(Json.pfad(n1, "id")).intValue() == 21 && q3.log.get(q3.log.size() - 1).equals("news:TST.DE"));
+    pruefe("Nachrichten: hoechstens zehn, ungueltige Links und leere Titel zaehlen nicht mit", nl.size() == 10 && AnalyseDienst.MAX_NACHRICHTEN == 10 && Json.text(Json.pfad(nl.get(0), "titel")).startsWith("Titel \"mit\"")
+        && Json.text(Json.pfad(nl.get(1), "titel")).equals("Meldung 0"));
+    pruefe("Nachrichten: Sonderzeichen in Titel, Quelle und Link kommen unbeschadet an", Json.text(Json.pfad(nl.get(0), "titel")).equals("Titel \"mit\" Anf\u00fchrung \\ und <b>Tag</b>") && Json.text(Json.pfad(nl.get(0), "quelle")).equals("Agentur \"A\"")
+        && Json.text(Json.pfad(nl.get(0), "link")).equals("https://news.example/sonder?x=1&y=%222%22") && Json.zahl(Json.pfad(nl.get(0), "t")).longValue() == 1700009999L);
+    pruefe("Links: genau die gelieferten sind erlaubt", d4.linkErlaubt("https://news.example/m0") && d4.linkErlaubt("https://news.example/sonder?x=1&y=%222%22") && d4.linkErlaubt("https://news.example/m7"));
+    pruefe("Links: nicht gelieferte, fremde, gefaehrliche und leere Adressen sind nicht erlaubt", !d4.linkErlaubt("https://news.example/m11") && !d4.linkErlaubt("https://evil.example/") && !d4.linkErlaubt("javascript:alert(1)")
+        && !d4.linkErlaubt("") && !d4.linkErlaubt(null) && !d4.linkErlaubt("https://news.example/m0 ") && !d4.linkErlaubt("HTTPS://news.example/m0"));
+    List<Nachricht> nurNeg = new ArrayList<Nachricht>();
+    nurNeg.add(new Nachricht("Negative Zeit", null, -5L, "https://news.example/neg"));
+    q3.nachrichten = nurNeg;
+    Object n2 = lies(d4.nachrichtenAntwort(22, "TST.DE", jetztN));
+    pruefe("Nachrichten: negative Zeit wird 0, fehlende Quelle bleibt leer", Json.zahl(Json.pfad(n2, "nachrichten", 0, "t")).longValue() == 0L && "".equals(Json.text(Json.pfad(n2, "nachrichten", 0, "quelle"))));
+    q3.nachrichten = new ArrayList<Nachricht>();
+    Object n3 = lies(d4.nachrichtenAntwort(23, "TST.DE", jetztN));
+    pruefe("Nachrichten: keine Meldungen ist ok mit leerer Liste", Boolean.TRUE.equals(Json.pfad(n3, "ok")) && Json.liste(Json.pfad(n3, "nachrichten")).isEmpty());
+    q3.nachrichtenFehler = "Yahoo bremst (zu viele Abfragen).";
+    Object n4 = lies(d4.nachrichtenAntwort(24, "TST.DE", jetztN));
+    pruefe("Nachrichten: Fehler der Quelle wird gemeldet", Boolean.FALSE.equals(Json.pfad(n4, "ok")) && Json.text(Json.pfad(n4, "fehler")).contains("bremst"));
+    q3.nachrichtenFehler = null;
+    int vorN = q3.log.size();
+    Object n5 = lies(d4.nachrichtenAntwort(25, "a b; x", jetztN));
+    Object n6 = lies(d4.nachrichtenAntwort(26, null, jetztN));
+    pruefe("Nachrichten: ungueltiges Symbol wird abgewiesen, ohne die Quelle zu fragen", Boolean.FALSE.equals(Json.pfad(n5, "ok")) && Boolean.FALSE.equals(Json.pfad(n6, "ok")) && q3.log.size() == vorN);
+    AnalyseDienst d5 = new AnalyseDienst(speicher("analyse7"), new Kursquelle()
+    {
+      public String getName()
+      {
+        return "Ohne";
+      }
+
+      public List<Treffer> suche(String isin) throws IOException
+      {
+        return new ArrayList<Treffer>();
+      }
+
+      public Verlauf verlauf(String symbol, Date von, Date bis) throws IOException
+      {
+        throw new IOException("nicht benutzt");
+      }
+    });
+    Object n7 = lies(d5.nachrichtenAntwort(27, "TST.DE", jetztN));
+    pruefe("Nachrichten: Quelle ohne Nachrichten meldet das als Fehler", Boolean.FALSE.equals(Json.pfad(n7, "ok")) && Json.text(Json.pfad(n7, "fehler")).contains("keine Nachrichten"));
+    // Merkgrenze: nach mehr als 300 gelieferten Links sind die aeltesten vergessen, die neuesten nicht
+    Attrappe q3b = new Attrappe();
+    AnalyseDienst d6 = new AnalyseDienst(speicher("analyse8"), q3b);
+    for (int blattNr = 0; blattNr < 32; ++blattNr)
+    {
+      List<Nachricht> blatt = new ArrayList<Nachricht>();
+      for (int i = 0; i < 10; ++i)
+        blatt.add(new Nachricht("Meldung " + blattNr + "-" + i, null, 1700000000L, "https://news.example/s" + blattNr + "-" + i));
+      q3b.nachrichten = blatt;
+      d6.nachrichtenAntwort(100 + blattNr, "TST.DE", jetztN);
+    }
+    pruefe("Links: der Dienst merkt sich hoechstens 300, die juengsten bleiben", !d6.linkErlaubt("https://news.example/s0-0") && !d6.linkErlaubt("https://news.example/s1-9") && d6.linkErlaubt("https://news.example/s2-0")
+        && d6.linkErlaubt("https://news.example/s31-9"));
+
+    // 10) WKN ueber einen Dienst (OpenFIGI): zweite Stufe, wenn Yahoo die WKN nicht kennt
+    List<Kursquelle.Treffer> apple = new ArrayList<Kursquelle.Treffer>();
+    apple.add(new Kursquelle.Treffer("BSPC", "NASDAQ", "Beispiel Computer Inc."));
+    apple.add(new Kursquelle.Treffer("BSP.DE", "XETRA", "Beispiel Computer Inc."));
+    Attrappe q4 = new Attrappe();
+    FigiAttrappe f4 = new FigiAttrappe();
+    List<WknAufloeser.Zuordnung> zu = new ArrayList<WknAufloeser.Zuordnung>();
+    zu.add(new WknAufloeser.Zuordnung("BSPC", "BEISPIEL COMPUTER INC", "US"));
+    zu.add(new WknAufloeser.Zuordnung("BSP", "BEISPIEL COMPUTER INC", "GR"));
+    f4.nachWkn.put("Q7Z123", zu);
+    q4.nachText.put("BSPC", apple);
+    AnalyseDienst d7 = new AnalyseDienst(speicher("analyse9"), q4, f4);
+    Object w1 = lies(d7.sucheAntwort(31, "Q7Z123"));
+    pruefe("WKN-Dienst: erst Yahoo (ISIN, WKN), dann der Dienst, dann Yahoo mit dem Kuerzel", Boolean.TRUE.equals(Json.pfad(w1, "ok")) && q4.log.size() == 3 && q4.log.get(0).startsWith("isin:DE000Q7Z123") && q4.log.get(1).equals("wkn:Q7Z123")
+        && q4.log.get(2).equals("text:BSPC") && f4.log.size() == 1 && f4.log.get(0).equals("figi:Q7Z123"));
+    pruefe("WKN-Dienst: Treffer von Yahoo und Hinweis mit Dienst, Bezeichnung und Suchwort", Json.liste(Json.pfad(w1, "treffer")).size() == 2 && "BSPC".equals(Json.text(Json.pfad(w1, "treffer", 0, "symbol")))
+        && Json.text(Json.pfad(w1, "hinweis")).contains("Figi-Test") && Json.text(Json.pfad(w1, "hinweis")).contains("BEISPIEL COMPUTER INC") && Json.text(Json.pfad(w1, "hinweis")).contains("\u201eBSPC\u201c"));
+    q4.log.clear();
+    f4.log.clear();
+    q4.nachText.clear();
+    q4.nachText.put("BEISPIEL COMPUTER INC", apple);
+    Object w2 = lies(d7.sucheAntwort(32, "Q7Z123"));
+    pruefe("WKN-Dienst: ohne Treffer zu den Kuerzeln zuletzt die Bezeichnung", Json.liste(Json.pfad(w2, "treffer")).size() == 2 && q4.log.get(2).equals("text:BSPC") && q4.log.get(3).equals("text:BSP")
+        && q4.log.get(4).equals("text:BEISPIEL COMPUTER INC") && q4.log.size() == 5);
+    q4.log.clear();
+    q4.nachText.clear();
+    Object w3 = lies(d7.sucheAntwort(33, "Q7Z123"));
+    pruefe("WKN-Dienst: Dienst kennt die WKN, Yahoo findet nichts: ok ohne Treffer, Hinweis sagt es", Boolean.TRUE.equals(Json.pfad(w3, "ok")) && Json.liste(Json.pfad(w3, "treffer")).isEmpty()
+        && Json.text(Json.pfad(w3, "hinweis")).contains("findet dazu nichts") && Json.text(Json.pfad(w3, "hinweis")).contains("BEISPIEL COMPUTER INC"));
+    f4.log.clear();
+    q4.log.clear();
+    Object w4 = lies(d7.sucheAntwort(34, "123456"));
+    pruefe("WKN-Dienst: Dienst kennt die WKN nicht: ok ohne Treffer, keine weitere Frage an Yahoo", Boolean.TRUE.equals(Json.pfad(w4, "ok")) && Json.liste(Json.pfad(w4, "treffer")).isEmpty()
+        && Json.text(Json.pfad(w4, "hinweis")).contains("kennt diese WKN nicht") && q4.log.size() == 2 && f4.log.size() == 1);
+    f4.fehler = "OpenFIGI bremst (ohne Schl\u00fcssel nur 25 Anfragen je Minute).";
+    Object w5 = lies(d7.sucheAntwort(35, "123456"));
+    pruefe("WKN-Dienst: Fehler des Dienstes ist nur ein Hinweis, nicht der Fehler der Suche", Boolean.TRUE.equals(Json.pfad(w5, "ok")) && Json.liste(Json.pfad(w5, "treffer")).isEmpty()
+        && Json.text(Json.pfad(w5, "hinweis")).contains("konnte nicht gefragt werden") && Json.text(Json.pfad(w5, "hinweis")).contains("bremst"));
+    f4.fehler = null;
+    List<WknAufloeser.Zuordnung> zuKaputt = new ArrayList<WknAufloeser.Zuordnung>();
+    zuKaputt.add(new WknAufloeser.Zuordnung("kaputtX", "NAME", "US"));
+    f4.nachWkn.put("999999", zuKaputt);
+    Object w6 = lies(d7.sucheAntwort(36, "999999"));
+    pruefe("WKN-Dienst: Fehler von Yahoo in der zweiten Stufe ist nur ein Hinweis", Boolean.TRUE.equals(Json.pfad(w6, "ok")) && Json.liste(Json.pfad(w6, "treffer")).isEmpty()
+        && Json.text(Json.pfad(w6, "hinweis")).contains("Test konnte nicht gefragt werden") && Json.text(Json.pfad(w6, "hinweis")).contains("bremst"));
+    f4.log.clear();
+    lies(d7.sucheAntwort(37, "ABCDEF"));
+    lies(d7.sucheAntwort(38, "US0378331005"));
+    lies(d7.sucheAntwort(39, "Beispiel AG"));
+    pruefe("WKN-Dienst: nur eine echte WKN mit Ziffer wird dem Dienst gestellt, nicht Namen, ISIN oder Woerter aus sechs Buchstaben", f4.log.isEmpty());
+    List<Kursquelle.Treffer> gefunden = new ArrayList<Kursquelle.Treffer>();
+    gefunden.add(new Kursquelle.Treffer("X.DE", "XETRA", "X"));
+    Attrappe q5 = new Attrappe();
+    q5.nachWkn.put("A1B2C3", gefunden);
+    FigiAttrappe f5 = new FigiAttrappe();
+    lies(new AnalyseDienst(speicher("analyse10"), q5, f5).sucheAntwort(40, "a1b2c3"));
+    pruefe("WKN-Dienst: findet Yahoo die WKN selbst, wird der Dienst nicht gefragt", f5.log.isEmpty());
+    List<WknAufloeser.Zuordnung> zuLang2 = new ArrayList<WknAufloeser.Zuordnung>();
+    String langerName = "EIN SEHR LANGER ERFUNDENER FIRMENNAME MIT VIELEN WOERTERN UND ZUSAETZEN HOLDING GROUP";
+    zuLang2.add(new WknAufloeser.Zuordnung(null, langerName, null));
+    f4.nachWkn.put("777777", zuLang2);
+    q4.log.clear();
+    lies(d7.sucheAntwort(41, "777777"));
+    String frage = q4.log.get(q4.log.size() - 1);
+    pruefe("WKN-Dienst: ein langer Name wird auf hoechstens 60 Zeichen an einer Wortgrenze gekuerzt", frage.startsWith("text:EIN SEHR LANGER") && frage.length() - 5 <= 60 && langerName.startsWith(frage.substring(5)) && !frage.endsWith(" ")
+        && langerName.charAt(frage.length() - 5) == ' ');
+
+    // Die Ansicht oeffnet einen Link erst, nachdem der Dienst ihn freigegeben hat (die Ansicht selbst laeuft nur in Jameica und ist hier nicht startbar)
+    File ansicht = new File(root, "plugin/src/hibiscus/depot/gui/AnalyseView.java");
+    pruefe("Ansicht: die Quelle liegt im Plugin", ansicht.isFile());
+    if (ansicht.isFile())
+    {
+      String av = new String(Files.readAllBytes(ansicht.toPath()), StandardCharsets.ISO_8859_1);
+      int frei = av.indexOf("d.linkErlaubt(url)");
+      int oeffnen = av.indexOf("Program.launch(url)");
+      pruefe("Ansicht: ein Link wird nur nach der Freigabe durch den Dienst im Browser geoeffnet, und nur an einer Stelle", frei > 0 && oeffnen > frei && av.indexOf("Program.launch") == oeffnen && av.indexOf("Program.launch", oeffnen + 1) < 0);
+      pruefe("Ansicht: nutzt fuer die WKN-Suche den OpenFIGI-Dienst", av.contains("new AnalyseDienst(speicher, new YahooQuelle(), new OpenFigi())"));
+    }
+
+    // 11) OpenFIGI: Lesen der Antwort (erfundene Antworten)
+    List<WknAufloeser.Zuordnung> o1 = OpenFigi.parse("[{\"data\":[{\"figi\":\"BBG000000001\",\"name\":\"BEISPIEL COMPUTER INC\",\"ticker\":\"BSP\",\"exchCode\":\"GR\",\"marketSector\":\"Equity\"},"
+        + "{\"figi\":\"BBG000000002\",\"name\":\"BEISPIEL COMPUTER INC\",\"ticker\":\"BSPC\",\"exchCode\":\"US\",\"marketSector\":\"Equity\"},"
+        + "{\"name\":\"BEISPIEL COMPUTER INC\",\"ticker\":\"bsp\",\"exchCode\":\"GF\"},{\"name\":\"BEISPIEL COMPUTER INC\",\"ticker\":\"BSPC\",\"exchCode\":\"UW\"}]}]");
+    pruefe("OpenFIGI: Kuerzel an US-Boersen zuerst, doppelte Kuerzel einmal", o1.size() == 2 && "BSPC".equals(o1.get(0).getTicker()) && "BSP".equals(o1.get(1).getTicker()) && "US".equals(o1.get(0).getBoerse())
+        && "BEISPIEL COMPUTER INC".equals(o1.get(0).getName()));
+    pruefe("OpenFIGI: nichts gefunden (warning, error mit No identifier, leere Liste) ist eine leere Antwort", OpenFigi.parse("[{\"warning\":\"No identifier found.\"}]").isEmpty()
+        && OpenFigi.parse("[{\"error\":\"No identifier found.\"}]").isEmpty() && OpenFigi.parse("[]").isEmpty() && OpenFigi.parse("[{\"data\":[]}]").isEmpty());
+    boolean figiFehler = false;
+    try
+    {
+      OpenFigi.parse("[{\"error\":\"Invalid idType\"}]");
+    }
+    catch (IOException e)
+    {
+      figiFehler = e.getMessage().contains("Invalid idType");
+    }
+    boolean figiKaputt = false;
+    try
+    {
+      OpenFigi.parse("<html>Bad gateway</html>");
+    }
+    catch (IOException e)
+    {
+      figiKaputt = true;
+    }
+    pruefe("OpenFIGI: ein Fehler des Dienstes und eine unlesbare Antwort sind Fehler", figiFehler && figiKaputt);
+    List<WknAufloeser.Zuordnung> o2 = OpenFigi.parse("[{\"data\":[{\"name\":\"NUR NAME AG\"}]}]");
+    pruefe("OpenFIGI: nur eine Bezeichnung ohne Kuerzel ergibt eine Zuordnung ohne Kuerzel", o2.size() == 1 && o2.get(0).getTicker() == null && "NUR NAME AG".equals(o2.get(0).getName()));
+    StringBuilder viele2 = new StringBuilder("[{\"data\":[");
+    for (int i = 0; i < 12; ++i)
+      viele2.append(i > 0 ? "," : "").append("{\"name\":\"N\",\"ticker\":\"T").append(i).append("\",\"exchCode\":\"X").append(i).append("\"}");
+    viele2.append("]}]");
+    pruefe("OpenFIGI: hoechstens sechs Zuordnungen", OpenFigi.parse(viele2.toString()).size() == OpenFigi.MAX_ZUORDNUNGEN);
+    boolean figiWkn = false;
+    try
+    {
+      new OpenFigi().aufloesen("ab c");
+    }
+    catch (IOException e)
+    {
+      figiWkn = e.getMessage().contains("WKN");
+    }
+    boolean figiWkn2 = false;
+    try
+    {
+      new OpenFigi().aufloesen("A1B2C3D");
+    }
+    catch (IOException e)
+    {
+      figiWkn2 = e.getMessage().contains("WKN");
+    }
+    pruefe("OpenFIGI: eine ungueltige WKN wird vor dem Netz abgewiesen", figiWkn && figiWkn2);
 
     if (fehler > 0)
     {

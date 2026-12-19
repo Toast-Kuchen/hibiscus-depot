@@ -17,6 +17,7 @@ import de.willuhn.util.ApplicationException;
 import hibiscus.depot.io.Json;
 import hibiscus.depot.kurse.AnalyseDienst;
 import hibiscus.depot.kurse.AnalyseSeite;
+import hibiscus.depot.kurse.OpenFigi;
 import hibiscus.depot.kurse.YahooQuelle;
 import hibiscus.depot.store.DepotSpeicher;
 import hibiscus.depot.store.HibiscusSql;
@@ -64,7 +65,7 @@ public class AnalyseView extends AbstractView
         {
           DepotSpeicher speicher = new DepotSpeicher(new HibiscusSql());
           speicher.anlegen();
-          dienst = new AnalyseDienst(speicher, new YahooQuelle());
+          dienst = new AnalyseDienst(speicher, new YahooQuelle(), new OpenFigi());
           datei = AnalysePage.schreibe(dienst.startJson(Einstellungen.analyseZustand()));
         }
         catch (Throwable e)
@@ -194,6 +195,43 @@ public class AnalyseView extends AbstractView
         public void run()
         {
           senden(d.sucheAntwort(id, suche));
+        }
+      });
+    }
+    else if ("news".equals(art))
+    {
+      final String symbol = Json.text(Json.pfad(root, "symbol"));
+      arbeite("depot-analyse-news", new Runnable()
+      {
+        public void run()
+        {
+          senden(d.nachrichtenAntwort(id, symbol, new Date()));
+        }
+      });
+    }
+    else if ("oeffne".equals(art))
+    {
+      // Nur Links, die der Dienst selbst als Schlagzeile geliefert hat; jede andere Adresse wird abgelehnt.
+      final String url = Json.text(Json.pfad(root, "url"));
+      if (!d.linkErlaubt(url))
+      {
+        senden("{\"id\":" + id + ",\"ok\":false,\"fehler\":\"Dieser Link geh\\u00f6rt zu keiner geladenen Nachricht und wird nicht ge\\u00f6ffnet.\"}");
+        return;
+      }
+      GUI.getDisplay().asyncExec(new Runnable()
+      {
+        public void run()
+        {
+          boolean ok = false;
+          try
+          {
+            ok = org.eclipse.swt.program.Program.launch(url);
+          }
+          catch (Throwable t)
+          {
+            Logger.warn("hibiscus.depot: unable to open link: " + t.getMessage());
+          }
+          senden(ok ? "{\"id\":" + id + ",\"ok\":true}" : "{\"id\":" + id + ",\"ok\":false,\"fehler\":\"Der Browser konnte nicht gestartet werden.\"}");
         }
       });
     }

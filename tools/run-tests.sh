@@ -75,6 +75,9 @@ javac -nowarn -encoding ISO-8859-1 --release 11 -cp "$CP:$H2:$PDFBOX" -d "$OUT" 
   "$ROOT/plugin/src/hibiscus/depot/kurse/KursAbruf.java" \
   "$ROOT/plugin/src/hibiscus/depot/kurse/KursLauf.java" \
   "$ROOT/plugin/src/hibiscus/depot/kurse/Kerzen.java" \
+  "$ROOT/plugin/src/hibiscus/depot/kurse/Nachricht.java" \
+  "$ROOT/plugin/src/hibiscus/depot/kurse/WknAufloeser.java" \
+  "$ROOT/plugin/src/hibiscus/depot/kurse/OpenFigi.java" \
   "$ROOT/plugin/src/hibiscus/depot/kurse/AnalyseDienst.java" \
   "$ROOT/plugin/src/hibiscus/depot/kurse/AnalyseSeite.java" \
   "$ROOT/plugin/src/hibiscus/depot/model/Kennung.java" \

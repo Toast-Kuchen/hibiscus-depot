@@ -54,6 +54,16 @@
   table.ueb tr:first-child td { border-top:0; }
   table.ueb td.l { white-space:nowrap; font-weight:600; width:1%; }
   table.ueb .z { color:var(--mute); font-size:12.5px; }
+  ul.news { list-style:none; margin:0; padding:0; }
+  ul.news li { display:flex; gap:12px; padding:6px 0; border-top:1px solid #eef1f4; }
+  ul.news li:first-child { border-top:0; }
+  ul.news .nz { color:var(--mute); font-size:12.5px; white-space:nowrap; min-width:112px; font-variant-numeric:tabular-nums; }
+  ul.news .nq { color:var(--mute); font-size:12.5px; display:block; }
+  button.lnk { border:0; background:none; padding:0; text-align:left; color:var(--acc); cursor:pointer; font:inherit; }
+  button.lnk:hover { text-decoration:underline; }
+  #newsStatus { min-height:1em; }
+  #newsStatus.fehler { color:#c62828; }
+  #newsStatus.warn { color:#b45309; }
   .dlg { position:fixed; top:0; left:0; right:0; bottom:0; background:rgba(15,23,32,.4); display:flex; align-items:center; justify-content:center; padding:12px; z-index:10; }
   .dlg[hidden] { display:none; }
   .dlgBox { background:#fff; border-radius:12px; max-width:580px; width:100%; max-height:86vh; overflow:auto; padding:12px 16px 14px; box-shadow:0 8px 30px rgba(0,0,0,.25); }
@@ -73,7 +83,7 @@
     <div class="chips" id="schnell"></div>
     <div class="row" style="margin-top:8px">
       <input type="text" id="suchfeld" placeholder="Symbol, WKN, ISIN oder Name" autocomplete="off" aria-label="Symbol, WKN, ISIN oder Name eines Papiers">
-      <button id="suchen" type="button" title="Sucht das Papier bei Yahoo Finance und zeigt die Treffer zur Auswahl.">Suchen</button>
+      <button id="suchen" type="button" title="Sucht das Papier bei Yahoo Finance und zeigt die Treffer zur Auswahl. Kennt Yahoo eine WKN nicht, fragt die Seite zusätzlich OpenFIGI (offener Dienst von Bloomberg); dorthin geht nur die WKN.">Suchen</button>
       <span style="flex:1"></span>
       <button id="neuLaden" type="button" hidden title="Holt die Kurse des gezeigten Papiers noch einmal von Yahoo, auch wenn der gespeicherte Stand jünger als eine Viertelstunde ist.">Kurse neu laden</button>
     </div>
@@ -105,6 +115,15 @@
     <div id="head"></div>
     <canvas id="chart"></canvas>
     <div class="note" id="fuss"></div>
+  </div>
+
+  <div class="card" id="newsCard" hidden>
+    <h2>Nachrichten <button id="hilfeNews" class="q" type="button" title="Erklärt, woher die Schlagzeilen kommen und was sie nicht sind.">?</button>
+      <span style="flex:1"></span>
+      <button id="newsLaden" type="button" title="Holt die neuesten Schlagzeilen zum gezeigten Papier von Yahoo Finance. Dabei geht nur das Symbol an Yahoo.">Nachrichten laden</button></h2>
+    <div id="newsListe"></div>
+    <div class="note" id="newsFuss"></div>
+    <div class="note" id="newsStatus" role="status" aria-live="polite"></div>
   </div>
 
   <div class="card" id="werteCard">
@@ -219,6 +238,14 @@
       n = nutz.name || nutz.symbol;
       for (i = 0; i < MOCK_PAPIERE.length; i++) if (MOCK_PAPIERE[i].symbol === nutz.symbol) n = MOCK_PAPIERE[i].name;
       antwort({ id: id, ok: true, symbol: nutz.symbol, name: n + ' (erfunden)', waehrung: 'EUR', boerse: 'Beispielbörse', quelle: 'erfundene Daten', stand: '', kerzen: s });
+    } else if (art === 'news') {
+      if (nutz.symbol === 'FEHLER') { antwort({ id: id, ok: false, fehler: 'Yahoo bremst (zu viele Abfragen). Bitte später erneut versuchen.' }); return; }
+      n = Math.floor(Date.now() / 1000); d = [];
+      if (nutz.symbol !== 'LEER.DE') {
+        for (i = 0; i < 5; i++) d.push({ titel: ['Erfundene Meldung: ' + nutz.symbol + ' legt Quartalszahlen vor', 'Erfundene Meldung: Analysten ändern ihre Einschätzung zu ' + nutz.symbol, 'Erfundene Meldung: Neuer Vorstand bei ' + nutz.symbol + ' bestätigt', 'Erfundene Meldung: <b>Sonderzeichen</b> & "Anführungszeichen" bei ' + nutz.symbol, 'Erfundene Meldung: Branchenbericht erwähnt ' + nutz.symbol][i],
+          quelle: ['Beispiel-Agentur', 'Muster-Nachrichten', 'Probe-Wirtschaftsdienst', 'Beispiel-Agentur', 'Muster-Nachrichten'][i], t: n - (i * 7 + 2) * 3600, link: 'https://example.invalid/erfunden/' + (i + 1) });
+      }
+      antwort({ id: id, ok: true, symbol: nutz.symbol, quelle: 'erfundene Daten', abruf: n, hinweis: '', nachrichten: d });
     } else if (art === 'suche') {
       s = String(nutz.text || '').toUpperCase().replace(/[^A-Z0-9.\-]/g, '');
       if (nutz.text === 'fehler') { antwort({ id: id, ok: false, fehler: 'Yahoo bremst (zu viele Abfragen). Bitte später erneut versuchen.' }); return; }
@@ -266,6 +293,13 @@
       ['Die Schwellen', 'Wörter wie "Trend" oder "überkauft" hängen an Grenzen, auf die sich Anwender geeinigt haben (ADX 20/25/40/50, RSI 30/70). Andere Quellen ziehen die Grenzen etwas anders. Sie sind Gewohnheit und keine Messgröße.'],
       ['Mehrere Blickwinkel', 'Die Zeilen gehören zu verschiedenen Familien (Trend, Momentum, Schwankung, Volumen). Wenn mehrere in dieselbe Richtung zeigen, ist das ein Hinweis, mehr nicht; zeigen sie auseinander, ist die Lage uneindeutig.'],
       ['Datenstand', 'Der letzte Tag kann noch unvollständig sein, solange die Börse geöffnet ist. Bei kurzem Verlauf fehlen Werte (zum Beispiel EMA 200 braucht etwa 200 Tage).']
+    ] },
+    news: { titel: 'Nachrichten', teile: [
+      ['Was das ist', 'Eine Handvoll Schlagzeilen, die Yahoo Finance zum gezeigten Papier führt: Titel, Herausgeber und Zeit. Der Text der Meldung steht nicht hier; ein Klick auf den Titel öffnet sie im Browser.'],
+      ['Wann sie geladen werden', 'Nur auf Knopfdruck. Dabei geht nur das Symbol des Papiers an Yahoo, nie Bestände oder Beträge. Beim Wechsel des Papiers wird nichts nachgeladen.'],
+      ['Was sie nicht sind', 'Keine Empfehlung und keine Erklärung für den Kurs. Ob eine Meldung etwas bewegt hat, kann man an der Kerze am Tag der Meldung ansehen, sicher ist das aber nie. Die Meldungen gehören ihren Herausgebern; Yahoo wählt sie aus und liefert sie inoffiziell, sie können unvollständig sein oder ganz fehlen.'],
+      ['Wenn nichts kommt', 'Zu Börsenplätzen außerhalb der USA hat Yahoo oft keine Meldungen. Dann hilft es, das Papier mit seinem Heimatplatz zu suchen, zum Beispiel mit dem US-Symbol bei einer US-Firma.'],
+      ['Amtliche Meldungen', 'Pflichtmitteilungen wie Ad-hoc-Meldungen oder die 8-K-Meldungen der US-Börsenaufsicht sind hier nicht enthalten; sie stehen bei der Firma, bei der Aufsicht und bei den Meldediensten.']
     ] },
     ema: { titel: 'EMA (exponentieller gleitender Durchschnitt)', teile: [
       ['Was es zeigt', 'Den Durchschnitt der letzten Schlusskurse, wobei neuere Tage mehr Gewicht haben als alte. Die Linie glättet das tägliche Auf und Ab.'],
@@ -1007,7 +1041,7 @@
       if (data.length < 2) setStatus('Zu ' + symbol + ' gibt es keine Kurse.', true);
       else setStatus(a.hinweis || '', false, !!a.hinweis);
       document.getElementById('neuLaden').hidden = !PLUGIN || data.length < 2;
-      neuZeichnen(); merke();
+      neuZeichnen(); zeigeNews(); merke();
     }, function (text) {
       if (mein !== ladeNr) return;
       setStatus('Die Kurse konnten nicht geladen werden: ' + text, true);
@@ -1032,6 +1066,67 @@
   document.getElementById('suchen').addEventListener('click', sucheStarten);
   document.getElementById('neuLaden').addEventListener('click', function () { if (papier) ladePapier(papier.symbol, papier.name, true); });
   document.getElementById('suchfeld').addEventListener('keydown', function (e) { if (e.key === 'Enter') sucheStarten(); });
+
+  /* ---------- Nachrichten (nur auf Knopfdruck) ---------- */
+  var newsDaten = {};
+  function newsStatus(text, fehler, warnung) {
+    var el = document.getElementById('newsStatus');
+    el.textContent = text || '';
+    el.className = fehler ? 'fehler' : warnung ? 'warn' : '';
+  }
+  function zeitText(t) {
+    if (!ok(t) || t <= 0) return '';
+    var d = new Date(t * 1000);
+    return pad(d.getDate()) + '.' + pad(d.getMonth() + 1) + '.' + d.getFullYear() + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+  }
+  function hostVon(link) { try { return new URL(link).hostname; } catch (e) { return ''; } }
+  function oeffneLink(url) {
+    if (!PLUGIN) { newsStatus('Prototyp: Im Plugin öffnet ein Klick den Artikel im Browser (hier ist der Link erfunden).', false, true); return; }
+    newsStatus('Öffne im Browser \u2026');
+    anfrage('oeffne', { url: url }, function () { newsStatus('Im Browser geöffnet.'); }, function (t) { newsStatus('Das Öffnen hat nicht geklappt: ' + t, true); });
+  }
+  function zeigeNews() {
+    var card = document.getElementById('newsCard'), el = document.getElementById('newsListe'), fuss = document.getElementById('newsFuss');
+    var n, ul, li, z, t, b, q, i, x;
+    card.hidden = !papier;
+    el.innerHTML = '';
+    newsStatus('');
+    if (!papier) return;
+    n = newsDaten[papier.symbol];
+    if (!n) { fuss.textContent = 'Noch nicht geladen. Der Knopf holt die neuesten Schlagzeilen zu ' + papier.symbol + ' von Yahoo Finance.'; return; }
+    if (!n.liste.length) { fuss.textContent = 'Yahoo hat zu ' + papier.symbol + ' keine Schlagzeilen (Stand ' + zeitText(n.abruf) + '). Bei Börsenplätzen außerhalb der USA liefert Yahoo oft nichts; dann hilft die Suche nach dem Heimatplatz des Papiers.'; return; }
+    ul = document.createElement('ul'); ul.className = 'news';
+    for (i = 0; i < n.liste.length; i++) {
+      x = n.liste[i];
+      li = document.createElement('li');
+      z = document.createElement('span'); z.className = 'nz'; z.textContent = zeitText(x.t);
+      t = document.createElement('span');
+      b = document.createElement('button'); b.type = 'button'; b.className = 'lnk'; b.textContent = x.titel;
+      b.title = 'Öffnet die Meldung im Browser' + (hostVon(x.link) ? ' (' + hostVon(x.link) + ')' : '') + '.';
+      (function (link) { b.addEventListener('click', function () { oeffneLink(link); }); })(x.link);
+      t.appendChild(b);
+      if (x.quelle) { q = document.createElement('span'); q.className = 'nq'; q.textContent = x.quelle; t.appendChild(q); }
+      li.appendChild(z); li.appendChild(t); ul.appendChild(li);
+    }
+    el.appendChild(ul);
+    fuss.textContent = 'Stand ' + zeitText(n.abruf) + ', Quelle ' + (PLUGIN ? 'Yahoo Finance (inoffiziell)' : 'erfundene Daten') + '. Die Meldungen gehören ihren Herausgebern; sie sind keine Empfehlung und nicht gesagt, dass sie den Kurs bewegt haben.';
+  }
+  function ladeNews() {
+    if (!papier) return;
+    var sym = papier.symbol, btn = document.getElementById('newsLaden');
+    btn.disabled = true;
+    newsStatus('Lade Schlagzeilen zu ' + sym + ' \u2026');
+    anfrage('news', { symbol: sym }, function (a) {
+      btn.disabled = false;
+      newsDaten[sym] = { abruf: ok(a.abruf) ? a.abruf : Math.floor(Date.now() / 1000), liste: a.nachrichten || [] };
+      if (papier && papier.symbol === sym) { zeigeNews(); newsStatus(a.hinweis || '', false, !!a.hinweis); }
+    }, function (text) {
+      btn.disabled = false;
+      newsStatus('Die Nachrichten konnten nicht geladen werden: ' + text, true);
+    });
+  }
+  document.getElementById('newsLaden').addEventListener('click', ladeNews);
+  document.getElementById('hilfeNews').addEventListener('click', function () { zeigeHilfe('news'); });
 
   /* ---------- Zustand merken (Plugin) ---------- */
   var mt = null;
@@ -1065,7 +1160,7 @@
     var z = null, s0 = null;
     if (PLUGIN) {
       z = START.zustand;
-      document.getElementById('sub').textContent = 'Kurse von Yahoo Finance (inoffiziell, nur für den privaten Gebrauch), Tageskerzen. Reine Anzeige, keine Anlageempfehlung. Die Indikatoren sind eigener Code und rechnen über den ganzen gespeicherten Verlauf; gezeigt wird nur der gewählte Ausschnitt.';
+      document.getElementById('sub').textContent = 'Kurse und Schlagzeilen von Yahoo Finance (inoffiziell, nur für den privaten Gebrauch), Tageskerzen. Reine Anzeige, keine Anlageempfehlung. Die Indikatoren sind eigener Code und rechnen über den ganzen gespeicherten Verlauf; gezeigt wird nur der gewählte Ausschnitt.';
       document.getElementById('neu').hidden = true;
       if (z && typeof z === 'object') { P = bereinige(z.P); if (ok(z.rangeDays) && z.rangeDays >= 0) rangeDays = z.rangeDays; }
     } else {
@@ -1092,7 +1187,8 @@
   window.Analyse = { daten: function () { return data; }, ergebnis: function () { return R; }, einstellungen: function () { return P; },
     setze: function (neu) { P = neu; rechne(); zeigeStand(); neuZeichnen(); }, hover: function (i) { hover = i; zeichne(); },
     ueberblick: function () { return ueberblickZeilen(); }, laden: function (s, n) { ladePapier(s, n); }, treffer: function () { return legTreffer; },
-    setzeDaten: function (d, p) { data = d; papier = p || papier; rechne(); neuZeichnen(); } };
+    setzeDaten: function (d, p) { data = d; papier = p || papier; rechne(); neuZeichnen(); },
+    nachrichten: function () { return papier ? newsDaten[papier.symbol] || null : null; }, papier: function () { return papier; } };
 })();
 </script>
 </body>
