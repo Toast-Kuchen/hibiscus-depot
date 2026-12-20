@@ -47,6 +47,10 @@ public class RssQuelle implements AllgemeineNachrichten
   public final static String SPIEGEL = "spiegel";
   public final static String NTV = "ntv";
   public final static String TONLINE = "tonline";
+  public final static String BBC = "bbc";
+  public final static String GUARDIAN = "guardian";
+  public final static String NPR = "npr";
+  public final static String CNBC = "cnbc";
 
   /** Wie ein Feed geholt wird; fuer Tests austauschbar. */
   public interface Holer
@@ -60,18 +64,23 @@ public class RssQuelle implements AllgemeineNachrichten
 
   /**
    * Kennung, Name, Adressen (durch Leerzeichen getrennt; mehrere Feeds einer Quelle werden zusammengelegt), "ja" wenn nur frei lesbare
-   * Artikel gezeigt werden. Die Tagesschau liefert hier ihren Wirtschaftsteil, nicht die allgemeinen Nachrichten.
+   * Artikel gezeigt werden, Sprache ("de" oder "en"). Die Tagesschau liefert hier ihren Wirtschaftsteil, nicht die allgemeinen
+   * Nachrichten. Die englischen Quellen kommen nach den deutschen (so zeigt sie auch die Seite).
    */
   private final static String[][] FEEDS = {
-      {TAGESSCHAU, "Tagesschau", "https://www.tagesschau.de/wirtschaft/index~rss2.xml", "nein"},
-      {HANDELSBLATT, "Handelsblatt", "https://feeds.cms.handelsblatt.com/wirtschaft https://feeds.cms.handelsblatt.com/finanzen https://feeds.cms.handelsblatt.com/unternehmen", "ja"},
-      {WIWO, "WirtschaftsWoche", "https://feeds.cms.wiwo.de/rss/schlagzeilen", "ja"},
-      {FAZ, "FAZ", "https://www.faz.net/rss/aktuell/wirtschaft/ https://www.faz.net/rss/aktuell/finanzen/", "nein"},
-      {SPIEGEL, "Spiegel", "https://www.spiegel.de/wirtschaft/index.rss", "nein"},
-      {NTV, "n-tv", "https://www.n-tv.de/wirtschaft/rss", "nein"},
-      {TONLINE, "t-online", "https://www.t-online.de/finanzen/feed.rss", "nein"}};
+      {TAGESSCHAU, "Tagesschau", "https://www.tagesschau.de/wirtschaft/index~rss2.xml", "nein", "de"},
+      {HANDELSBLATT, "Handelsblatt", "https://feeds.cms.handelsblatt.com/wirtschaft https://feeds.cms.handelsblatt.com/finanzen https://feeds.cms.handelsblatt.com/unternehmen", "ja", "de"},
+      {WIWO, "WirtschaftsWoche", "https://feeds.cms.wiwo.de/rss/schlagzeilen", "ja", "de"},
+      {FAZ, "FAZ", "https://www.faz.net/rss/aktuell/wirtschaft/ https://www.faz.net/rss/aktuell/finanzen/", "nein", "de"},
+      {SPIEGEL, "Spiegel", "https://www.spiegel.de/wirtschaft/index.rss", "nein", "de"},
+      {NTV, "n-tv", "https://www.n-tv.de/wirtschaft/rss", "nein", "de"},
+      {TONLINE, "t-online", "https://www.t-online.de/finanzen/feed.rss", "nein", "de"},
+      {BBC, "BBC", "https://feeds.bbci.co.uk/news/business/rss.xml", "nein", "en"},
+      {GUARDIAN, "Guardian", "https://www.theguardian.com/uk/business/rss", "nein", "en"},
+      {NPR, "NPR", "https://feeds.npr.org/1006/rss.xml", "nein", "en"},
+      {CNBC, "CNBC", "https://www.cnbc.com/id/100003114/device/rss/rss.html https://www.cnbc.com/id/10000664/device/rss/rss.html", "nein", "en"}};
   private final static String[] ERLAUBTE_RECHNER = {"www.tagesschau.de", "feeds.cms.handelsblatt.com", "www.handelsblatt.com", "feeds.cms.wiwo.de", "www.wiwo.de",
-      "www.faz.net", "www.spiegel.de", "www.n-tv.de", "www.t-online.de"};
+      "www.faz.net", "www.spiegel.de", "www.n-tv.de", "www.t-online.de", "feeds.bbci.co.uk", "www.theguardian.com", "feeds.npr.org", "www.cnbc.com", "search.cnbc.com"};
 
   private final Holer holer;
 
@@ -102,6 +111,13 @@ public class RssQuelle implements AllgemeineNachrichten
       if (f[0].equals(kennung))
         return f;
     return null;
+  }
+
+  /** @return die Sprache der Quelle, "de" oder "en"; null, wenn es die Kennung nicht gibt. */
+  public static String sprache(String kennung)
+  {
+    String[] f = feed(kennung);
+    return f == null ? null : f[4];
   }
 
   /** @return die Kennungen aller eingebauten Quellen in fester Reihenfolge (so, wie die Seite sie anbietet). */

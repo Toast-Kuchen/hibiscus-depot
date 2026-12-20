@@ -484,15 +484,19 @@ public class AnalyseTest
       String newsEl = mNews.find() ? mNews.group(1) : "";
       for (String qk : RssQuelle.kennungen())
       {
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\b" + qk + ": \\{ name: '" + java.util.regex.Pattern.quote(rqS.getName(qk)) + "', box: '(\\w+)' \\}").matcher(echt);
-        if (m.find() && echt.contains("id=\"" + m.group(1) + "\" checked") && newsEl.contains("'" + m.group(1) + "'"))
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\b" + qk + ": \\{ name: '" + java.util.regex.Pattern.quote(rqS.getName(qk)) + "', box: '(\\w+)', lang: '(\\w+)' \\}").matcher(echt);
+        if (m.find() && echt.contains("id=\"" + m.group(1) + "\" checked") && newsEl.contains("'" + m.group(1) + "'") && m.group(2).equals(RssQuelle.sprache(qk)))
           ++quellenOk;
       }
       int boxen = 0;
       for (int pos = echt.indexOf("box: '"); pos >= 0; pos = echt.indexOf("box: '", pos + 1))
         ++boxen;
       pruefe("Seite und Dienst kennen dieselben Quellen: jede hat in der Seite Namen, Kaestchen (zu Beginn angehakt) und Eintrag in der Sperrliste (" + quellenOk + " von " + RssQuelle.kennungen().length + ", " + boxen + " Eintraege)",
-          quellenOk == RssQuelle.kennungen().length && boxen == RssQuelle.kennungen().length && quellenOk == 7);
+          quellenOk == RssQuelle.kennungen().length && boxen == RssQuelle.kennungen().length && quellenOk == 11);
+      pruefe("Seite: Sprachwahl Deutsch (zu Beginn angehakt) und Englisch (zu Beginn nicht), Quellen nach Sprache ein- und ausgeblendet, gemerkt samt Sprachliste",
+          echt.contains("id=\"sprDe\" checked") && echt.contains("id=\"sprEn\" title=") && !echt.contains("id=\"sprEn\" checked") && newsEl.contains("'sprDe'") && newsEl.contains("'sprEn'")
+          && echt.contains("function zeigeQuellenNachSprache()") && echt.contains("parentNode.hidden = !s[ALLG[k].lang]") && echt.contains("sprachen: sprachenListe()") && echt.contains("setzeSprachen(z.sprachen);")
+          && echt.contains(".newsopt label[hidden] { display:none; }") && echt.contains("Bitte mindestens eine Sprache ankreuzen."));
       pruefe("Seite: der ADX/DMI-Knopf wechselt zwischen 21 und 14 und nennt in der Beschriftung, was der naechste Klick einstellt", echt.contains("P.adx.n = P.adx.n === 21 ? 14 : 21;") && echt.contains("'ADX/DMI auf ' + ziel")
           && echt.contains("id=\"adx21\"") && echt.contains("ADX/DMI auf 21</button>"));
       // Zuklappen: Kaestchen je Fenster, Streifen, Merken
@@ -871,8 +875,8 @@ public class AnalyseTest
     });
     pruefe("RSS-Quelle: kennt Tagesschau und Handelsblatt, mit Namen, aber keine unbekannte", rq.kennt("tagesschau") && rq.kennt("handelsblatt") && !rq.kennt("zeit") && !rq.kennt("") && !rq.kennt(null) && !rq.kennt("TAGESSCHAU")
         && "Tagesschau".equals(rq.getName("tagesschau")) && "Handelsblatt".equals(rq.getName("handelsblatt")) && rq.getName("zeit") == null);
-    pruefe("RSS-Quelle: kennt genau sieben Quellen in fester Reihenfolge, jede mit ihrem Namen",
-        java.util.Arrays.equals(RssQuelle.kennungen(), new String[] {"tagesschau", "handelsblatt", "wiwo", "faz", "spiegel", "ntv", "tonline"})
+    pruefe("RSS-Quelle: kennt genau elf Quellen in fester Reihenfolge (sieben deutsche, dann vier englische), jede mit ihrem Namen",
+        java.util.Arrays.equals(RssQuelle.kennungen(), new String[] {"tagesschau", "handelsblatt", "wiwo", "faz", "spiegel", "ntv", "tonline", "bbc", "guardian", "npr", "cnbc"})
         && "WirtschaftsWoche".equals(rq.getName("wiwo")) && "FAZ".equals(rq.getName("faz")) && "Spiegel".equals(rq.getName("spiegel")) && "n-tv".equals(rq.getName("ntv")) && "t-online".equals(rq.getName("tonline"))
         && rq.kennt("wiwo") && rq.kennt("faz") && rq.kennt("spiegel") && rq.kennt("ntv") && rq.kennt("tonline") && !rq.kennt("FAZ") && !rq.kennt("n-tv") && !rq.kennt("t-online"));
     rq.holen("tagesschau", new String[] {""});
@@ -988,6 +992,75 @@ public class AnalyseTest
       }
     }
     pruefe("Adressen: nur https zu den eigenen Rechnern der Dienste (" + adrOk + " von 10 erlaubt, " + adrNein + " von 17 abgewiesen, auch Tricks mit Unterdomaene und Benutzerangabe)", adrOk == 10 && adrNein == 17);
+
+    // Englische Quellen und Sprache
+    final List<String> geholtE = new ArrayList<String>();
+    RssQuelle rqE = new RssQuelle(new RssQuelle.Holer()
+    {
+      public byte[] hole(String adresse) throws IOException
+      {
+        geholtE.add(adresse);
+        return hb.getBytes(StandardCharsets.UTF_8);
+      }
+    });
+    List<Nachricht> eb = rqE.holen("bbc", new String[] {""});
+    List<Nachricht> eg = rqE.holen("guardian", new String[] {""});
+    List<Nachricht> ep = rqE.holen("npr", new String[] {""});
+    List<Nachricht> ec = rqE.holen("cnbc", new String[] {""});
+    pruefe("Englische Quellen: genau diese festen https-Adressen (BBC Business; Guardian Business; NPR Business; CNBC Top News und Finance)", geholtE.size() == 5
+        && "https://feeds.bbci.co.uk/news/business/rss.xml".equals(geholtE.get(0)) && "https://www.theguardian.com/uk/business/rss".equals(geholtE.get(1)) && "https://feeds.npr.org/1006/rss.xml".equals(geholtE.get(2))
+        && "https://www.cnbc.com/id/100003114/device/rss/rss.html".equals(geholtE.get(3)) && "https://www.cnbc.com/id/10000664/device/rss/rss.html".equals(geholtE.get(4)));
+    int erlaubtE = 0;
+    for (String adrE : geholtE)
+    {
+      try
+      {
+        RssQuelle.pruefeAdresse(new java.net.URL(adrE));
+        ++erlaubtE;
+      }
+      catch (IOException e)
+      {
+        // wird unten gemeldet
+      }
+    }
+    pruefe("Englische Quellen: jede dieser Adressen darf abgerufen werden (" + erlaubtE + " von 5)", erlaubtE == 5);
+    int abgewiesenE = 0;
+    for (String nein : new String[] {"http://feeds.bbci.co.uk/news/business/rss.xml", "https://bbci.co.uk/news/business/rss.xml", "https://feeds.bbci.co.uk.evil.example/", "https://www.theguardian.com.evil.example/uk/business/rss",
+        "https://theguardian.com/uk/business/rss", "https://evil.example/feeds.npr.org", "https://feeds.npr.org@evil.example/1006/rss.xml", "https://cnbc.com/id/100003114/device/rss/rss.html", "https://www.cnbc.com.evil.example/",
+        "https://www.bbc.co.uk/news", "ftp://feeds.npr.org/1006/rss.xml"})
+    {
+      try
+      {
+        RssQuelle.pruefeAdresse(new java.net.URL(nein));
+      }
+      catch (IOException e)
+      {
+        ++abgewiesenE;
+      }
+    }
+    pruefe("Englische Quellen: nur https zu den eigenen Rechnern der Dienste (" + abgewiesenE + " von 11 abgewiesen, auch Tricks mit Unterdomaene und Benutzerangabe)", abgewiesenE == 11);
+    pruefe("Englische Quellen: keine Zugangsart bekannt, deshalb wird nichts ausgeblendet (je 5 von 5, zwei CNBC-Feeds mit gleichem Inhalt einmal), jede mit ihrem Herausgeber",
+        eb.size() == 5 && "BBC".equals(eb.get(0).getQuelle()) && eg.size() == 5 && "Guardian".equals(eg.get(0).getQuelle()) && ep.size() == 5 && "NPR".equals(ep.get(0).getQuelle())
+        && ec.size() == 5 && "CNBC".equals(ec.get(0).getQuelle()));
+    int deK = 0, enK = 0;
+    for (String qk : RssQuelle.kennungen())
+    {
+      if ("de".equals(RssQuelle.sprache(qk)))
+        ++deK;
+      else if ("en".equals(RssQuelle.sprache(qk)))
+        ++enK;
+    }
+    pruefe("Sprache der Quellen: sieben deutsche, vier englische, die englischen stehen zuletzt; unbekannte Kennung und null haben keine",
+        deK == 7 && enK == 4 && "de".equals(RssQuelle.sprache("tonline")) && "en".equals(RssQuelle.sprache("bbc")) && "en".equals(RssQuelle.sprache("cnbc")) && RssQuelle.sprache("zeit") == null && RssQuelle.sprache(null) == null
+        && "en".equals(RssQuelle.sprache(RssQuelle.kennungen()[10])) && "de".equals(RssQuelle.sprache(RssQuelle.kennungen()[6])));
+    AnalyseDienst dE = new AnalyseDienst(speicher("analyse11e"), new Attrappe(), null, rqE);
+    Date jetztE = FZ.parse("2030-12-20 14:00:00");
+    Object raE = lies(dE.allgemeineAntwort(61, "bbc,guardian,npr,cnbc", jetztE));
+    pruefe("Dienst: vier englische Quellen zusammen: ok, Kennungen und Namen in Anfragereihenfolge", Boolean.TRUE.equals(Json.pfad(raE, "ok")) && "bbc,guardian,npr,cnbc".equals(Json.text(Json.pfad(raE, "kennung")))
+        && "BBC, Guardian, NPR, CNBC".equals(Json.text(Json.pfad(raE, "quelle"))));
+    Object raG = lies(dE.allgemeineAntwort(62, "tagesschau,handelsblatt,wiwo,faz,spiegel,ntv,tonline,bbc,guardian,npr,cnbc", jetztE));
+    pruefe("Dienst: alle elf Quellen in einer Anfrage sind erlaubt (Obergrenze " + AnalyseDienst.MAX_QUELLEN + ")", Boolean.TRUE.equals(Json.pfad(raG, "ok")) && AnalyseDienst.MAX_QUELLEN >= 11
+        && Json.text(Json.pfad(raG, "quelle")).endsWith("BBC, Guardian, NPR, CNBC"));
     AnalyseDienst dr = new AnalyseDienst(speicher("analyse11"), new Attrappe(), null, rq);
     Date jetztR = FZ.parse("2030-12-20 14:00:00");
     Object ra1 = lies(dr.allgemeineAntwort(31, "tagesschau", jetztR));

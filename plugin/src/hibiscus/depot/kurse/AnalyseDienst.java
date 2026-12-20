@@ -48,7 +48,7 @@ public class AnalyseDienst
   /** Hoechste Zahl allgemeiner Schlagzeilen (alle gewaehlten Quellen zusammen), die die Seite bekommt. */
   public final static int MAX_ALLGEMEIN = 40;
   /** Hoechste Zahl Quellen in einer Anfrage nach allgemeinen Schlagzeilen. */
-  public final static int MAX_QUELLEN = 8;
+  public final static int MAX_QUELLEN = 16;
   /** Hoechste Zahl Stichworte im Filter, und laengstes Stichwort. */
   public final static int MAX_STICHWORTE = 5;
   public final static int MAX_STICHWORT = 60;

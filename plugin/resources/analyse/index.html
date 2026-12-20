@@ -57,6 +57,7 @@
   .veraend { display:flex; flex-wrap:wrap; gap:4px 10px; align-items:center; color:var(--mute); font-size:12.5px; margin-bottom:6px; font-variant-numeric:tabular-nums; }
   .newsopt { display:flex; flex-wrap:wrap; align-items:center; gap:6px 14px; margin:0 0 8px; font-size:13px; }
   .newsopt label { display:inline-flex; align-items:center; gap:5px; }
+  .newsopt label[hidden] { display:none; }
   .newsopt input[type=text] { min-width:150px; max-width:250px; flex:0 1 240px; }
   ul.news { list-style:none; margin:0; padding:0; }
   ul.news li { display:flex; gap:12px; padding:6px 0; border-top:1px solid #eef1f4; }
@@ -124,6 +125,11 @@
       <button id="newsLaden" type="button" title="Holt die neuesten Schlagzeilen zum gezeigten Papier von Yahoo Finance. Dabei geht nur das Symbol an Yahoo.">Zum Papier</button>
       <button id="newsWirt" type="button" title="Holt die neuesten Wirtschaftsschlagzeilen der angehakten Quellen und zeigt sie zusammen, die jüngsten zuerst (öffentliche Feeds, nur Titel und Link, kein Bezug zum Papier). Dabei geht nichts über dich oder dein Depot an die Quellen.">Wirtschaft</button></h2>
     <div class="newsopt">
+      <span class="sub" style="margin:0">Sprache:</span>
+      <label><input type="checkbox" id="sprDe" checked title="Zeigt die deutschen Quellen. Mit beiden Häkchen erscheinen alle Quellen, mit einem nur die der gewählten Sprache. Beim Umschalten lädt die Wirtschaftsliste neu."> Deutsch</label>
+      <label><input type="checkbox" id="sprEn" title="Zeigt die englischen Quellen (BBC, Guardian, NPR, CNBC). Die Meldungen bleiben englisch, das Plugin übersetzt nichts. Mit beiden Häkchen erscheinen alle Quellen, mit einem nur die der gewählten Sprache. Beim Umschalten lädt die Wirtschaftsliste neu."> Englisch</label>
+    </div>
+    <div class="newsopt">
       <span class="sub" style="margin:0">Quellen:</span>
       <label><input type="checkbox" id="qTages" checked title="Tagesschau (ARD), Wirtschaftsteil, mit zur Liste nehmen. Beim Umschalten lädt die Wirtschaftsliste neu."> Tagesschau</label>
       <label><input type="checkbox" id="qHb" checked title="Handelsblatt (Wirtschaft, Finanzen, Unternehmen), nur frei lesbare Artikel, mit zur Liste nehmen. Beim Umschalten lädt die Wirtschaftsliste neu."> Handelsblatt</label>
@@ -132,6 +138,10 @@
       <label><input type="checkbox" id="qSpiegel" checked title="Spiegel (Wirtschaft), mit zur Liste nehmen. Beim Umschalten lädt die Wirtschaftsliste neu."> Spiegel</label>
       <label><input type="checkbox" id="qNtv" checked title="n-tv (Wirtschaft), mit zur Liste nehmen. Beim Umschalten lädt die Wirtschaftsliste neu."> n-tv</label>
       <label><input type="checkbox" id="qTonline" checked title="t-online (Wirtschaft und Finanzen), mit zur Liste nehmen. Beim Umschalten lädt die Wirtschaftsliste neu."> t-online</label>
+      <label><input type="checkbox" id="qBbc" checked title="BBC News, Business (englisch), mit zur Liste nehmen. Beim Umschalten lädt die Wirtschaftsliste neu."> BBC</label>
+      <label><input type="checkbox" id="qGuardian" checked title="The Guardian, Business (englisch), mit zur Liste nehmen. Beim Umschalten lädt die Wirtschaftsliste neu."> Guardian</label>
+      <label><input type="checkbox" id="qNpr" checked title="NPR, Business (englisch), mit zur Liste nehmen. Beim Umschalten lädt die Wirtschaftsliste neu."> NPR</label>
+      <label><input type="checkbox" id="qCnbc" checked title="CNBC, Top News und Finance (englisch), mit zur Liste nehmen. Beim Umschalten lädt die Wirtschaftsliste neu."> CNBC</label>
     </div>
     <div class="newsopt">
       <label><input type="checkbox" id="fAn" title="Zeigt nur Meldungen, deren Titel das Stichwort enthält. Beim Umschalten lädt die Wirtschaftsliste neu."> nur mit Stichwort</label>
@@ -332,9 +342,10 @@
     news: { titel: 'Nachrichten', teile: [
       ['Was das ist', 'Eine Handvoll Schlagzeilen: Titel, Herausgeber und Zeit. Der Text der Meldung steht nicht hier; ein Klick auf den Titel öffnet sie im Browser. "Zum Papier" holt sie von Yahoo Finance zum gezeigten Papier, "Wirtschaft" holt allgemeine Wirtschaftsschlagzeilen der angehakten Quellen, zusammen und nach Zeit sortiert, ohne Bezug zum Papier.'],
       ['Wann sie geladen werden', 'Nur auf Knopfdruck. Zum Papier geht nur dessen Symbol an Yahoo, bei den Wirtschaftsquellen gar nichts über dich oder das Depot (der öffentliche Feed wird einfach abgerufen). Beim Wechsel des Papiers wird nichts nachgeladen; die Häkchen und das Stichwort laden die Wirtschaftsliste neu, wenn sie gerade zu sehen ist. Es wird nichts gespeichert.'],
-      ['Quellen', 'Tagesschau (ARD, Wirtschaftsteil), Handelsblatt (Wirtschaft, Finanzen und Unternehmen, drei Feeds zusammen), WirtschaftsWoche, FAZ (Wirtschaft und Finanzen), Spiegel (Wirtschaft), n-tv (Wirtschaft) und t-online (Wirtschaft und Finanzen). Du wählst mit den Häkchen, welche zusammen erscheinen; die Auswahl bleibt beim nächsten Start erhalten. Jede Meldung zeigt unter dem Titel ihren Herausgeber. Fällt eine Quelle aus, zeigen die anderen ihre Meldungen und eine Zeile sagt, welche fehlt. Es kommen höchstens 40 Meldungen, die jüngsten zuerst.'],
+      ['Quellen', 'Deutsch: Tagesschau (ARD, Wirtschaftsteil), Handelsblatt (Wirtschaft, Finanzen und Unternehmen, drei Feeds zusammen), WirtschaftsWoche, FAZ (Wirtschaft und Finanzen), Spiegel (Wirtschaft), n-tv (Wirtschaft) und t-online (Wirtschaft und Finanzen). Englisch: BBC (Business), Guardian (Business), NPR (Business) und CNBC (Top News und Finance). Du wählst mit den Häkchen, welche zusammen erscheinen; die Auswahl bleibt beim nächsten Start erhalten. Jede Meldung zeigt unter dem Titel ihren Herausgeber. Fällt eine Quelle aus, zeigen die anderen ihre Meldungen und eine Zeile sagt, welche fehlt. Es kommen höchstens 40 Meldungen, die jüngsten zuerst.'],
+      ['Sprache der Quellen', 'Mit den Häkchen "Deutsch" und "Englisch" wählst du, welche Quellen angeboten werden: beide angehakt zeigt alle, nur eines nur die Quellen dieser Sprache (angeholt wird auch nur davon). Zu Beginn ist nur Deutsch angehakt. Ob eine einzelne Quelle zählt, bestimmt weiter ihr eigenes Häkchen; es bleibt gemerkt, auch wenn die Sprache gerade abgewählt ist. Englische Meldungen bleiben englisch, das Plugin übersetzt nichts, und das Stichwort sucht im englischen Titel, den deutschen Namen eines Papiers findet es dort meist nicht. Bei Deutsch und Englisch zusammen stehen die Meldungen nach Zeit gemischt.'],
       ['Stichwort', '"Nur mit Stichwort" behält Meldungen, in deren Titel das Stichwort steht (Groß- und Kleinschreibung egal). Mehrere Stichworte mit Komma: es genügt eines. Beim Papierwechsel trägt die Seite den gekürzten Namen des Papiers ein (ohne Inc, AG, SE und Ähnliches), solange du nichts eigenes geschrieben hast. Die Feeds haben nur die letzten Meldungen, deshalb kommt zu einem einzelnen Papier oft nichts; die Seite nennt dann, wie viele Meldungen sie geprüft hat.'],
-      ['Bezahlschranke', 'Bei Handelsblatt und WirtschaftsWoche nennt der Feed je Artikel die Zugangsart; gezeigt werden nur Artikel, die als frei lesbar gekennzeichnet sind, Artikel hinter der Bezahlschranke werden ausgeblendet. Die Seite liest den Wert NONE als frei lesbar und blendet alles andere aus. Bei Tagesschau, FAZ, Spiegel, n-tv und t-online ist im Feed keine Zugangsart bekannt, deshalb wird dort nichts ausgeblendet: Bei FAZ und Spiegel kann ein Klick auf eine Meldung an einer Bezahlschranke enden, bei t-online können vereinzelt Beiträge wie Werbung wirken.'],
+      ['Bezahlschranke', 'Bei Handelsblatt und WirtschaftsWoche nennt der Feed je Artikel die Zugangsart; gezeigt werden nur Artikel, die als frei lesbar gekennzeichnet sind, Artikel hinter der Bezahlschranke werden ausgeblendet. Die Seite liest den Wert NONE als frei lesbar und blendet alles andere aus. Bei Tagesschau, FAZ, Spiegel, n-tv, t-online und den englischen Quellen ist im Feed keine Zugangsart bekannt, deshalb wird dort nichts ausgeblendet: Bei FAZ und Spiegel kann ein Klick auf eine Meldung an einer Bezahlschranke enden, bei t-online können vereinzelt Beiträge wie Werbung wirken, bei CNBC sind einzelne Beiträge dem Bezahlangebot CNBC Pro vorbehalten. BBC, Guardian und NPR sind ohne Anmeldung lesbar.'],
       ['Was sie nicht sind', 'Keine Empfehlung und keine Erklärung für den Kurs. Ob eine Meldung etwas bewegt hat, kann man an der Kerze am Tag der Meldung ansehen, sicher ist das aber nie. Die Meldungen gehören ihren Herausgebern; Yahoo wählt sie aus und liefert sie inoffiziell, sie können unvollständig sein oder ganz fehlen.'],
       ['Sprache', 'Yahoo liefert die Meldungen zum Papier meist auf Englisch; das Plugin übersetzt nichts. Mit deutscher Sprache und Region kamen von Yahoo zu einem Papier nur allgemeine Meldungen, deshalb wird mit Englisch gefragt. Deutsche Meldungen gibt es über den Knopf Wirtschaft, aber ohne Bezug zum Papier.'],
       ['Wenn nichts kommt', 'Yahoo hat nicht zu jedem Papier und jedem Börsenplatz Meldungen. Dann hilft es, über den Knopf Handelsplatz einen anderen Platz zu laden oder das Papier mit seinem Heimatplatz zu suchen, zum Beispiel mit dem US-Symbol bei einer US-Firma.'],
@@ -1529,23 +1540,58 @@
   }
   var newsAnsicht = 'papier';      // was die Karte zeigt: 'papier' oder 'wirtschaft'
   var wirtDaten = null;            // { abruf, liste, hinweis, gesamt, filter, quelle } der letzten Wirtschaftsliste
-  var ALLG = { tagesschau: { name: 'Tagesschau', box: 'qTages' }, handelsblatt: { name: 'Handelsblatt', box: 'qHb' }, wiwo: { name: 'WirtschaftsWoche', box: 'qWiwo' },
-    faz: { name: 'FAZ', box: 'qFaz' }, spiegel: { name: 'Spiegel', box: 'qSpiegel' }, ntv: { name: 'n-tv', box: 'qNtv' }, tonline: { name: 't-online', box: 'qTonline' } };
-  var NEWS_ELEMENTE = ['newsLaden', 'newsWirt', 'qTages', 'qHb', 'qWiwo', 'qFaz', 'qSpiegel', 'qNtv', 'qTonline', 'fAn', 'fText'];
+  var ALLG = { tagesschau: { name: 'Tagesschau', box: 'qTages', lang: 'de' }, handelsblatt: { name: 'Handelsblatt', box: 'qHb', lang: 'de' }, wiwo: { name: 'WirtschaftsWoche', box: 'qWiwo', lang: 'de' },
+    faz: { name: 'FAZ', box: 'qFaz', lang: 'de' }, spiegel: { name: 'Spiegel', box: 'qSpiegel', lang: 'de' }, ntv: { name: 'n-tv', box: 'qNtv', lang: 'de' }, tonline: { name: 't-online', box: 'qTonline', lang: 'de' },
+    bbc: { name: 'BBC', box: 'qBbc', lang: 'en' }, guardian: { name: 'Guardian', box: 'qGuardian', lang: 'en' }, npr: { name: 'NPR', box: 'qNpr', lang: 'en' }, cnbc: { name: 'CNBC', box: 'qCnbc', lang: 'en' } };
+  var NEWS_ELEMENTE = ['newsLaden', 'newsWirt', 'sprDe', 'sprEn', 'qTages', 'qHb', 'qWiwo', 'qFaz', 'qSpiegel', 'qNtv', 'qTonline', 'qBbc', 'qGuardian', 'qNpr', 'qCnbc', 'fAn', 'fText'];
   var stichwortHand = false, stichwortSymbol = '';
-  /** Gewählte Quellen in fester Reihenfolge. */
-  function gewaehlteQuellen() {
+  /** Angehakte Sprachen: Kennung "de" oder "en" auf true. */
+  function sprachenAn() {
+    return { de: document.getElementById('sprDe').checked, en: document.getElementById('sprEn').checked };
+  }
+  /** Die Sprachen als Liste in fester Reihenfolge (zum Merken). */
+  function sprachenListe() {
+    var s = sprachenAn(), out = [];
+    if (s.de) out.push('de');
+    if (s.en) out.push('en');
+    return out;
+  }
+  /** Quellen, deren Kästchen angehakt ist, auch wenn ihre Sprache gerade abgewählt ist (zum Merken). */
+  function angehakteQuellen() {
     var out = [], k;
     for (k in ALLG) if (Object.prototype.hasOwnProperty.call(ALLG, k) && document.getElementById(ALLG[k].box).checked) out.push(k);
     return out;
   }
-  /** Stellt die gemerkte Quellenwahl wieder her; Unbekanntes wird übergangen, bleibt nichts übrig, gelten alle Quellen. */
-  function setzeQuellen(liste) {
-    var k, an = {}, n = 0;
+  /** Gewählte Quellen in fester Reihenfolge: angehakt und von einer angehakten Sprache. */
+  function gewaehlteQuellen() {
+    var out = [], k, s = sprachenAn();
+    for (k in ALLG) if (Object.prototype.hasOwnProperty.call(ALLG, k) && s[ALLG[k].lang] && document.getElementById(ALLG[k].box).checked) out.push(k);
+    return out;
+  }
+  /** Zeigt nur die Kästchen der Quellen, deren Sprache angehakt ist. */
+  function zeigeQuellenNachSprache() {
+    var k, s = sprachenAn();
+    for (k in ALLG) if (Object.prototype.hasOwnProperty.call(ALLG, k)) document.getElementById(ALLG[k].box).parentNode.hidden = !s[ALLG[k].lang];
+  }
+  /**
+   * Stellt die gemerkte Quellenwahl wieder her; Unbekanntes wird übergangen, bleibt nichts übrig, gelten alle Quellen. Ein älterer
+   * Zustand (ohne Sprachliste) kennt nur die deutschen Quellen: die englischen behalten dann ihr Häkchen.
+   */
+  function setzeQuellen(liste, sprachen) {
+    var k, an = {}, n = 0, neu = Array.isArray(sprachen);
     if (!Array.isArray(liste)) return;
     liste.forEach(function (x) { if (typeof x === 'string' && Object.prototype.hasOwnProperty.call(ALLG, x)) { an[x] = true; n++; } });
     if (!n) return;
-    for (k in ALLG) if (Object.prototype.hasOwnProperty.call(ALLG, k)) document.getElementById(ALLG[k].box).checked = !!an[k];
+    for (k in ALLG) if (Object.prototype.hasOwnProperty.call(ALLG, k) && (neu || ALLG[k].lang === 'de')) document.getElementById(ALLG[k].box).checked = !!an[k];
+  }
+  /** Stellt die gemerkten Sprachen wieder her; fehlt etwas oder ist es unbrauchbar, gilt nur Deutsch. */
+  function setzeSprachen(liste) {
+    var de = false, en = false;
+    if (Array.isArray(liste)) liste.forEach(function (x) { if (x === 'de') de = true; else if (x === 'en') en = true; });
+    if (!de && !en) de = true;
+    document.getElementById('sprDe').checked = de;
+    document.getElementById('sprEn').checked = en;
+    zeigeQuellenNachSprache();
   }
   /** Name eines Papiers ohne Rechtsform und Beiwerk: "Beispiel Corp. (Class A)" wird "Beispiel". */
   function kernName(name) {
@@ -1620,6 +1666,7 @@
   function ladeWirtschaft() {
     var ks = gewaehlteQuellen(), f = document.getElementById('fAn').checked ? document.getElementById('fText').value.trim() : '', namen = [], i;
     if (!papier) return;
+    if (!sprachenListe().length) { newsStatus('Bitte mindestens eine Sprache ankreuzen.', true); return; }
     if (!ks.length) { newsStatus('Bitte mindestens eine Quelle ankreuzen.', true); return; }
     if (document.getElementById('fAn').checked && !f) { newsStatus('Bitte ein Stichwort eintragen oder das Häkchen "nur mit Stichwort" wegnehmen.', true); return; }
     for (i = 0; i < ks.length; i++) namen.push(ALLG[ks[i]].name);
@@ -1661,6 +1708,10 @@
   Object.keys(ALLG).forEach(function (k) {
     document.getElementById(ALLG[k].box).addEventListener('change', function () { merke(); newsAuswahlGeaendert(); });
   });
+  ['sprDe', 'sprEn'].forEach(function (id) {
+    document.getElementById(id).addEventListener('change', function () { zeigeQuellenNachSprache(); merke(); newsAuswahlGeaendert(); });
+  });
+  zeigeQuellenNachSprache();
   document.getElementById('fAn').addEventListener('change', newsAuswahlGeaendert);
   document.getElementById('fText').addEventListener('input', function () { stichwortHand = document.getElementById('fText').value.trim() !== ''; });
   document.getElementById('fText').addEventListener('change', function () { if (document.getElementById('fAn').checked) newsAuswahlGeaendert(); });
@@ -1673,7 +1724,7 @@
     clearTimeout(mt);
     mt = setTimeout(function () {
       if (typeof window.analyseAnfrage !== 'function') return;
-      try { window.analyseAnfrage(JSON.stringify({ art: 'merke', zustand: JSON.stringify({ P: P, rangeDays: rangeDays, symbol: papier ? papier.symbol : '', name: papier ? papier.name : '', isin: aktIsin || '', plaetze: platzWahl, quellen: gewaehlteQuellen(), zu: zu }) })); } catch (e) { /* nicht schlimm */ }
+      try { window.analyseAnfrage(JSON.stringify({ art: 'merke', zustand: JSON.stringify({ P: P, rangeDays: rangeDays, symbol: papier ? papier.symbol : '', name: papier ? papier.name : '', isin: aktIsin || '', plaetze: platzWahl, quellen: angehakteQuellen(), sprachen: sprachenListe(), zu: zu }) })); } catch (e) { /* nicht schlimm */ }
     }, 500);
   }
   var FENSTER_IDS = ['price', 'vol', 'adx', 'dmi', 'rsi', 'macd'];
@@ -1711,7 +1762,8 @@
       if (z && typeof z === 'object') {
         P = bereinige(z.P); zu = bereinigeZu(z.zu); if (ok(z.rangeDays) && z.rangeDays >= 0) rangeDays = z.rangeDays;
         platzWahl = bereinigePlaetze(z.plaetze);
-        setzeQuellen(z.quellen);
+        setzeQuellen(z.quellen, z.sprachen);
+        setzeSprachen(z.sprachen);
         if (typeof z.isin === 'string' && ISIN_FORM.test(z.isin)) aktIsin = z.isin;
       }
     } else {
