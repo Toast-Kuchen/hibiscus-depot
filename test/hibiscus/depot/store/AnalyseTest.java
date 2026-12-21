@@ -508,10 +508,17 @@ public class AnalyseTest
       for (String pid : new String[] { "price", "vol", "adx", "dmi", "rsi", "macd" })
         paneGleich &= paneKopf.contains("'" + pid + "'") && fensterIds.contains(pid);
       pruefe("Seite: jedes Fenster ist zuklappbar (Kennungen der gemerkten Fenster = Fensterliste der Seite) und der Zustand wird gemerkt und bereinigt", paneGleich && "price,vol,adx,dmi,rsi,macd".equals(fensterIds)
-          && echt.contains(", zu: zu }) }))") && echt.contains("zu = bereinigeZu(z.zu);") && echt.contains("if (q[id] === true) out[id] = true;"));
+          && echt.contains(", zu: zu, groesse: GR }) }))") && echt.contains("zu = bereinigeZu(z.zu);") && echt.contains("if (q[id] === true) out[id] = true;"));
       pruefe("Seite: Kaestchen mit Hinweistexten, zugeklappt nur ein Streifen von 24 Pixeln, Standard klappt alles auf",
           echt.contains("'Fenster aufklappen'") && echt.contains("'Fenster zuklappen'") && echt.contains("var ZU_H = 24,") && echt.contains("P = kopie(STANDARD); zu = {};")
-              && echt.contains("Zugeklappte Fenster werden wieder aufgeklappt.") && echt.contains("if (p.zu) return;   // zugeklappt: keine Punkte und Marken"));
+              && echt.contains("Zugeklappte Fenster werden wieder aufgeklappt, und die Gr\u00f6\u00dfe der Diagramme ist wieder die Standardgr\u00f6\u00dfe.") && echt.contains("GR = { w: 0, f: 1 }; rechne();") && echt.contains("if (p.zu) return;   // zugeklappt: keine Punkte und Marken"));
+      pruefe("Seite: Gr\u00f6\u00dfe von Hand (Griff, Breite und H\u00f6henfaktor, Grenzen, Bildpunktschutz, merken und bereinigen, Zur\u00fccksetzen)",
+          echt.contains("var GR = { w: 0, f: 1 };") && echt.contains("var MAX_PIXEL = 25e6;") && echt.contains("function griffBei(x, y)") && echt.contains("function bereinigeGroesse(q)") && echt.contains("q.w >= 420 && q.w <= 4000") && echt.contains("q.f >= 0.5 && q.f <= 3")
+              && echt.contains("GR = bereinigeGroesse(z.groesse);") && echt.contains("GR = bereinigeGroesse(d.GR);") && echt.contains("id=\"groesseNeu\"") && echt.contains("function groesseZurueck()") && echt.contains(".wrap.breit { max-width:none; }")
+              && echt.contains("w * h * dpr0 * dpr0 > MAX_PIXEL") && echt.contains("if (griffBei(x, y)) { groesseZurueck(); return; }"));
+      pruefe("Seite: Lineal (Knopf, Umschalt-Ziehen, Zeichnen mit Kasten, Esc, Klick l\u00f6scht, Messung h\u00e4ngt an Kerzen und Werten, Papierwechsel l\u00f6scht)",
+          echt.contains("id=\"linealKnopf\"") && echt.contains("function zeichneLineal()") && echt.contains("(linealAn || ev.shiftKey)") && echt.contains("ev.key !== 'Escape'") && echt.contains("if (!z.bewegt) lin = null;")
+              && echt.contains("lin = { pane: pe.id, i0: i, v0: wertAn(pe, y), i1: i, v1: wertAn(pe, y) };") && echt.contains("yV = {}; lin = null; }") && echt.contains("zeichneLineal();\n    zeichneFadenkreuz();"));
       pruefe("Seite: die Vorlage ist die Seite ohne Startwert (Prototyp-Zweig bleibt erhalten)", new String(Files.readAllBytes(html.toPath()), StandardCharsets.UTF_8).contains("var START = /*ANALYSE_START*/null;"));
     }
 

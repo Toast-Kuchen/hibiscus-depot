@@ -9,6 +9,8 @@
   * { box-sizing: border-box; }
   html, body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
   .wrap { max-width:1180px; margin:0 auto; padding:10px 12px 28px; }
+  .wrap.breit { max-width:none; }
+  #linealKnopf.on { background:#1e57d6; color:#fff; border-color:#1e57d6; }
   h1 { font-size:17px; margin:4px 0 2px; font-weight:650; }
   .sub { color:var(--mute); font-size:12.5px; margin-bottom:8px; }
   .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px 12px; margin-bottom:10px; }
@@ -102,7 +104,7 @@
       <span style="color:var(--mute)">Zeitraum:</span>
       <span id="zeitraum" class="row" style="gap:6px"></span>
       <span style="flex:1"></span>
-      <button id="standard" type="button" title="Setzt alle Indikatoren auf die üblichen Werte zurück und blendet sie so ein oder aus, wie sie am Anfang stehen. Zugeklappte Fenster werden wieder aufgeklappt.">Alles auf Standard</button>
+      <button id="standard" type="button" title="Setzt alle Indikatoren auf die üblichen Werte zurück und blendet sie so ein oder aus, wie sie am Anfang stehen. Zugeklappte Fenster werden wieder aufgeklappt, und die Größe der Diagramme ist wieder die Standardgröße.">Alles auf Standard</button>
       <button id="adx21" type="button" title="Wechselt die Länge von ADX und DMI zwischen 14 und 21 Tagen: ein Klick stellt 21 ein, der nächste wieder 14.">ADX/DMI auf 21</button>
       <button id="neu" type="button" title="Erzeugt neue erfundene Beispieldaten, um die Anzeige auszuprobieren.">Andere Daten</button>
     </div>
@@ -114,7 +116,7 @@
     <div class="kopfreihe"><div id="head"></div>
       <button id="platzKnopf" type="button" hidden title="Zeigt die Handelsplätze, an denen Yahoo dieses Papier kennt (zum Beispiel Xetra in Euro oder eine US-Börse in Dollar). Dafür geht nur die ISIN an Yahoo.">Handelsplatz</button></div>
     <div id="platzListe" class="chips" hidden></div>
-    <div class="veraend"><span id="veraendText"></span><button id="ansichtNeu" type="button" hidden title="Stellt Zeitraum, Verschiebung und Achsenstreckung samt Bildverschiebung wieder so ein, wie sie beim letzten Zeitraum-Knopf waren. Dasselbe macht ein Doppelklick ins Diagramm.">Ansicht zurücksetzen</button><button id="hilfeUeb" class="q" type="button" title="Erklärt die kurzen Sätze über den Fenstern, was die Veränderung zeigt und welche Schwellen dahinterstehen.">?</button></div>
+    <div class="veraend"><span id="veraendText"></span><button id="linealKnopf" type="button" title="Lineal: Ist es eingeschaltet, misst das Ziehen im Diagramm den Abstand zwischen zwei Punkten (Unterschied des Werts, Prozent beim Kurs, Zahl der Kerzen und Tage). Mit gehaltener Umschalttaste geht es auch ohne den Knopf. Esc oder ein Klick ins Diagramm löscht die Messung.">Lineal</button><button id="groesseNeu" type="button" hidden title="Stellt die Größe der Diagramme wieder so ein, wie sie am Anfang war (Breite wie das Fenster, Standardhöhe). Dasselbe macht ein Doppelklick auf den Griff unten rechts im Diagramm.">Größe zurücksetzen</button><button id="ansichtNeu" type="button" hidden title="Stellt Zeitraum, Verschiebung und Achsenstreckung samt Bildverschiebung wieder so ein, wie sie beim letzten Zeitraum-Knopf waren. Dasselbe macht ein Doppelklick ins Diagramm.">Ansicht zurücksetzen</button><button id="hilfeUeb" class="q" type="button" title="Erklärt die kurzen Sätze über den Fenstern, was die Veränderung zeigt und welche Schwellen dahinterstehen.">?</button></div>
     <canvas id="chart"></canvas>
     <div class="note" id="fuss"></div>
   </div>
@@ -412,7 +414,14 @@
   var yV = {};                     // Fenster-Id -> Verschiebung des Bildes nach oben oder unten von Hand (Anteil der Fensterhöhe; nach unten ist positiv)
   var zu = {};                     // Fenster-Id -> true, wenn das Fenster zugeklappt ist (nur ein Streifen mit der Legende); wird gemerkt
   var knHover = null;              // Fenster-Id, wenn der Zeiger auf dem Kästchen zum Zu- und Aufklappen steht
-  var zug = null;                  // laufendes Ziehen mit der Maus: { art: 'x' | 'y', ... }
+  var zug = null;                  // laufendes Ziehen mit der Maus: { art: 'x' | 'y' | 'g' (Größe) | 'l' (Lineal), ... }
+  var GR = { w: 0, f: 1 };         // Größe der Diagramme von Hand: Breite in Pixel (0 = wie das Fenster) und Höhenfaktor der Fenster (1 = Standard); wird gemerkt
+  var GRIFF = 18;                  // Kantenlänge des Griffs unten rechts im Zeichenfeld
+  var MAX_PIXEL = 25e6;            // so viele Bildpunkte darf das Zeichenfeld höchstens haben (Schutz des Speichers)
+  var griffHover = false;          // der Zeiger steht auf dem Griff
+  var linealAn = false;            // Knopf Lineal eingeschaltet
+  var lin = null;                  // die Messung { pane, i0, v0, i1, v1 }: an Kerzen und Werten verankert, nicht an Bildpunkten
+  var letztesLineal = null;        // zuletzt gezeichnete Messung, für den Prüfhaken
   var MIN_KERZEN = 20;
   var hover = null;
   var hoverY = null;               // Höhe des Zeigers im Diagramm (nur solange er in einem Fenster steht), für die waagerechte Linie
@@ -731,7 +740,10 @@
   }
 
   function berechneLayout() {
-    var w = Math.max(320, cv.parentNode.clientWidth - 24);
+    var wrapEl = document.querySelector('.wrap'), avail, w, dpr0 = window.devicePixelRatio || 1, s0 = 0;
+    wrapEl.classList.toggle('breit', !!GR.w || !!(zug && zug.art === 'g'));   // von Hand breiter als 1180 Pixel: die Seite wird nicht mehr begrenzt
+    avail = Math.max(320, cv.parentNode.clientWidth - 24);
+    w = GR.w ? Math.max(420, Math.min(GR.w, avail)) : avail;
     var s = sichtbar(), panes = paneListe(), h = 0, y = 4, out = [], i, j, m, ph, hh, zl, t, pid, rows = ueberblickZeilen(), kopf = {}, lw = {}, plotW = w - PAD_L - PAD_R;
     // Sätze nach Fenster sammeln; nur Fenster, die gezeigt werden, bekommen einen Kopftext
     for (j = 0; j < rows.length; j++) {
@@ -753,14 +765,16 @@
       }
       if (i > 0) y += hh ? 8 : 16;
       y += hh;
-      ph = zu[pid] ? ZU_H : pid === 'price' ? (w < 600 ? 300 : 380) : (w < 600 ? 90 : 110);
+      ph = pid === 'price' ? (w < 600 ? 300 : 380) : (w < 600 ? 90 : 110);
+      if (zu[pid]) ph = ZU_H; else { s0 += ph; ph = Math.round(ph * GR.f); }
       out.push({ id: pid, top: y, h: ph, zu: !!zu[pid], kopf: zl, kopfH: hh, kopfLw: lw[pid] || 0 });
       y += ph;
     }
     h = y + AXIS_H;
-    layout = { w: w, h: h, panes: out, first: s.first, last: s.last, n: s.n,
+    layout = { w: w, h: h, panes: out, first: s.first, last: s.last, n: s.n, s0: s0,
       plotW: w - PAD_L - PAD_R };
     layout.step = layout.plotW / s.n;
+    if (GR.f > 1 && w * h * dpr0 * dpr0 > MAX_PIXEL) { GR.f = Math.max(1, Math.round((GR.f - 0.05) * 100) / 100); berechneLayout(); }   // zu viele Bildpunkte: Höhe zurücknehmen
   }
   function xOf(i) { return PAD_L + (i - layout.first + 0.5) * layout.step; }
 
@@ -1153,6 +1167,87 @@
     ctx.fillStyle = '#fff'; ctx.fillText(hinweisText(p), bx + w / 2, by + h / 2 + 0.5);
   }
 
+  /* ---------- Größe von Hand: der Griff unten rechts ---------- */
+  function griffBei(x, y) { return !!layout && x >= layout.w - GRIFF && y >= layout.h - GRIFF; }
+  function zeichneGriff() {
+    var an = griffHover || (zug && zug.art === 'g'), x = layout.w, y = layout.h, k;
+    ctx.strokeStyle = an ? '#1e57d6' : '#8a95a3'; ctx.lineWidth = 1.5;
+    for (k = 0; k < 3; k++) { ctx.beginPath(); ctx.moveTo(x - 3 - k * 5, y - 2); ctx.lineTo(x - 2, y - 3 - k * 5); ctx.stroke(); }
+  }
+  /** Übernimmt gemerkte Größe nur, wenn sie sinnvoll ist: Breite 0 oder 420 bis 4000 Pixel, Höhenfaktor 0,5 bis 3. */
+  function bereinigeGroesse(q) {
+    var out = { w: 0, f: 1 };
+    if (!q || typeof q !== 'object') return out;
+    if (typeof q.w === 'number' && isFinite(q.w) && q.w >= 420 && q.w <= 4000) out.w = Math.round(q.w);
+    if (typeof q.f === 'number' && isFinite(q.f) && q.f >= 0.5 && q.f <= 3) out.f = Math.round(q.f * 100) / 100;
+    return out;
+  }
+  function groesseZurueck() { GR = { w: 0, f: 1 }; planeZeichnen(); merke(); }
+
+  /* ---------- Lineal ---------- */
+  function paneExakt(y) {
+    var i, p;
+    for (i = 0; i < layout.panes.length; i++) { p = layout.panes[i]; if (y >= p.top && y <= p.top + p.h) return p; }
+    return null;
+  }
+  function paneMitId(id) {
+    var i;
+    for (i = 0; i < layout.panes.length; i++) if (layout.panes[i].id === id) return layout.panes[i];
+    return null;
+  }
+  function wertAn(p, y) { return p.lo + (p.hi - p.lo) * (1 - (y - p.top) / p.h); }
+  function vz(v, d) { return (v < 0 ? '\u2212' : '+') + fmt(Math.abs(v), d); }
+  function tageZwischen(t0, t1) {
+    var a = Date.UTC(+t0.substr(0, 4), +t0.substr(5, 2) - 1, +t0.substr(8, 2)), b = Date.UTC(+t1.substr(0, 4), +t1.substr(5, 2) - 1, +t1.substr(8, 2));
+    return Math.round((b - a) / 864e5);
+  }
+  /**
+   * Die Messung: eine Linie von Punkt zu Punkt mit getöntem Zeitbereich und einem Kasten. Gerechnet wird vom früheren zum späteren Punkt:
+   * Unterschied des Werts (beim Kurs auch in Prozent), Zahl der Kerzen und Kalendertage. Der Wert gilt nach der Achse des Fensters, in dem
+   * die Messung begonnen wurde.
+   */
+  function zeichneLineal() {
+    var p, a, b, xa, xb, ya, yb, dv, pct = null, kerzen, tage, st, einheit = '', zl, w, h, bx, by, i, farbe;
+    letztesLineal = null;
+    if (!lin || !layout) return;
+    p = paneMitId(lin.pane);
+    if (!p || p.zu || !(p.hi > p.lo) || lin.i0 >= data.length || lin.i1 >= data.length) return;
+    if (lin.i0 <= lin.i1) { a = { i: lin.i0, v: lin.v0 }; b = { i: lin.i1, v: lin.v1 }; } else { a = { i: lin.i1, v: lin.v1 }; b = { i: lin.i0, v: lin.v0 }; }
+    xa = xOf(a.i); xb = xOf(b.i); ya = yOf(p, a.v); yb = yOf(p, b.v);
+    dv = b.v - a.v; kerzen = b.i - a.i; tage = tageZwischen(data[a.i].t, data[b.i].t);
+    st = zeigerStellen(p);
+    if (p.id === 'price' && a.v > 0) pct = (b.v / a.v - 1) * 100;
+    if (p.id === 'adx' || p.id === 'dmi' || p.id === 'rsi') einheit = ' Punkte';
+    zl = [];
+    zl.push({ t: (p.id === 'vol' ? (dv < 0 ? '\u2212' : '+') + fmtVol(Math.abs(dv)) : vz(dv, st)) + (pct !== null ? ' (' + vz(pct, 2) + ' %)' : einheit), f: dv < 0 ? '#ff9b9b' : '#7ddc9a', fett: true });
+    zl.push({ t: kerzen + (kerzen === 1 ? ' Kerze, ' : ' Kerzen, ') + tage + (tage === 1 ? ' Tag' : ' Tage'), f: '#fff' });
+    zl.push({ t: (p.id === 'vol' ? fmtVol(a.v) + ' \u2192 ' + fmtVol(b.v) : fmt(a.v, st) + ' \u2192 ' + fmt(b.v, st)), f: '#fff' });
+    zl.push({ t: datumDe(data[a.i].t) + ' \u2013 ' + datumDe(data[b.i].t), f: '#cfd6de' });
+    ctx.save(); ctx.beginPath(); ctx.rect(PAD_L, p.top, layout.plotW, p.h); ctx.clip();
+    ctx.fillStyle = 'rgba(30,87,214,.08)'; ctx.fillRect(Math.min(xa, xb), p.top, Math.abs(xb - xa), p.h);
+    ctx.strokeStyle = 'rgba(30,87,214,.45)'; ctx.lineWidth = 1;
+    if (ctx.setLineDash) ctx.setLineDash([4, 3]);
+    ctx.beginPath(); ctx.moveTo(Math.round(xa) + 0.5, p.top); ctx.lineTo(Math.round(xa) + 0.5, p.top + p.h); ctx.moveTo(Math.round(xb) + 0.5, p.top); ctx.lineTo(Math.round(xb) + 0.5, p.top + p.h);
+    ctx.moveTo(xa, Math.round(ya) + 0.5); ctx.lineTo(xb, Math.round(ya) + 0.5); ctx.moveTo(xa, Math.round(yb) + 0.5); ctx.lineTo(xb, Math.round(yb) + 0.5);
+    ctx.stroke(); if (ctx.setLineDash) ctx.setLineDash([]);
+    ctx.beginPath(); ctx.moveTo(xa, ya); ctx.lineTo(xb, yb); ctx.strokeStyle = '#1e57d6'; ctx.lineWidth = 1.8; ctx.stroke();
+    for (i = 0; i < 2; i++) { ctx.beginPath(); ctx.arc(i ? xb : xa, i ? yb : ya, 3.6, 0, 6.2832); ctx.fillStyle = '#1e57d6'; ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.4; ctx.stroke(); }
+    ctx.restore();
+    ctx.font = '11px system-ui, Arial, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+    w = 0;
+    for (i = 0; i < zl.length; i++) { ctx.font = (zl[i].fett ? 'bold ' : '') + '11px system-ui, Arial, sans-serif'; w = Math.max(w, Math.ceil(ctx.measureText(zl[i].t).width)); }
+    w += 16; h = zl.length * 15 + 8;
+    bx = begrenze(xb + 12, PAD_L + 4, PAD_L + layout.plotW - w - 4);
+    by = begrenze(yb - h / 2, p.top + 4, Math.max(p.top + 4, p.top + p.h - h - 4));
+    ctx.fillStyle = 'rgba(31,41,51,.94)'; ctx.fillRect(bx, by, w, h);
+    for (i = 0; i < zl.length; i++) {
+      ctx.font = (zl[i].fett ? 'bold ' : '') + '11px system-ui, Arial, sans-serif'; ctx.fillStyle = zl[i].f;
+      ctx.fillText(zl[i].t, bx + 8, by + 4 + i * 15 + 7.5);
+    }
+    letztesLineal = { pane: p.id, von: a.i, bis: b.i, v0: a.v, v1: b.v, delta: dv, prozent: pct, kerzen: kerzen, tage: tage, zeilen: zl.map(function (z) { return z.t; }),
+      x0: xa, y0: ya, x1: xb, y1: yb, kasten: { x: bx, y: by, w: w, h: h } };
+  }
+
   function zeichne() {
     var i, p;
     legTreffer = [];
@@ -1184,8 +1279,10 @@
       ctx.restore();
     }
     zeichneDatum();
+    zeichneLineal();
     zeichneFadenkreuz();
     zeichneHinweis();
+    zeichneGriff();
     kopfzeile();
   }
 
@@ -1212,7 +1309,7 @@
   function fussText() {
     var s = sichtbar(), t = data.length + ' Tageskerzen' + (papier && papier.quelle ? ' (' + papier.quelle + (papier.stand ? ', abgerufen ' + datumDe(papier.stand) : '') + ')' : '') + ', gezeigt ' + s.n + '. ';
     t += 'Die Werte oben in jedem Fenster gelten für den Tag unter dem Fadenkreuz (ohne Fadenkreuz: letzter Tag); die Sätze über den Fenstern gelten immer für den letzten Tag. Ein Klick auf eine Legendenzeile blendet sie aus; zurück geht es im Bedienfeld oben. Das Kästchen mit dem Pfeil oben links in jedem Fenster klappt es zu und wieder auf: zugeklappt bleibt ein schmaler Streifen mit der Legende, die Sätze darüber bleiben stehen, und "Alles auf Standard" klappt alle Fenster auf. ';
-    t += 'Bedienung: Mausrad über dem Diagramm zoomt die Zeit, Ziehen mit der Maus verschiebt den Ausschnitt (hat man die Achse eines Fensters verstellt, schiebt das Ziehen nach oben oder unten auch dessen Bild), Ziehen an der Preisachse rechts streckt oder staucht die Achse (nach unten strecken, nach oben stauchen), Doppelklick stellt alles zurück. Im Fenster unter dem Zeiger läuft eine waagerechte Linie mit dem Wert dieser Höhe an der rechten Achse (nach der Achse genau dieses Fensters, auch nach dem Strecken). ';
+    t += 'Bedienung: Mausrad über dem Diagramm zoomt die Zeit, Ziehen mit der Maus verschiebt den Ausschnitt (hat man die Achse eines Fensters verstellt, schiebt das Ziehen nach oben oder unten auch dessen Bild), Ziehen an der Preisachse rechts streckt oder staucht die Achse (nach unten strecken, nach oben stauchen), Doppelklick stellt alles zurück. Lineal: Knopf "Lineal" einschalten (oder die Umschalttaste halten) und im Diagramm von einem Punkt zum anderen ziehen; es zeigt den Unterschied des Werts (beim Kurs auch in Prozent), die Zahl der Kerzen und Tage zwischen beiden Punkten, immer vom früheren zum späteren; Esc oder ein Klick ins Diagramm löscht die Messung. Größe: Am Griff unten rechts im Diagramm ziehen macht es breiter und höher, ein Doppelklick auf den Griff oder der Knopf "Größe zurücksetzen" stellt die Standardgröße wieder her. Im Fenster unter dem Zeiger läuft eine waagerechte Linie mit dem Wert dieser Höhe an der rechten Achse (nach der Achse genau dieses Fensters, auch nach dem Strecken). ';
     t += 'Der Start der Linien (zum Beispiel EMA 200) braucht so viele Tage Vorlauf, wie die Länge angibt. Der letzte Tag kann unvollständig sein, solange die Börse geöffnet ist.';
     document.getElementById('fuss').textContent = t;
   }
@@ -1288,7 +1385,7 @@
     for (k in yV) if (Object.prototype.hasOwnProperty.call(yV, k)) return true;
     return versatz !== 0 || rangeDays !== knopfTage;
   }
-  function zeigeAnsichtKnopf() { document.getElementById('ansichtNeu').hidden = !ansichtGeaendert(); }
+  function zeigeAnsichtKnopf() { document.getElementById('ansichtNeu').hidden = !ansichtGeaendert(); document.getElementById('groesseNeu').hidden = !(GR.w || GR.f !== 1); }
   function ansichtZurueck() {
     versatz = 0; rangeDays = knopfTage; yF = {}; yV = {}; hover = null;
     markiereZeitraum(); planeZeichnen(); merke();
@@ -1306,6 +1403,22 @@
     var s, n, k, nv, f, r, x, y, p, i, t, yz, kb, kn;
     if (zug) {
       if (hoverY !== null) { hoverY = null; zeichneZeiger(); }   // beim Ziehen verschwindet die Linie: der Wert an ihrer Höhe wäre sonst veraltet
+      if (zug.art === 'g') {   // Größe: nach rechts breiter, nach unten höher (alle Fenster im gleichen Verhältnis)
+        var gw = begrenze(Math.round(zug.w0 + (ev.clientX - zug.x0)), 420, Math.max(420, zug.max)), gf = begrenze(Math.round((zug.f0 + (ev.clientY - zug.y0) / zug.s0) * 100) / 100, 0.5, 3);
+        if (Math.abs(gf - 1) < 0.03) gf = 1;
+        if (gw !== GR.w || gf !== GR.f) { GR.w = gw; GR.f = gf; planeZeichnen(); }
+        return;
+      }
+      if (zug.art === 'l') {   // Lineal: der Endpunkt rastet in der Zeit auf einer Kerze ein, der Wert ist frei (im Fenster, in dem es begann)
+        r = cv.getBoundingClientRect(); x = ev.clientX - r.left; y = ev.clientY - r.top;
+        p = paneMitId(lin.pane);
+        if (!p) return;
+        if (Math.abs(ev.clientX - zug.x0) >= 3 || Math.abs(ev.clientY - zug.y0) >= 3) zug.bewegt = true;
+        lin.i1 = begrenze(layout.first + Math.floor((x - PAD_L) / layout.step), layout.first, layout.last);
+        lin.v1 = wertAn(p, begrenze(y, p.top, p.top + p.h));
+        zeichneZeiger();
+        return;
+      }
       if (zug.art === 'x') {
         s = sichtbar(); n = data.length; k = s.n;
         nv = begrenze(zug.v0 + Math.round((ev.clientX - zug.x0) / layout.step), 0, n - k);
@@ -1325,30 +1438,61 @@
     }
     r = cv.getBoundingClientRect(); x = ev.clientX - r.left; y = ev.clientY - r.top;
     t = treffer(ev); p = paneBei(y); kb = kaestchenBei(x, y); kn = kb ? kb.id : null;
-    cv.style.cursor = (t || kb) ? 'pointer' : (p && !p.zu && x > PAD_L + layout.plotW) ? 'ns-resize' : 'crosshair';
+    var gb = griffBei(x, y);
+    cv.style.cursor = gb ? 'nwse-resize' : (t || kb) ? 'pointer' : (p && !p.zu && x > PAD_L + layout.plotW) ? 'ns-resize' : 'crosshair';
+    if (gb !== griffHover) { griffHover = gb; cv.title = gb ? 'Ziehen: Größe der Diagramme ändern. Doppelklick: wieder die Standardgröße.' : ''; zeichneZeiger(); }
     i = indexAus(ev);
     yz = zeigerHoehe(i, y);
     if (i !== hover || yz !== hoverY || kn !== knHover) { hover = i; hoverY = yz; knHover = kn; zeichneZeiger(); }
   });
-  cv.addEventListener('pointerleave', function () { if (!zug && (hover !== null || hoverY !== null || knHover !== null)) { hover = null; hoverY = null; knHover = null; zeichneZeiger(); } });
+  cv.addEventListener('pointerleave', function () { if (!zug && (hover !== null || hoverY !== null || knHover !== null || griffHover)) { hover = null; hoverY = null; knHover = null; griffHover = false; cv.title = ''; zeichneZeiger(); } });
   cv.addEventListener('pointerdown', function (ev) {
     if (!layout || (ev.button !== undefined && ev.button !== 0)) return;
-    var t = treffer(ev), r = cv.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top, p, i, kb = kaestchenBei(x, y);
+    var t = treffer(ev), r = cv.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top, p, i, kb = kaestchenBei(x, y), pe;
+    if (griffBei(x, y)) {   // Größe ändern: bei einer Breite wie das Fenster beginnt die Breite von Hand mit der jetzigen
+      var wAutoStart = !GR.w;
+      if (!GR.w) GR.w = layout.w;
+      zug = { art: 'g', wAutoStart: wAutoStart, x0: ev.clientX, y0: ev.clientY, w0: layout.w, f0: GR.f, s0: Math.max(1, layout.s0), auto: layout.w };
+      document.querySelector('.wrap').classList.add('breit'); zug.max = cv.parentNode.clientWidth - 24;
+      try { cv.setPointerCapture(ev.pointerId); } catch (e) { /* ältere Browser */ }
+      zeichneZeiger(); return;
+    }
     if (kb) { klappe(kb.id); return; }
     if (t) { schalte(t.a); return; }
+    pe = paneExakt(y);
+    if ((linealAn || ev.shiftKey) && pe && !pe.zu && x >= PAD_L && x <= PAD_L + layout.plotW) {   // Lineal: eine neue Messung beginnt hier
+      i = begrenze(layout.first + Math.floor((x - PAD_L) / layout.step), layout.first, layout.last);
+      lin = { pane: pe.id, i0: i, v0: wertAn(pe, y), i1: i, v1: wertAn(pe, y) };
+      zug = { art: 'l', x0: ev.clientX, y0: ev.clientY, bewegt: false };
+      hover = null; hoverY = null;
+      try { cv.setPointerCapture(ev.pointerId); } catch (e) { /* ältere Browser */ }
+      zeichneZeiger(); return;
+    }
     p = paneBei(y);
     if (p && !p.zu && x > PAD_L + layout.plotW) zug = { art: 'y', pane: p.id, y0: ev.clientY, f0: yF[p.id] || 1 };
     else if (x >= PAD_L && x <= PAD_L + layout.plotW) zug = { art: 'x', x0: ev.clientX, v0: versatz, y0: ev.clientY, pane: p ? p.id : null, ph: p ? p.h : 1, vy0: p ? (yV[p.id] || 0) : 0, senkrecht: !!(p && !p.zu && (yF[p.id] || yV[p.id])) };
     if (zug) { try { cv.setPointerCapture(ev.pointerId); } catch (e) { /* ältere Browser */ } }
     i = indexAus(ev); y = ev.clientY - r.top; if (i !== hover || zeigerHoehe(i, y) !== hoverY) { hover = i; hoverY = zeigerHoehe(i, y); zeichne(); }
   });
-  function zugEnde() { if (zug) { zug = null; merke(); } }
+  function zugEnde() {
+    var z = zug;
+    if (!z) return;
+    zug = null;
+    if (z.art === 'l') { if (!z.bewegt) lin = null; zeichneZeiger(); return; }   // ein Klick ohne Ziehen löscht die Messung
+    if (z.art === 'g') {
+      if (Math.abs(GR.w - z.w0) < 4 && z.wAutoStart) GR.w = 0;
+      planeZeichnen();
+    }
+    merke();
+  }
   cv.addEventListener('pointerup', zugEnde);
   cv.addEventListener('pointercancel', zugEnde);
   cv.addEventListener('dblclick', function (ev) {
     if (!layout) return;
     var r = cv.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top, p = paneBei(y);
     if (kaestchenBei(x, y)) return;   // zweimal schnell aufs Kästchen klicken setzt die Ansicht nicht zurück
+    if (griffBei(x, y)) { groesseZurueck(); return; }   // Doppelklick auf den Griff: wieder die Standardgröße
+    if (linealAn || ev.shiftKey) return;   // beim Messen setzt der Doppelklick die Ansicht nicht zurück
     if (p && x > PAD_L + layout.plotW) { delete yF[p.id]; delete yV[p.id]; hover = null; planeZeichnen(); }   // Doppelklick auf eine Achse: nur deren Streckung und Verschiebung zurück
     else ansichtZurueck();
   });
@@ -1370,6 +1514,17 @@
     setzeAnsicht(kNeu, n - 1 - letzte);
   }, { passive: false });
   document.getElementById('ansichtNeu').addEventListener('click', ansichtZurueck);
+  document.getElementById('groesseNeu').addEventListener('click', groesseZurueck);
+  document.getElementById('linealKnopf').addEventListener('click', function () {
+    linealAn = !linealAn; this.className = linealAn ? 'on' : '';
+    if (!linealAn && !lin) return;
+    zeichneZeiger();
+  });
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key !== 'Escape' && ev.key !== 'Esc') return;
+    if (zug && zug.art === 'l') { zug = null; lin = null; zeichneZeiger(); return; }   // Esc bricht auch eine laufende Messung ab
+    if (lin) { lin = null; if (layout && data.length > 1) zeichneZeiger(); }
+  });
 
   var zr = document.getElementById('zeitraum');
   [['3 Monate', 63], ['6 Monate', 126], ['1 Jahr', 252], ['2 Jahre', 504], ['Alles', 0]].forEach(function (z) {
@@ -1384,7 +1539,7 @@
     for (i = 0; i < bs.length; i++) bs[i].className = (parseInt(bs[i].getAttribute('data-n'), 10) === rangeDays) ? 'on' : '';
   }
 
-  document.getElementById('standard').addEventListener('click', function () { P = kopie(STANDARD); zu = {}; rechne(); zeigeStand(); felderPruefen(); neuZeichnen(); merke(); });
+  document.getElementById('standard').addEventListener('click', function () { P = kopie(STANDARD); zu = {}; GR = { w: 0, f: 1 }; rechne(); zeigeStand(); felderPruefen(); neuZeichnen(); merke(); });
   document.getElementById('adx21').addEventListener('click', function () { P.adx.an = true; P.adx.n = P.adx.n === 21 ? 14 : 21; rechne(); zeigeStand(); felderPruefen(); neuZeichnen(); merke(); });
   document.getElementById('neu').addEventListener('click', function () {
     seedZaehler += 1; data = erfinde(1000, seedZaehler); papier = { name: 'Beispiel AG (erfunden)', symbol: 'BSP.DE', waehrung: 'EUR', quelle: 'erfundene Daten', stand: '' };
@@ -1487,7 +1642,7 @@
       var k = a.kerzen, i, d = [], anders = !papier || papier.symbol !== (a.symbol || symbol);
       for (i = 0; i < k.t.length; i++) d.push({ t: k.t[i], o: k.o[i], h: k.h[i], l: k.l[i], c: k.c[i], v: k.v[i] });
       data = d;
-      if (anders) { versatz = 0; yF = {}; yV = {}; }
+      if (anders) { versatz = 0; yF = {}; yV = {}; lin = null; }
       papier = { name: a.name || name || symbol, symbol: a.symbol || symbol, waehrung: a.waehrung || '', boerse: a.boerse || '', quelle: a.quelle || '', stand: a.stand || '' };
       hover = null; rechne();
       if (data.length < 2) setStatus('Zu ' + symbol + ' gibt es keine Kurse.', true);
@@ -1724,7 +1879,7 @@
     clearTimeout(mt);
     mt = setTimeout(function () {
       if (typeof window.analyseAnfrage !== 'function') return;
-      try { window.analyseAnfrage(JSON.stringify({ art: 'merke', zustand: JSON.stringify({ P: P, rangeDays: rangeDays, symbol: papier ? papier.symbol : '', name: papier ? papier.name : '', isin: aktIsin || '', plaetze: platzWahl, quellen: angehakteQuellen(), sprachen: sprachenListe(), zu: zu }) })); } catch (e) { /* nicht schlimm */ }
+      try { window.analyseAnfrage(JSON.stringify({ art: 'merke', zustand: JSON.stringify({ P: P, rangeDays: rangeDays, symbol: papier ? papier.symbol : '', name: papier ? papier.name : '', isin: aktIsin || '', plaetze: platzWahl, quellen: angehakteQuellen(), sprachen: sprachenListe(), zu: zu, groesse: GR }) })); } catch (e) { /* nicht schlimm */ }
     }, 500);
   }
   var FENSTER_IDS = ['price', 'vol', 'adx', 'dmi', 'rsi', 'macd'];
@@ -1760,7 +1915,7 @@
       document.getElementById('sub').textContent = 'Kurse und Schlagzeilen von Yahoo Finance (inoffiziell, nur für den privaten Gebrauch), Tageskerzen. Reine Anzeige, keine Anlageempfehlung. Die Indikatoren sind eigener Code und rechnen über den ganzen gespeicherten Verlauf; gezeigt wird nur der gewählte Ausschnitt.';
       document.getElementById('neu').hidden = true;
       if (z && typeof z === 'object') {
-        P = bereinige(z.P); zu = bereinigeZu(z.zu); if (ok(z.rangeDays) && z.rangeDays >= 0) rangeDays = z.rangeDays;
+        P = bereinige(z.P); zu = bereinigeZu(z.zu); GR = bereinigeGroesse(z.groesse); if (ok(z.rangeDays) && z.rangeDays >= 0) rangeDays = z.rangeDays;
         platzWahl = bereinigePlaetze(z.plaetze);
         setzeQuellen(z.quellen, z.sprachen);
         setzeSprachen(z.sprachen);
@@ -1768,7 +1923,7 @@
       }
     } else {
       document.getElementById('sub').textContent = 'Prototyp mit erfundenen Beispieldaten (Zufallsbewegung, Tageskerzen), keine Anlageempfehlung. Reine Anzeige. Alle Indikatoren sind eigener Code und rechnen über den ganzen Verlauf; gezeigt wird nur der gewählte Ausschnitt.';
-      if (d && d.P && d.P.ema1) { P = bereinige(d.P); zu = bereinigeZu(d.zu); rangeDays = d.rangeDays; seedZaehler = d.seed || seedZaehler; }
+      if (d && d.P && d.P.ema1) { P = bereinige(d.P); zu = bereinigeZu(d.zu); GR = bereinigeGroesse(d.GR); rangeDays = d.rangeDays; seedZaehler = d.seed || seedZaehler; }
     }
     knopfTage = rangeDays;
     baueBedienfeld();
@@ -1785,7 +1940,7 @@
     else if (s0) ladePapier(s0.symbol, s0.name);
     else setStatus('Wähle ein Papier oben aus oder suche ein Symbol, eine WKN oder eine ISIN.', false);
   }
-  if (hot && hot.snapshot) hot.snapshot(function () { return { P: P, rangeDays: rangeDays, seed: seedZaehler, zu: zu }; });
+  if (hot && hot.snapshot) hot.snapshot(function () { return { P: P, rangeDays: rangeDays, seed: seedZaehler, zu: zu, GR: GR }; });
   if (hot && hot.ready) hot.ready(function (d) { starte(d || {}); }); else starte((hot && hot.data) || {});
 
   // Für die Prüfung von außen (Testskript): Daten und Ergebnisse
@@ -1797,6 +1952,8 @@
     kaestchen: function () { return layout.panes.map(function (p) { var r = kaestchenRect(p); return { pane: p.id, x: r.x, y: r.y, w: r.w, h: r.h, zu: !!p.zu }; }); }, hinweis: function () { var p = null; layout.panes.forEach(function (q) { if (q.id === knHover) p = q; }); return p ? hinweisText(p) : null; }, zugeklappt: function () { return JSON.parse(JSON.stringify(zu)); },
     ansicht: function () { return { k: layout.n, first: layout.first, last: layout.last, n: data.length, versatz: versatz, rangeDays: rangeDays, knopfTage: knopfTage, yF: yF, yV: yV, step: layout.step, plotW: layout.plotW, padL: PAD_L }; }, laden: function (s, n) { ladePapier(s, n); }, treffer: function () { return legTreffer; },
     setzeDaten: function (d, p) { data = d; papier = p || papier; rechne(); neuZeichnen(); },
+    groesse: function () { return { w: layout.w, h: layout.h, s0: layout.s0, GR: { w: GR.w, f: GR.f }, panes: layout.panes.map(function (q) { return { id: q.id, top: q.top, h: q.h, zu: !!q.zu }; }), breit: document.querySelector('.wrap').classList.contains('breit'), griff: { x: layout.w - GRIFF, y: layout.h - GRIFF, g: GRIFF } }; },
+    lineal: function () { return { an: linealAn, lin: lin ? JSON.parse(JSON.stringify(lin)) : null, gezeichnet: letztesLineal ? JSON.parse(JSON.stringify(letztesLineal)) : null }; },
     nachrichten: function () { return papier ? newsDaten[papier.symbol] || null : null; }, papier: function () { return papier; } };
 })();
 </script>
